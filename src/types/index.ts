@@ -238,13 +238,85 @@ export interface AppNotification {
   linkModule?: string;
 }
 
+export interface AiStatusInfo {
+  aiAvailable: boolean;
+  provider?: string;
+  model: string;
+  ruleBasedReady?: boolean;
+  localOcrReady?: boolean;
+  reason?: string;
+}
+
 export type SecurePayRiskVerdict = 'Low Risk' | 'Suspicious' | 'High Risk';
 
-export type SecurePayTransactionStatus = 'Successful' | 'Failed' | 'Pending';
+export type SecurePayTransactionStatus = 'Successful' | 'Failed' | 'Pending' | 'Cancelled';
+
+export type MobileHandoffStatus =
+  | 'awaiting_open'
+  | 'awaiting_scan'
+  | 'mobile_opened'
+  | 'app_launched'
+  | 'completed_unverified'
+  | 'failed'
+  | 'cancelled';
+
+export interface MobileHandoffSession {
+  handoffId: string;
+  upiId: string;
+  effectiveVpa: string;
+  inputType: 'vpa' | 'mobile';
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+  transactionRef?: string;
+  verdict: SecurePayRiskVerdict;
+  riskScore: number;
+  status: MobileHandoffStatus;
+  selectedApp?: string;
+  utrRef?: string;
+  statusMessage?: string;
+  handoffUrl: string;
+  singleUseConsumed?: boolean;
+  claimedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+}
+
+export type DirectUpiIntentStatus =
+  | 'intent_prepared'
+  | 'app_launched'
+  | 'returned_unconfirmed'
+  | 'user_confirmed_paid'
+  | 'failed'
+  | 'cancelled';
+
+export interface DirectUpiIntentSession {
+  intentId: string;
+  upiId: string;
+  effectiveVpa: string;
+  inputType: 'vpa' | 'mobile';
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+  transactionRef: string;
+  verdict: SecurePayRiskVerdict;
+  riskScore: number;
+  selectedApp: string;
+  intentUri: string;
+  status: DirectUpiIntentStatus;
+  gatewayVerified: false;
+  utrRef?: string;
+  statusMessage?: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+}
 
 export interface UpiQrParsedDetails {
   rawUri: string;
   upiId: string;
+  inputType?: 'vpa' | 'mobile';
   recipientName?: string;
   amount?: string;
   currency?: string;
@@ -282,9 +354,12 @@ export interface UpiScoreBreakdownEntry {
 
 export interface UpiPaymentRiskAnalysis {
   upiId: string;
+  effectiveVpa?: string;
+  inputType?: 'vpa' | 'mobile';
   recipientName?: string;
   amount: number;
   transactionNote?: string;
+  transactionRef?: string;
   riskScore: number;
   riskCategory: RiskLevel;
   verdict: SecurePayRiskVerdict;
@@ -319,9 +394,11 @@ export interface SecurePayTransactionRecord {
   amount: number;
   currency: string;
   transactionNote?: string;
+  transactionRef?: string;
   status: SecurePayTransactionStatus;
   providerMode:
     | 'UPI App Intent (External)'
+    | 'Mobile Handoff UPI Intent (External)'
     | 'External UPI QR (Unverified)'
     | 'Demo Sandbox Provider'
     | 'Manual UTR Record'
@@ -342,7 +419,8 @@ export interface SecurePayTransactionRecord {
 
 export interface CashfreeConfigStatus {
   configured: boolean;
-  environment: 'sandbox';
+  environment: 'sandbox' | 'production';
+  missingVars?: string[];
 }
 
 export interface CashfreeCreateOrderResponse {

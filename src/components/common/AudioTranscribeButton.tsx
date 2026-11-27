@@ -3,7 +3,7 @@ import { Mic, Square, RefreshCw, Upload } from 'lucide-react';
 import { transcribeAudio } from '../../services/api';
 
 interface AudioTranscribeButtonProps {
-  onTranscript: (text: string) => void;
+  onTranscript: (text: string, meta?: { modelName?: string }) => void;
   onError?: (message: string) => void;
   disabled?: boolean;
   label?: string;
@@ -268,11 +268,11 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
       const base64Payload = uint8ArrayToBase64(payloadBytes);
       try {
         const res = await transcribeAudio(base64Payload, mimeType);
-        onTranscript(res.transcript);
+        onTranscript(res.transcript, { modelName: res.modelName });
       } catch (serverErr: any) {
         const localSpeech = browserTranscriptRef.current.trim();
         if (options.isLiveRecording && localSpeech) {
-          onTranscript(localSpeech);
+          onTranscript(localSpeech, { modelName: 'Browser Web Speech API' });
           return;
         }
         throw serverErr;

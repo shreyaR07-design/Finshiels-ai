@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AiStatusInfo,
   ScamAnalysisResult,
   ScamClassification,
   ScamIndicatorCategory,
@@ -35,6 +36,7 @@ import {
   IncidentRecord,
 } from '../../types';
 import { analyzeScamMessage } from '../../services/api';
+import { extractQrPayloadFromDataUrl } from '../../services/imageQrHelper';
 import {
   getScamScanHistory,
   saveScamScanHistory,
@@ -54,6 +56,7 @@ interface ScamDetectionModuleProps {
     incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
   ) => void;
   onNavigateToCopilot: (contextText: string) => void;
+  aiStatus?: AiStatusInfo;
 }
 
 const CHANNEL_OPTIONS = [
@@ -219,6 +222,7 @@ function renderHighlightedPayload(
 export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   onSaveAsIncident,
   onNavigateToCopilot,
+  aiStatus,
 }) => {
   const [inputText, setInputText] = useState('');
   const [contextType, setContextType] = useState<(typeof CHANNEL_OPTIONS)[number]>('SMS');
@@ -384,11 +388,23 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     setSavedSuccess(false);
 
     try {
+      let qrPayload: string | undefined;
+      if (activeImage?.base64) {
+        const extractedQr = await extractQrPayloadFromDataUrl(activeImage.base64);
+        if (extractedQr) {
+          qrPayload = extractedQr;
+        }
+      }
+
       const data = await analyzeScamMessage(
         trimmed,
         channel,
         activeImage
-          ? { imageBase64: activeImage.base64, mimeType: activeImage.mimeType }
+          ? {
+              imageBase64: activeImage.base64,
+              mimeType: activeImage.mimeType,
+              ...(qrPayload ? { qrPayload } : {}),
+            }
           : undefined
       );
       setResult(data);
@@ -595,9 +611,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs sm:text-sm font-mono text-purple-200 bg-purple-950/60 border border-purple-500/40 px-3.5 py-1.5 rounded-xl flex items-center gap-2 shadow-sm font-semibold">
+          <span
+            title={aiStatus?.reason || undefined}
+            className="text-xs sm:text-sm font-mono text-purple-200 bg-purple-950/60 border border-purple-500/40 px-3.5 py-1.5 rounded-xl flex items-center gap-2 shadow-sm font-semibold"
+          >
             <Sparkles className="h-4 w-4 text-purple-400" />
-            Gemini 4 Hydrogen AI
+            {aiStatus?.aiAvailable ? aiStatus.model : aiStatus?.model || 'Rule-Based + Local OCR'}
           </span>
         </div>
       </div>
@@ -771,7 +790,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                     <span className="truncate">{attachedImage.name}</span>
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    Attached for Gemini multimodal scam &amp; OCR inspection
+                    Attached for screenshot OCR, QR extraction &amp; scam inspection
                   </div>
                 </div>
               </div>
@@ -821,7 +840,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 label="Record Voice / Call"
                 allowFileUpload
                 disabled={loading}
-                onTranscript={(text) => {
+                onTranscript={(text, meta) => {
                   setInputText((prev) => (prev.trim() ? `${prev.trim()}\n${text}` : text));
                   setContextType('Voice Call / Audio');
                   setValidationError(null);
@@ -831,7 +850,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   addToast({
                     type: 'success',
                     title: 'Speech Transcribed',
-                    message: 'Audio converted to text via Gemini 3.5 Transcribe. Ready to analyze.',
+                    message: `Audio converted to text via ${meta?.modelName || 'speech engine'}. Ready to analyze.`,
                   });
                 }}
                 onError={(msg) => {
@@ -880,7 +899,11 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             <div className="flex items-center justify-between text-sm text-cyan-200">
               <div className="flex items-center gap-3 font-semibold">
                 <RefreshCw className="h-5 w-5 animate-spin text-cyan-400" />
-                <span>Querying Gemini 4 Hydrogen Security Classifier...</span>
+                <span>
+                  {aiStatus?.aiAvailable
+                    ? `Querying ${aiStatus.model} Security Classifier...`
+                    : 'Running FinShield Rule-Based & OCR Security Classifier...'}
+                </span>
               </div>
               <span className="font-mono text-xs text-slate-400">{contextType}</span>
             </div>
@@ -1076,9 +1099,20 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   {result.scamTypeDetected}
                 </div>
 
-                <span className="text-xs font-mono text-purple-300 bg-purple-950/60 px-3 py-1 rounded-lg border border-purple-500/40 font-semibold">
-                  Gemini 4 Hydrogen AI Analysis
+                <span
+                  className={`text-xs font-mono px-3 py-1 rounded-lg border font-semibold ${
+                    result.aiPowered
+                      ? 'text-purple-300 bg-purple-950/60 border-purple-500/40'
+                      : 'text-cyan-200 bg-cyan-950/50 border-cyan-500/40'
+                  }`}
+                >
+                  {result.modelName || (result.aiPowered ? 'AI Classification' : 'Rule-Based Heuristic Engine')}
                 </span>
+                {result.fallbackReason && (
+                  <span className="text-[11px] font-mono text-slate-400 leading-snug">
+                    {result.fallbackReason}
+                  </span>
+                )}
               </div>
 
               <div className="lg:col-span-2 space-y-4 flex flex-col justify-between">

@@ -386,7 +386,7 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
 
           <div className="border-t border-slate-800 pt-4 text-center">
             <p className="text-xs sm:text-sm text-slate-300">
-              Tight alignment between local heuristic safeguards (CSV/URL/UPI) and Gemini 4 Hydrogen semantic analysis.
+              Tight alignment between local heuristic safeguards (CSV/URL/UPI) and semantic AI or deterministic fallback threat analysis.
             </p>
           </div>
         </HolographicPanel>

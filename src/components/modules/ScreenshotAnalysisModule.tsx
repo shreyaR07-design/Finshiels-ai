@@ -14,7 +14,8 @@ import {
   Info,
 } from 'lucide-react';
 import { analyzeScreenshotImage, analyzeScamMessage } from '../../services/api';
-import { ScreenshotAnalysisResult, IncidentRecord } from '../../types';
+import { extractQrPayloadFromDataUrl } from '../../services/imageQrHelper';
+import { AiStatusInfo, ScreenshotAnalysisResult, IncidentRecord } from '../../types';
 import { RiskBadge } from '../common/RiskBadge';
 import { RiskGauge3D } from '../3d/RiskGauge3D';
 import { HolographicPanel } from '../3d/HolographicPanel';
@@ -23,6 +24,7 @@ import { ThreeDButton } from '../3d/ThreeDButton';
 
 interface ScreenshotAnalysisModuleProps {
   onSaveAsIncident: (incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>) => void;
+  aiStatus?: AiStatusInfo;
 }
 
 const SAMPLE_SCREENSHOT_PRESETS = [
@@ -42,6 +44,7 @@ const SAMPLE_SCREENSHOT_PRESETS = [
 
 export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> = ({
   onSaveAsIncident,
+  aiStatus,
 }) => {
   const [imagePreview, setImagePreview] = useState<string | null>(SAMPLE_SCREENSHOT_PRESETS[0].mockBase64);
   const [imageMime, setImageMime] = useState<string>('image/svg+xml');
@@ -129,7 +132,8 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
         payloadImg = await rasterizeToPngDataUrl(base64Img);
         payloadMime = 'image/png';
       }
-      const ocrResult = await analyzeScreenshotImage(payloadImg, payloadMime);
+      const qrPayload = await extractQrPayloadFromDataUrl(payloadImg);
+      const ocrResult = await analyzeScreenshotImage(payloadImg, payloadMime, qrPayload || undefined);
       if (ocrResult.extractedText.trim()) {
         setExtractedText(ocrResult.extractedText);
       }
@@ -161,6 +165,9 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
         detectedIndicators: scamRes.detectedIndicators,
         recommendedActions: scamRes.recommendedActions,
         aiPowered: scamRes.aiPowered,
+        analysisMode: scamRes.analysisMode,
+        modelName: scamRes.modelName,
+        fallbackReason: scamRes.fallbackReason,
         extractedViaOcr: false,
       });
     } catch (err: any) {
@@ -203,9 +210,14 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs sm:text-sm font-mono text-purple-300 bg-purple-950/60 border border-purple-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm flex items-center gap-2">
+          <span
+            title={aiStatus?.reason || undefined}
+            className="text-xs sm:text-sm font-mono text-purple-300 bg-purple-950/60 border border-purple-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm flex items-center gap-2"
+          >
             <Sparkles className="h-4 w-4 text-purple-400" />
-            Gemini Vision OCR Pipeline
+            {aiStatus?.aiAvailable
+              ? `${aiStatus.model} + Local OCR`
+              : 'Local Tesseract OCR + Rule-Based Engine'}
           </span>
         </div>
       </div>
@@ -383,6 +395,24 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                 <div className="text-sm sm:text-base font-bold text-white pt-2">
                   {result.scamTypeDetected || `${result.riskCategory} Threat`}
                 </div>
+
+                <span
+                  className={`text-xs font-mono px-3 py-1 rounded-lg border font-semibold ${
+                    result.aiPowered
+                      ? 'text-purple-300 bg-purple-950/60 border-purple-500/40'
+                      : 'text-cyan-200 bg-cyan-950/50 border-cyan-500/40'
+                  }`}
+                >
+                  {result.modelName ||
+                    (result.aiPowered
+                      ? 'AI Vision Classification'
+                      : 'Local Tesseract OCR + Rule-Based Engine')}
+                </span>
+                {result.fallbackReason && (
+                  <span className="text-[11px] font-mono text-slate-400 leading-snug">
+                    {result.fallbackReason}
+                  </span>
+                )}
               </div>
 
               <div className="lg:col-span-2 space-y-4">

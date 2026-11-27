@@ -26,23 +26,24 @@ import {
   createServerIncident,
   fetchServerIncidents,
 } from './services/api';
-import { IncidentRecord, AppNotification } from './types';
+import { IncidentRecord, AppNotification, AiStatusInfo } from './types';
 import { Shield } from 'lucide-react';
 import { ImmersiveScene } from './components/3d/ImmersiveScene';
 
 export default function App() {
-  const [currentModule, setCurrentModule] = useState<string>('dashboard');
+  const [currentModule, setCurrentModule] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('cf_order_id') || params.get('pay_handoff')) {
+        return 'upi';
+      }
+    }
+    return 'dashboard';
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [aiStatus, setAiStatus] = useState<{
-    aiAvailable: boolean;
-    provider?: string;
-    model: string;
-    ruleBasedReady?: boolean;
-    localOcrReady?: boolean;
-    reason?: string;
-  }>({
+  const [aiStatus, setAiStatus] = useState<AiStatusInfo>({
     aiAvailable: false,
     model: 'Rule-Based + Local OCR',
     ruleBasedReady: true,
@@ -84,7 +85,7 @@ export default function App() {
 
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('cf_order_id')) {
+      if (params.get('cf_order_id') || params.get('pay_handoff')) {
         setCurrentModule('upi');
       }
     }
@@ -167,6 +168,7 @@ export default function App() {
                   incidents={incidents}
                   notifications={notifications}
                   onOpenQuickScan={() => setQuickScanOpen(true)}
+                  aiStatus={aiStatus}
                 />
               )}
 
@@ -174,6 +176,7 @@ export default function App() {
                 <ScamDetectionModule
                   onSaveAsIncident={handleSaveIncident}
                   onNavigateToCopilot={handleNavigateToCopilotWithContext}
+                  aiStatus={aiStatus}
                 />
               )}
 
@@ -186,15 +189,15 @@ export default function App() {
               )}
 
               {currentModule === 'upi' && (
-                <UpiSafetyModule onSaveAsIncident={handleSaveIncident} />
+                <UpiSafetyModule onSaveAsIncident={handleSaveIncident} aiStatus={aiStatus} />
               )}
 
               {currentModule === 'screenshot' && (
-                <ScreenshotAnalysisModule onSaveAsIncident={handleSaveIncident} />
+                <ScreenshotAnalysisModule onSaveAsIncident={handleSaveIncident} aiStatus={aiStatus} />
               )}
 
               {currentModule === 'copilot' && (
-                <SafetyCopilotModule initialPrompt={copilotContextText} />
+                <SafetyCopilotModule initialPrompt={copilotContextText} aiStatus={aiStatus} />
               )}
 
               {currentModule === 'incidents' && (

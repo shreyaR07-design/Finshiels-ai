@@ -107,8 +107,8 @@ export function analyzeUpiScenario(text: string): UpiSafetyCheck {
   let score = 5;
 
   // 1. PIN to receive money (Cardinal Violation)
-  if (/(enter|type|input|share).*(pin|upi\s*pin).*(receive|credit|accept|claim|refund|win)/i.test(text) ||
-      /(receive|credit|get).*(pin|upi\s*pin)/i.test(text)) {
+  if (/(enter|type|input|share|put).*(pin|upi\s*pin).*(receive|credit|accept|claim|refund|win|cashback|prize|deposit|reward)/i.test(text) ||
+      /(receive|credit|get|claim).*(pin|upi\s*pin)/i.test(text)) {
     score += 50;
     signals.push({
       title: 'Cardinal UPI Rule Broken: PIN Requested to Receive',

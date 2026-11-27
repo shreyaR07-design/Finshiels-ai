@@ -4,6 +4,10 @@ import {
   UpiFraudDatabaseEntry,
   UpiQrParsedDetails,
 } from '../types';
+import {
+  isValidUpiOrMobileTarget,
+  normalizeIndianMobileTarget,
+} from './securePayRiskLogic';
 
 const REPORTED_UPI_DB_KEY = 'finshield_reported_upi_db_v1';
 const SECURE_PAY_TXNS_KEY = 'finshield_secure_pay_txns_v1';
@@ -106,24 +110,33 @@ export const KNOWN_NPCI_PSP_HANDLES = new Set([
   'postbank',
 ]);
 
+export const MOBILE_PSP_HANDLE_OPTIONS = [
+  { handle: 'upi', label: '@upi (Universal NPCI Number Mapper)' },
+  { handle: 'ybl', label: '@ybl (PhonePe / Yes Bank)' },
+  { handle: 'okaxis', label: '@okaxis (Google Pay / Axis)' },
+  { handle: 'okicici', label: '@okicici (Google Pay / ICICI)' },
+  { handle: 'oksbi', label: '@oksbi (Google Pay / SBI)' },
+  { handle: 'paytm', label: '@paytm (Paytm)' },
+];
+
 export const SAMPLE_UPI_QR_PRESETS = [
   {
     id: 'qr-safe-merchant',
     label: 'Retail Cafe Merchant QR',
-    badge: 'Low Risk Test',
-    uri: 'upi://pay?pa=bluebottle.roasters@okhdfcbank&pn=Blue%20Bottle%20Roasters&am=450.00&cu=INR&tn=Invoice%201042%20Coffee&mc=5814',
+    badge: 'Safe / Low Risk Test',
+    uri: 'upi://pay?pa=bluebottle.roasters@okhdfcbank&pn=Blue%20Bottle%20Roasters&am=450.00&cu=INR&tn=Invoice%201042%20Coffee&tr=FSCAFE1042&mc=5814',
   },
   {
     id: 'qr-suspicious-unverified',
     label: 'Unverified Advance Deposit QR',
     badge: 'Suspicious Test',
-    uri: 'upi://pay?pa=fastcash.support91@quickpay&pn=Instant%20Processing%20Desk&am=18500&cu=INR&tn=Urgent%20registration%20deposit%20refund%20claim',
+    uri: 'upi://pay?pa=fastcash.support91@quickpay&pn=Instant%20Processing%20Desk&am=18500&cu=INR&tn=Urgent%20registration%20deposit%20refund%20claim&tr=DEP881920',
   },
   {
     id: 'qr-highrisk-fraud-db',
     label: 'Reported Scam Collect QR',
     badge: 'High Risk Test',
-    uri: 'upi://pay?pa=kyc.update.sbi@okaxis&pn=SBI%20KYC%20Helpdesk&am=4999&cu=INR&tn=Urgent%20KYC%20verification%20penalty%20avoid%20block&mode=02',
+    uri: 'upi://pay?pa=kyc.update.sbi@okaxis&pn=SBI%20KYC%20Helpdesk&am=4999&cu=INR&tn=Urgent%20KYC%20verification%20penalty%20avoid%20block&tr=KYCBLOCK99&mode=02',
   },
 ];
 
@@ -133,6 +146,14 @@ export function isValidUpiId(upiId: string): boolean {
   const trimmed = upiId.trim();
   if (!trimmed || /[\s<>'"`;()]/.test(trimmed)) return false;
   return UPI_VPA_REGEX.test(trimmed);
+}
+
+export function isValidRecipientIdentifier(input: string): boolean {
+  return isValidUpiOrMobileTarget(input);
+}
+
+export function normalizeMobileNumberInput(input: string): string | null {
+  return normalizeIndianMobileTarget(input);
 }
 
 export function getUpiHandle(upiId: string): string {
@@ -163,7 +184,8 @@ export function parseUpiQrString(
       const queryPart = trimmed.slice(trimmed.indexOf('?') + 1);
       const params = new URLSearchParams(queryPart);
       const pa = (params.get('pa') || '').trim();
-      if (!pa || !isValidUpiId(pa)) {
+      const mobilePa = normalizeIndianMobileTarget(pa);
+      if (!pa || (!isValidUpiId(pa) && !mobilePa)) {
         return {
           ok: false,
           error: 'QR code contains a UPI link, but the recipient UPI ID (pa) is missing or malformed.',
@@ -178,7 +200,8 @@ export function parseUpiQrString(
         ok: true,
         data: {
           rawUri: trimmed,
-          upiId: pa,
+          upiId: mobilePa || pa,
+          inputType: mobilePa ? 'mobile' : 'vpa',
           recipientName: (params.get('pn') || '').trim() || undefined,
           amount: validAmount,
           currency: (params.get('cu') || 'INR').trim().toUpperCase(),
@@ -196,7 +219,7 @@ export function parseUpiQrString(
   }
 
   // Case 2: Non-UPI URL inside QR (potential phishing redirect QR)
-  if (/^https?:\/\//i.test(trimmed) || /^javascript:/i.test(trimmed)) {
+  if (/^https?:\/\//i.test(trimmed) || /^javascript:/i.test(trimmed) || /^data:/i.test(trimmed)) {
     return {
       ok: false,
       error:
@@ -204,13 +227,29 @@ export function parseUpiQrString(
     };
   }
 
-  // Case 3: Plain UPI VPA inside QR
+  // Case 3: Plain UPI VPA or 10-digit Indian mobile number inside QR
   if (isValidUpiId(trimmed)) {
     return {
       ok: true,
       data: {
         rawUri: `upi://pay?pa=${encodeURIComponent(trimmed)}&cu=INR`,
         upiId: trimmed,
+        inputType: 'vpa',
+        currency: 'INR',
+        source,
+        isVerifiedQrFormat: false,
+      },
+    };
+  }
+
+  const normalizedMobile = normalizeIndianMobileTarget(trimmed);
+  if (normalizedMobile) {
+    return {
+      ok: true,
+      data: {
+        rawUri: `upi://pay?pa=${encodeURIComponent(`${normalizedMobile}@upi`)}&cu=INR`,
+        upiId: normalizedMobile,
+        inputType: 'mobile',
         currency: 'INR',
         source,
         isVerifiedQrFormat: false,
@@ -220,27 +259,98 @@ export function parseUpiQrString(
 
   return {
     ok: false,
-    error: 'QR code does not contain a valid UPI payment payload or VPA (example: name@bank).',
+    error: 'QR code does not contain a valid UPI payment payload, VPA (name@bank), or 10-digit mobile number.',
   };
 }
 
 export interface ValidatedUpiUriResult {
   ok: true;
   uri: string;
+  queryString: string;
   upiId: string;
+  originalTarget: string;
+  isMobileDerivedVpa: boolean;
   payeeName: string;
   payeeNameSource: 'confirmed' | 'derived_from_vpa';
   formattedAmount: string;
   currency: 'INR';
   transactionNote?: string;
+  transactionRef?: string;
+}
+
+export interface SupportedUpiAppLink {
+  id: 'generic' | 'gpay' | 'phonepe' | 'paytm';
+  label: string;
+  shortTag: string;
+  description: string;
+  uri: string;
+  supportedOnPlatform: boolean;
 }
 
 export interface UpiIntentDeviceInfo {
   platform: 'android' | 'ios' | 'desktop';
+  isMobile: boolean;
   supportsDirectUpiIntent: boolean;
   isInIframe: boolean;
   label: string;
   unsupportedReason?: string;
+}
+
+export function generateDirectUpiTransactionRef(): string {
+  const ts = Date.now().toString(36).toUpperCase();
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `FSUPI${ts}${rand}`.slice(0, 32);
+}
+
+const ACTIVE_DIRECT_UPI_INTENT_KEY = 'finshield_active_upi_intent_v1';
+
+export interface ActiveDirectUpiIntentContext {
+  intentId?: string;
+  ledgerTxId: string;
+  upiId: string;
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+  transactionRef: string;
+  selectedAppId: SupportedUpiAppLink['id'];
+  selectedAppLabel: string;
+  launchedAt: string;
+}
+
+export function saveActiveDirectUpiIntentContext(ctx: ActiveDirectUpiIntentContext): void {
+  try {
+    localStorage.setItem(ACTIVE_DIRECT_UPI_INTENT_KEY, JSON.stringify(ctx));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getActiveDirectUpiIntentContext(): ActiveDirectUpiIntentContext | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_DIRECT_UPI_INTENT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.upiId !== 'string' || typeof parsed.launchedAt !== 'string') {
+      return null;
+    }
+    // Expire stale return context after 30 minutes
+    const ageMs = Date.now() - Date.parse(parsed.launchedAt);
+    if (!Number.isFinite(ageMs) || ageMs < 0 || ageMs > 30 * 60 * 1000) {
+      localStorage.removeItem(ACTIVE_DIRECT_UPI_INTENT_KEY);
+      return null;
+    }
+    return parsed as ActiveDirectUpiIntentContext;
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveDirectUpiIntentContext(): void {
+  try {
+    localStorage.removeItem(ACTIVE_DIRECT_UPI_INTENT_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 function sanitizeUpiTextParam(raw: string, maxLength: number): string {
@@ -251,68 +361,202 @@ function sanitizeUpiTextParam(raw: string, maxLength: number): string {
     .slice(0, maxLength);
 }
 
+export interface ConstructUpiPayUriParams {
+  pa: string;
+  pn?: string;
+  am: number | string;
+  cu?: string;
+  tn?: string;
+  tr?: string;
+  preferredPspHandle?: string;
+}
+
 /**
- * Validates and builds a strict NPCI-compatible upi://pay URI using RFC 3986
- * percent-encoding (%20 for spaces rather than '+') and validated VPA/amount.
- * Never includes UPI PINs, OTPs, or sensitive credentials.
+ * Constructs a strict NPCI-compliant 'upi://pay' URI string including
+ * 'pa' (payee address), 'pn' (payee name), and 'am' (amount) for direct
+ * deep-linking to supported UPI apps on mobile devices.
+ * Throws if 'pa' or 'am' fails validation; never includes sensitive credentials.
  */
-export function buildValidatedUpiPaymentUri(params: {
-  upiId: string;
-  recipientName?: string;
-  amount: number;
-  transactionNote?: string;
-}): ValidatedUpiUriResult | { ok: false; error: string } {
-  const cleanVpa = typeof params.upiId === 'string' ? params.upiId.trim() : '';
-  if (!isValidUpiId(cleanVpa)) {
-    return {
-      ok: false,
-      error: 'Cannot generate UPI payment URI: confirmed payee VPA is missing or invalid.',
-    };
+export function constructUpiPayUri(params: ConstructUpiPayUriParams): string {
+  const rawInput = typeof params.pa === 'string' ? params.pa.trim() : '';
+  const mobile = normalizeIndianMobileTarget(rawInput);
+  const preferredHandle =
+    typeof params.preferredPspHandle === 'string' &&
+    /^[a-zA-Z0-9.-]{2,32}$/.test(params.preferredPspHandle.trim())
+      ? params.preferredPspHandle.trim().toLowerCase()
+      : 'upi';
+
+  const cleanVpa = isValidUpiId(rawInput)
+    ? rawInput
+    : mobile
+      ? `${mobile}@${preferredHandle}`
+      : '';
+
+  if (!cleanVpa || !isValidUpiId(cleanVpa)) {
+    throw new Error(
+      'Cannot construct upi://pay URI: recipient UPI ID (pa) or 10-digit mobile number is missing or invalid.'
+    );
   }
 
-  const numericAmount = Number(params.amount);
+  const numericAmount = Number(params.am);
   if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 10000000) {
-    return {
-      ok: false,
-      error: 'Cannot generate UPI payment URI: payment amount must be between ₹1 and ₹1,00,00,000.',
-    };
+    throw new Error(
+      'Cannot construct upi://pay URI: payment amount (am) must be between ₹1 and ₹1,00,00,000.'
+    );
   }
 
   const [vpaUser, vpaHandle] = cleanVpa.split('@');
   const safeVpa = `${encodeURIComponent(vpaUser)}@${encodeURIComponent(vpaHandle)}`;
 
-  const cleanedName = params.recipientName ? sanitizeUpiTextParam(params.recipientName, 60) : '';
-  const derivedFallback = sanitizeUpiTextParam(vpaUser.replace(/[._-]+/g, ' '), 60) || 'UPI Payee';
+  const cleanedName = params.pn ? sanitizeUpiTextParam(params.pn, 60) : '';
+  const derivedFallback = mobile
+    ? `Mobile ${mobile}`
+    : sanitizeUpiTextParam(vpaUser.replace(/[._-]+/g, ' '), 60) || 'UPI Payee';
   const payeeName = cleanedName || derivedFallback;
-  const payeeNameSource: 'confirmed' | 'derived_from_vpa' = cleanedName
-    ? 'confirmed'
-    : 'derived_from_vpa';
 
   const formattedAmount = numericAmount.toFixed(2);
+  const currency =
+    typeof params.cu === 'string' && /^[A-Z]{3}$/.test(params.cu.trim().toUpperCase())
+      ? params.cu.trim().toUpperCase()
+      : 'INR';
+
   const queryParts: string[] = [
     `pa=${safeVpa}`,
     `pn=${encodeURIComponent(payeeName)}`,
     `am=${encodeURIComponent(formattedAmount)}`,
-    'cu=INR',
+    `cu=${currency}`,
   ];
 
-  const cleanedNote = params.transactionNote
-    ? sanitizeUpiTextParam(params.transactionNote, 80)
-    : '';
+  const cleanedNote = params.tn ? sanitizeUpiTextParam(params.tn, 80) : '';
   if (cleanedNote) {
     queryParts.push(`tn=${encodeURIComponent(cleanedNote)}`);
   }
 
-  return {
-    ok: true,
-    uri: `upi://pay?${queryParts.join('&')}`,
-    upiId: cleanVpa,
-    payeeName,
-    payeeNameSource,
-    formattedAmount,
-    currency: 'INR',
-    transactionNote: cleanedNote || undefined,
-  };
+  const cleanedRef = params.tr
+    ? sanitizeUpiTextParam(params.tr, 35).replace(/[^a-zA-Z0-9._-]/g, '')
+    : '';
+  if (cleanedRef) {
+    queryParts.push(`tr=${encodeURIComponent(cleanedRef)}`);
+  }
+
+  return `upi://pay?${queryParts.join('&')}`;
+}
+
+/**
+ * Validates and builds a strict NPCI-compatible upi://pay URI result object
+ * with detailed field metadata for QR generation and deep-linking.
+ */
+export function buildValidatedUpiPaymentUri(params: {
+  upiId: string;
+  preferredPspHandle?: string;
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+  transactionRef?: string;
+}): ValidatedUpiUriResult | { ok: false; error: string } {
+  try {
+    const rawInput = typeof params.upiId === 'string' ? params.upiId.trim() : '';
+    const mobile = normalizeIndianMobileTarget(rawInput);
+    const preferredHandle =
+      typeof params.preferredPspHandle === 'string' &&
+      /^[a-zA-Z0-9.-]{2,32}$/.test(params.preferredPspHandle.trim())
+        ? params.preferredPspHandle.trim().toLowerCase()
+        : 'upi';
+
+    const uri = constructUpiPayUri({
+      pa: rawInput,
+      pn: params.recipientName,
+      am: params.amount,
+      cu: 'INR',
+      tn: params.transactionNote,
+      tr: params.transactionRef,
+      preferredPspHandle: preferredHandle,
+    });
+
+    const queryString = uri.slice('upi://pay?'.length);
+    const cleanVpa = isValidUpiId(rawInput) ? rawInput : `${mobile}@${preferredHandle}`;
+    const [vpaUser] = cleanVpa.split('@');
+    const cleanedName = params.recipientName ? sanitizeUpiTextParam(params.recipientName, 60) : '';
+    const derivedFallback = mobile
+      ? `Mobile ${mobile}`
+      : sanitizeUpiTextParam(vpaUser.replace(/[._-]+/g, ' '), 60) || 'UPI Payee';
+    const payeeName = cleanedName || derivedFallback;
+    const cleanedNote = params.transactionNote
+      ? sanitizeUpiTextParam(params.transactionNote, 80)
+      : '';
+    const cleanedRef = params.transactionRef
+      ? sanitizeUpiTextParam(params.transactionRef, 35).replace(/[^a-zA-Z0-9._-]/g, '')
+      : '';
+
+    return {
+      ok: true,
+      uri,
+      queryString,
+      upiId: cleanVpa,
+      originalTarget: mobile || rawInput,
+      isMobileDerivedVpa: Boolean(mobile),
+      payeeName,
+      payeeNameSource: cleanedName ? 'confirmed' : 'derived_from_vpa',
+      formattedAmount: Number(params.amount).toFixed(2),
+      currency: 'INR',
+      transactionNote: cleanedNote || undefined,
+      transactionRef: cleanedRef || undefined,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error:
+        err?.message ||
+        'Cannot generate UPI payment URI: confirmed recipient UPI ID or amount is invalid.',
+    };
+  }
+}
+
+/**
+ * Builds user-triggered deep-link URIs for major supported Indian UPI apps.
+ */
+export function buildSupportedUpiAppLinks(
+  validated: ValidatedUpiUriResult,
+  platform: UpiIntentDeviceInfo['platform']
+): SupportedUpiAppLink[] {
+  const qs = validated.queryString;
+  const isAndroid = platform === 'android';
+  const isIOS = platform === 'ios';
+
+  return [
+    {
+      id: 'generic',
+      label: 'All Installed UPI Apps',
+      shortTag: 'Android Chooser',
+      description: 'Opens installed GPay, PhonePe, Paytm, BHIM & bank UPI apps',
+      uri: validated.uri,
+      supportedOnPlatform: isAndroid,
+    },
+    {
+      id: 'gpay',
+      label: 'Google Pay',
+      shortTag: 'GPay',
+      description: 'Direct Google Pay intent with recipient & amount prefilled',
+      uri: isIOS ? `gpay://upi/pay?${qs}` : `tez://upi/pay?${qs}`,
+      supportedOnPlatform: isAndroid || isIOS,
+    },
+    {
+      id: 'phonepe',
+      label: 'PhonePe',
+      shortTag: 'PhonePe',
+      description: 'Direct PhonePe intent with recipient & amount prefilled',
+      uri: `phonepe://pay?${qs}`,
+      supportedOnPlatform: isAndroid || isIOS,
+    },
+    {
+      id: 'paytm',
+      label: 'Paytm',
+      shortTag: 'Paytm',
+      description: 'Direct Paytm intent with recipient & amount prefilled',
+      uri: `paytmmp://pay?${qs}`,
+      supportedOnPlatform: isAndroid || isIOS,
+    },
+  ];
 }
 
 /**
@@ -321,26 +565,29 @@ export function buildValidatedUpiPaymentUri(params: {
  */
 export function buildSafeUpiDeepLink(params: {
   upiId: string;
+  preferredPspHandle?: string;
   recipientName?: string;
   amount: number;
   transactionNote?: string;
+  transactionRef?: string;
 }): string {
   const result = buildValidatedUpiPaymentUri(params);
   return result.ok ? result.uri : '';
 }
 
 /**
- * Detects whether the current browser supports Android generic upi://pay app intents.
+ * Detects whether the current browser is Android, iOS, or Desktop and whether it is inside an iframe.
  */
 export function detectUpiIntentDevice(): UpiIntentDeviceInfo {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return {
       platform: 'desktop',
+      isMobile: false,
       supportsDirectUpiIntent: false,
       isInIframe: false,
       label: 'Desktop Browser',
       unsupportedReason:
-        'Direct upi://pay mobile app intents are only supported on Android mobile devices.',
+        'Desktop browsers cannot directly open mobile UPI apps. Use the Secure Mobile Handoff QR or Direct UPI QR to pay from your phone.',
     };
   }
 
@@ -360,6 +607,7 @@ export function detectUpiIntentDevice(): UpiIntentDeviceInfo {
   if (isAndroid) {
     return {
       platform: 'android',
+      isMobile: true,
       supportsDirectUpiIntent: true,
       isInIframe,
       label: 'Android Mobile Browser',
@@ -369,21 +617,23 @@ export function detectUpiIntentDevice(): UpiIntentDeviceInfo {
   if (isIOS) {
     return {
       platform: 'ios',
-      supportsDirectUpiIntent: false,
+      isMobile: true,
+      supportsDirectUpiIntent: true,
       isInIframe,
       label: 'iOS Mobile Browser',
       unsupportedReason:
-        'iOS browsers do not support Android generic upi://pay intents. Use Cashfree Hosted Checkout above, or scan/copy the UPI QR details into Google Pay, PhonePe, or Paytm.',
+        'iOS Safari/Chrome restricts generic upi://pay links, so choose a specific app button (Google Pay, PhonePe, or Paytm) or scan/copy the UPI details into your payment app.',
     };
   }
 
   return {
     platform: 'desktop',
+    isMobile: false,
     supportsDirectUpiIntent: false,
     isInIframe,
-    label: 'Desktop Browser',
+    label: 'Desktop / Laptop Browser',
     unsupportedReason:
-      'Desktop browsers cannot launch mobile UPI apps directly. Scan the UPI QR code below using any mobile UPI app, or use Cashfree Hosted Checkout above.',
+      'A laptop browser cannot directly open a payment app on your phone. Use the Secure Mobile Handoff Session QR below on your phone, scan the Direct UPI QR inside your payment app, or test separately via Cashfree Sandbox.',
   };
 }
 

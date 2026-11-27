@@ -16,9 +16,11 @@ export interface ScoreBreakdownItem {
 
 export interface DeterministicRiskInput {
   upiId: string;
+  preferredPspHandle?: string;
   recipientName?: string;
   amount: number;
   transactionNote?: string;
+  transactionRef?: string;
   qrMode?: string;
   qrSource?: string;
   reportedDbMatch?: {
@@ -32,7 +34,9 @@ export interface DeterministicRiskInput {
 export interface DeterministicRiskOutput {
   valid: boolean;
   validationError?: string;
+  inputType: 'vpa' | 'mobile';
   cleanUpiId: string;
+  effectiveVpa: string;
   pspHandle: string;
   knownNpciHandleListMatch: boolean;
   deterministicScore: number;
@@ -105,42 +109,67 @@ export const SEEDED_REPORTED_UPI_DB: Record<string, DeterministicFraudDbEntry> =
 };
 
 export const STRICT_UPI_VPA_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9.-]{2,64}$/;
+export const INDIAN_MOBILE_REGEX = /^[6-9]\d{9}$/;
+
+export function normalizeIndianMobileTarget(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || /@/.test(trimmed) || /[<>'"`;()a-zA-Z]/.test(trimmed)) return null;
+  const digitsOnly = trimmed.replace(/[\s()-]/g, '').replace(/^\+/, '');
+  const normalized =
+    digitsOnly.startsWith('91') && digitsOnly.length === 12
+      ? digitsOnly.slice(2)
+      : digitsOnly.startsWith('0') && digitsOnly.length === 11
+        ? digitsOnly.slice(1)
+        : digitsOnly;
+  return INDIAN_MOBILE_REGEX.test(normalized) ? normalized : null;
+}
+
+export function isValidUpiOrMobileTarget(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || /[\s<>'"`;()]/.test(trimmed)) {
+    // Allow spaces/hyphens ONLY if it resolves to a clean mobile number
+    return normalizeIndianMobileTarget(trimmed) !== null;
+  }
+  return STRICT_UPI_VPA_REGEX.test(trimmed) || normalizeIndianMobileTarget(trimmed) !== null;
+}
 
 export function evaluateDeterministicUpiRisk(
   input: DeterministicRiskInput
 ): DeterministicRiskOutput {
   const rawUpi = typeof input.upiId === 'string' ? input.upiId.trim() : '';
+  const normalizedMobile = normalizeIndianMobileTarget(rawUpi);
+  const isVpa = Boolean(rawUpi && !/[\s<>'"`;()]/.test(rawUpi) && STRICT_UPI_VPA_REGEX.test(rawUpi));
 
-  if (
-    !rawUpi ||
-    /[\s<>'"`;()]/.test(rawUpi) ||
-    !STRICT_UPI_VPA_REGEX.test(rawUpi)
-  ) {
+  if (!isVpa && !normalizedMobile) {
     return {
       valid: false,
       validationError:
-        'Invalid UPI ID format. A valid VPA must follow "name@handle" without spaces or script characters.',
+        'Invalid UPI ID or mobile number. Enter a valid VPA (example: merchant@okhdfcbank) or a 10-digit Indian mobile number.',
+      inputType: 'vpa',
       cleanUpiId: rawUpi,
+      effectiveVpa: rawUpi,
       pspHandle: '',
       knownNpciHandleListMatch: false,
       deterministicScore: 100,
       scoreBreakdown: [
         {
-          factor: 'Invalid UPI Format',
+          factor: 'Invalid UPI / Mobile Format',
           points: 100,
-          reason: 'Submitted UPI ID does not satisfy basic VPA syntax validation.',
+          reason:
+            'Submitted recipient identifier does not match valid VPA ("name@handle") or 10-digit Indian mobile syntax.',
           source: 'Pattern Analysis',
         },
       ],
       verifiedInformation: [],
       unverifiedInformation: [
-        'Recipient identity could not be evaluated because the UPI ID format is invalid.',
+        'Recipient identity could not be evaluated because the recipient UPI ID or mobile format is invalid.',
       ],
       warnings: [
         {
           category: 'Validation Error',
-          title: 'Malformed UPI ID',
-          explanation: 'The entered UPI ID does not match standard VPA syntax.',
+          title: 'Malformed UPI ID or Mobile Number',
+          explanation:
+            'The entered target is neither a valid UPI VPA nor a 10-digit Indian mobile number.',
           severity: 'High',
           evidenceSource: 'Pattern Analysis',
         },
@@ -150,11 +179,22 @@ export function evaluateDeterministicUpiRisk(
     };
   }
 
-  const cleanUpiId = rawUpi.toLowerCase();
-  const pspHandle = cleanUpiId.split('@')[1] || '';
+  const inputType: 'vpa' | 'mobile' = isVpa ? 'vpa' : 'mobile';
+  const cleanPreferredHandle =
+    typeof input.preferredPspHandle === 'string'
+      ? input.preferredPspHandle.trim().replace(/^@/, '').toLowerCase()
+      : '';
+  const safePreferredHandle = /^[a-z0-9.-]{2,32}$/.test(cleanPreferredHandle)
+    ? cleanPreferredHandle
+    : 'upi';
+
+  const cleanUpiId = isVpa ? rawUpi.toLowerCase() : normalizedMobile!;
+  const effectiveVpa = isVpa ? cleanUpiId : `${normalizedMobile!}@${safePreferredHandle}`;
+  const pspHandle = isVpa ? cleanUpiId.split('@')[1] || '' : safePreferredHandle;
   const knownHandle = KNOWN_NPCI_HANDLE_REFERENCE.has(pspHandle);
   const cleanName = typeof input.recipientName === 'string' ? input.recipientName.trim() : '';
   const cleanNote = typeof input.transactionNote === 'string' ? input.transactionNote.trim() : '';
+  const cleanRef = typeof input.transactionRef === 'string' ? input.transactionRef.trim() : '';
   const cleanMode = typeof input.qrMode === 'string' ? input.qrMode.trim() : '';
   const amount = Number(input.amount);
 
@@ -162,7 +202,9 @@ export function evaluateDeterministicUpiRisk(
     return {
       valid: false,
       validationError: 'Invalid payment amount. Enter a value between ₹1 and ₹1,00,00,000.',
+      inputType,
       cleanUpiId,
+      effectiveVpa,
       pspHandle,
       knownNpciHandleListMatch: knownHandle,
       deterministicScore: 100,
@@ -182,8 +224,9 @@ export function evaluateDeterministicUpiRisk(
     };
   }
 
-  // Check seeded + caller-supplied reported fraud database
-  const serverDbHit = SEEDED_REPORTED_UPI_DB[cleanUpiId] || null;
+  // Check seeded + caller-supplied reported fraud database (check both cleanUpiId & effectiveVpa)
+  const serverDbHit =
+    SEEDED_REPORTED_UPI_DB[cleanUpiId] || SEEDED_REPORTED_UPI_DB[effectiveVpa] || null;
   const localHit =
     input.reportedDbMatch && input.reportedDbMatch.matched ? input.reportedDbMatch : null;
 
@@ -208,7 +251,9 @@ export function evaluateDeterministicUpiRisk(
 
   // 1. Strictly separate VERIFIED INFORMATION (only factual local checks — NEVER invent bank/NPCI ownership verification)
   const verifiedInformation: string[] = [
-    `UPI ID syntax is validly formatted (${cleanUpiId}).`,
+    inputType === 'vpa'
+      ? `UPI ID syntax is validly formatted (${cleanUpiId}).`
+      : `Valid 10-digit Indian mobile format detected (${cleanUpiId}); mapped to "${effectiveVpa}" for standard UPI URI formatting.`,
     knownHandle
       ? `The handle "@${pspHandle}" appears in FinShield's static reference list of common UPI PSP handles (this confirms handle syntax only, NOT account ownership).`
       : `The handle "@${pspHandle}" is NOT in FinShield's static reference list of common UPI PSP handles.`,
@@ -216,6 +261,10 @@ export function evaluateDeterministicUpiRisk(
       ? `Matched ${databaseMatch.reportCount} fraud report(s) in FinShield's reported UPI database.`
       : `Checked FinShield's local reported UPI database: 0 prior reports found (absence of reports does NOT prove safety).`,
   ];
+
+  if (cleanRef) {
+    verifiedInformation.push(`Transaction reference parameter present (tr: ${cleanRef}).`);
+  }
 
   if (input.qrSource && input.qrSource !== 'manual') {
     verifiedInformation.push(
@@ -232,6 +281,11 @@ export function evaluateDeterministicUpiRisk(
   // 2. Strictly separate UNVERIFIED INFORMATION (never pretend bank/NPCI/history verification exists)
   const unverifiedInformation: string[] = [
     `Unverified Recipient Identity: FinShield has no live bank or NPCI directory lookup and CANNOT verify who actually owns "${cleanUpiId}".`,
+    ...(inputType === 'mobile'
+      ? [
+          `Mobile Number Handle Unverified: FinShield cannot confirm whether "${cleanUpiId}" is linked to a bank UPI ID at "@${pspHandle}". Confirm the resolved payee name inside your official UPI app before entering PIN.`,
+        ]
+      : []),
     cleanName
       ? `Display name "${cleanName}" came from QR text or user input—it is NOT verified against any bank account holder record.`
       : `No recipient display name was provided for cross-checking.`,
@@ -260,6 +314,22 @@ export function evaluateDeterministicUpiRisk(
     severity: 'Medium',
     evidenceSource: 'Pattern Analysis',
   });
+
+  if (inputType === 'mobile') {
+    scoreBreakdown.push({
+      factor: 'Mobile-Number Entry (Unverified UPI Mapping)',
+      points: 12,
+      reason: `Payment targets a mobile number (${cleanUpiId} -> ${effectiveVpa}) without a QR-embedded verified bank handle.`,
+      source: 'Pattern Analysis',
+    });
+    warnings.push({
+      category: 'Mobile Number UPI Mapping',
+      title: 'Verify Mobile-to-Bank UPI Name in Your App',
+      explanation: `Transferring via mobile number relies on "${effectiveVpa}". Double-check the recipient banking name shown inside Google Pay, PhonePe, or Paytm before entering your UPI PIN.`,
+      severity: 'Medium',
+      evidenceSource: 'Pattern Analysis',
+    });
+  }
 
   if (databaseMatch.matched) {
     scoreBreakdown.push({
@@ -297,7 +367,7 @@ export function evaluateDeterministicUpiRisk(
     });
   }
 
-  const combinedText = `${cleanUpiId} ${cleanName} ${cleanNote}`;
+  const combinedText = `${cleanUpiId} ${cleanName} ${cleanNote} ${cleanRef}`;
   if (
     /(kyc|refund|cashback|lottery|prize|army|customs|discom|electricity|penalty|blocked|suspend|urgent|claim|helpdesk|support|verify|otp|pin)/i.test(
       combinedText
@@ -369,7 +439,7 @@ export function evaluateDeterministicUpiRisk(
     scoreBreakdown.push({
       factor: 'Manual Entry (Unstructured Input)',
       points: 4,
-      reason: 'UPI ID was entered manually rather than parsed from a structured QR payload.',
+      reason: 'Recipient identifier was entered manually rather than parsed from a structured QR payload.',
       source: 'Pattern Analysis',
     });
   }
@@ -379,7 +449,9 @@ export function evaluateDeterministicUpiRisk(
 
   return {
     valid: true,
+    inputType,
     cleanUpiId,
+    effectiveVpa,
     pspHandle,
     knownNpciHandleListMatch: knownHandle,
     deterministicScore,

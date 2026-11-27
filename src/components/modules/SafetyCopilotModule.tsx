@@ -13,7 +13,7 @@ import {
   PhoneCall,
 } from 'lucide-react';
 import { sendCopilotMessage } from '../../services/api';
-import { CopilotMessage } from '../../types';
+import { AiStatusInfo, CopilotMessage } from '../../types';
 import { HolographicPanel } from '../3d/HolographicPanel';
 import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
@@ -21,6 +21,7 @@ import { AudioTranscribeButton } from '../common/AudioTranscribeButton';
 
 interface SafetyCopilotModuleProps {
   initialPrompt?: string;
+  aiStatus?: AiStatusInfo;
 }
 
 const DEFAULT_MESSAGES: CopilotMessage[] = [
@@ -31,6 +32,8 @@ const DEFAULT_MESSAGES: CopilotMessage[] = [
       "Hello! I am your FinShield AI Financial Safety Copilot. I help you evaluate suspicious payment requests, understand deceptive tactics, and guide you on immediate cyber response steps.\n\n*Important Notice: I am an educational security assistant, not a financial authority or bank representative. Never share confidential PINs or OTPs.* How can I assist your security today?",
     timestamp: 'Just now',
     aiPowered: false,
+    analysisMode: 'rule-based',
+    modelName: 'Rule-Based Safety Engine',
   },
 ];
 
@@ -44,6 +47,7 @@ const SUGGESTED_QUESTIONS = [
 
 export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
   initialPrompt,
+  aiStatus,
 }) => {
   const [messages, setMessages] = useState<CopilotMessage[]>(() => {
     if (initialPrompt) {
@@ -98,13 +102,16 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
           content: res.reply,
           timestamp: 'Just now',
           aiPowered: res.aiPowered,
+          analysisMode: res.analysisMode,
+          modelName: res.modelName,
+          fallbackReason: res.fallbackReason,
         },
       ]);
     } catch (err: any) {
       console.error('Copilot send error:', err);
       setApiError(
         err?.message ||
-          'AI Safety Copilot could not reach the Gemini backend. Check API configuration or retry.'
+          'Safety Copilot could not reach the FinShield backend. Check connectivity or retry.'
       );
     } finally {
       setLoading(false);
@@ -166,9 +173,12 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs sm:text-sm font-mono text-purple-200 bg-purple-950/60 border border-purple-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm flex items-center gap-2">
+          <span
+            title={aiStatus?.reason || undefined}
+            className="text-xs sm:text-sm font-mono text-purple-200 bg-purple-950/60 border border-purple-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm flex items-center gap-2"
+          >
             <Sparkles className="h-4 w-4 text-purple-400" />
-            Gemini 4 Hydrogen Neural Agent
+            {aiStatus?.aiAvailable ? aiStatus.model : 'Rule-Based Safety Engine'}
           </span>
         </div>
       </div>
@@ -228,12 +238,21 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                   >
                     <div className="whitespace-pre-wrap font-sans">{m.content}</div>
 
-                    <div className="mt-2.5 flex items-center justify-between text-xs text-slate-400 font-mono">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-mono">
                       <span>{m.timestamp}</span>
-                      {isAssistant && m.aiPowered && (
-                        <span className="text-purple-300 flex items-center gap-1 font-semibold">
-                          <Sparkles className="h-3.5 w-3.5 text-purple-400" />
-                          Gemini 4 Hydrogen
+                      {isAssistant && (
+                        <span
+                          title={m.fallbackReason || undefined}
+                          className={`flex items-center gap-1 font-semibold ${
+                            m.aiPowered ? 'text-purple-300' : 'text-cyan-300'
+                          }`}
+                        >
+                          <Sparkles
+                            className={`h-3.5 w-3.5 ${
+                              m.aiPowered ? 'text-purple-400' : 'text-cyan-400'
+                            }`}
+                          />
+                          {m.modelName || (m.aiPowered ? 'AI Model' : 'Rule-Based Safety Engine')}
                         </span>
                       )}
                     </div>
@@ -250,7 +269,11 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                 <div className="rounded-2xl bg-slate-900/90 p-4 border border-slate-800 text-sm text-slate-300">
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-purple-400 animate-pulse" />
-                    <span>Analyzing threat context with Gemini model...</span>
+                    <span>
+                      {aiStatus?.aiAvailable
+                        ? `Analyzing safety context with ${aiStatus.model}...`
+                        : 'Preparing deterministic safety guidance...'}
+                    </span>
                   </div>
                 </div>
               </div>

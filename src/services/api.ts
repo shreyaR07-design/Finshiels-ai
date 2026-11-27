@@ -3,7 +3,11 @@ import {
   CashfreeCreateOrderResponse,
   CashfreeServerTransaction,
   CashfreeVerifyOrderResponse,
+  DirectUpiIntentSession,
+  DirectUpiIntentStatus,
   IncidentRecord,
+  MobileHandoffSession,
+  MobileHandoffStatus,
   ScamAnalysisResult,
   ScamClassification,
   ScreenshotAnalysisResult,
@@ -298,9 +302,11 @@ export async function transcribeAudio(
 
 export async function analyzeUpiPayment(payload: {
   upiId: string;
+  preferredPspHandle?: string;
   recipientName?: string;
   amount: number;
   transactionNote?: string;
+  transactionRef?: string;
   qrMode?: string;
   qrSource?: string;
   localDatabaseMatch?: {
@@ -407,10 +413,15 @@ export async function getCashfreeConfig(): Promise<CashfreeConfigStatus> {
     const data = await parseJsonApiResponse(res, 'Cashfree config');
     return {
       configured: Boolean(data?.configured),
-      environment: 'sandbox',
+      environment: data?.environment === 'production' ? 'production' : 'sandbox',
+      missingVars: Array.isArray(data?.missingVars) ? data.missingVars : undefined,
     };
   } catch {
-    return { configured: false, environment: 'sandbox' };
+    return {
+      configured: false,
+      environment: 'sandbox',
+      missingVars: ['CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY'],
+    };
   }
 }
 
@@ -428,6 +439,7 @@ export async function fetchCashfreeTransactions(): Promise<CashfreeServerTransac
 
 export async function createCashfreeOrder(payload: {
   upiId: string;
+  preferredPspHandle?: string;
   recipientName?: string;
   amount: number;
   transactionNote?: string;
@@ -483,6 +495,175 @@ export async function verifyCashfreeOrder(
 
   const data = await parseJsonApiResponse(res, 'Cashfree payment verification');
   return data as CashfreeVerifyOrderResponse;
+}
+
+export async function createMobileHandoffSession(payload: {
+  upiId: string;
+  preferredPspHandle?: string;
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+  transactionRef?: string;
+  verdict: SecurePayRiskVerdict;
+  riskScore: number;
+  confirmedByUser: boolean;
+  suspiciousReviewConfirmed?: boolean;
+  localDatabaseMatch?: {
+    matched: boolean;
+    reportCount?: number;
+    reportedReason?: string;
+    lastReported?: string;
+  };
+}): Promise<MobileHandoffSession> {
+  const res = await fetch('/api/secure-pay/handoff', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Mobile handoff session');
+  return data.session as MobileHandoffSession;
+}
+
+export async function getMobileHandoffSession(
+  handoffId: string
+): Promise<MobileHandoffSession> {
+  const res = await fetch(
+    `/api/secure-pay/handoff/${encodeURIComponent(handoffId.trim())}`,
+    {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Mobile handoff lookup');
+  return data.session as MobileHandoffSession;
+}
+
+export async function claimMobileHandoffSession(
+  handoffId: string,
+  token?: string,
+  claimProof?: string
+): Promise<{ session: MobileHandoffSession; claimProof?: string }> {
+  const res = await fetch(
+    `/api/secure-pay/handoff/${encodeURIComponent(handoffId.trim())}/claim`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(claimProof ? { 'x-handoff-claim': claimProof } : {}),
+      },
+      body: JSON.stringify({
+        ...(token ? { token } : {}),
+        ...(claimProof ? { claimProof } : {}),
+      }),
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Mobile handoff verification');
+  return {
+    session: data.session as MobileHandoffSession,
+    claimProof: typeof data.claimProof === 'string' ? data.claimProof : claimProof,
+  };
+}
+
+export async function updateMobileHandoffSession(
+  handoffId: string,
+  payload: {
+    status: MobileHandoffStatus;
+    selectedApp?: string;
+    utrRef?: string;
+    statusMessage?: string;
+  },
+  claimProof?: string
+): Promise<MobileHandoffSession> {
+  const res = await fetch(
+    `/api/secure-pay/handoff/${encodeURIComponent(handoffId.trim())}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(claimProof ? { 'x-handoff-claim': claimProof } : {}),
+      },
+      body: JSON.stringify({
+        ...payload,
+        ...(claimProof ? { claimProof } : {}),
+      }),
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Mobile handoff update');
+  return data.session as MobileHandoffSession;
+}
+
+export async function createDirectUpiIntentSession(payload: {
+  upiId: string;
+  preferredPspHandle?: string;
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+  transactionRef?: string;
+  selectedApp?: string;
+  verdict: SecurePayRiskVerdict;
+  riskScore: number;
+  confirmedByUser: boolean;
+  suspiciousReviewConfirmed?: boolean;
+  localDatabaseMatch?: {
+    matched: boolean;
+    reportCount?: number;
+    reportedReason?: string;
+    lastReported?: string;
+  };
+}): Promise<DirectUpiIntentSession> {
+  const res = await fetch('/api/secure-pay/intents', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Direct UPI intent session');
+  return data.intent as DirectUpiIntentSession;
+}
+
+export async function getDirectUpiIntentSession(
+  intentId: string
+): Promise<DirectUpiIntentSession> {
+  const res = await fetch(
+    `/api/secure-pay/intents/${encodeURIComponent(intentId.trim())}`,
+    {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Direct UPI intent lookup');
+  return data.intent as DirectUpiIntentSession;
+}
+
+export async function updateDirectUpiIntentSession(
+  intentId: string,
+  payload: {
+    status: DirectUpiIntentStatus;
+    selectedApp?: string;
+    utrRef?: string;
+    statusMessage?: string;
+  }
+): Promise<DirectUpiIntentSession> {
+  const res = await fetch(
+    `/api/secure-pay/intents/${encodeURIComponent(intentId.trim())}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Direct UPI intent update');
+  return data.intent as DirectUpiIntentSession;
 }
 
 

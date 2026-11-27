@@ -17,7 +17,7 @@ import {
   Scan,
   Compass,
 } from 'lucide-react';
-import { IncidentRecord, AppNotification, RiskLevel } from '../../types';
+import { IncidentRecord, AppNotification, RiskLevel, AiStatusInfo } from '../../types';
 import { getScamScanHistory } from '../../services/storage';
 import { getSecurePayTransactions } from '../../services/securePayEngine';
 import { StatCard } from '../common/StatCard';
@@ -35,6 +35,7 @@ interface DashboardOverviewProps {
   incidents: IncidentRecord[];
   notifications: AppNotification[];
   onOpenQuickScan: () => void;
+  aiStatus?: AiStatusInfo;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
@@ -42,6 +43,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   incidents,
   notifications,
   onOpenQuickScan,
+  aiStatus,
 }) => {
   const scamScans = getScamScanHistory();
   const securePayTxns = getSecurePayTransactions();
@@ -139,7 +141,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <span className="text-slate-600">·</span>
             <span className="text-sm sm:text-base font-mono text-purple-300 flex items-center gap-1.5 font-semibold">
               <Sparkles className="h-4 w-4" />
-              Gemini 4 Hydrogen AI
+              {aiStatus?.aiAvailable ? aiStatus.model : aiStatus?.model || 'Rule-Based + Local OCR'}
             </span>
           </div>
 
@@ -332,7 +334,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               AI Scam Detection
             </div>
             <div className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
-              Detect deceptive SMS, WhatsApp, and KYC phishing offers with Gemini analysis.
+              Detect deceptive SMS, WhatsApp, and KYC phishing offers with{' '}
+              {aiStatus?.aiAvailable ? `${aiStatus.model} + rule-based checks` : 'heuristic & OCR analysis'}.
             </div>
             <div className="mt-4 flex items-center gap-1 text-xs sm:text-sm font-semibold text-cyan-400">
               <span>Open Scanner</span>

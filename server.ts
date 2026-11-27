@@ -10,15 +10,16 @@ import { createWorker, Worker } from 'tesseract.js';
 import {
   classifyRiskScore,
   evaluateDeterministicUpiRisk,
-  STRICT_UPI_VPA_REGEX,
+  isValidUpiOrMobileTarget,
 } from './src/services/securePayRiskLogic';
 import { analyzeMessageHeuristically } from './src/services/scamHeuristics';
 import { generateRuleBasedCopilotReply } from './src/services/copilotFallback';
 
-dotenv.config();
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+dotenv.config({ path: path.resolve(__dirname, '.env') });
+dotenv.config({ path: path.resolve(__dirname, '.env.local'), override: false });
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -1252,10 +1253,10 @@ Return ONLY valid JSON:
     });
   }
 
-  const heuristic = analyzeMessageHeuristically(ocrText, {
+  const heuristic = analyzeMessageHeuristically(ocrText || cleanQrPayload, {
     channel: 'Screenshot OCR',
-    extractedViaOcr: true,
-    qrPayload: cleanQrPayload || undefined,
+    extractedViaOcr: Boolean(ocrText),
+    qrPayload: ocrText && cleanQrPayload ? cleanQrPayload : undefined,
     fallbackReason: failureNotes[0] || 'Processed locally via Tesseract OCR + Rule-Based Engine.',
   });
 
@@ -1545,21 +1546,39 @@ app.post('/api/gemini/transcribe-audio', async (req: Request, res: Response) => 
 
 // FinShield Secure Pay: Server-side UPI Risk Database & AI + Rule-Based Payment Protection
 app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) => {
+  const sensitiveField = findProhibitedSensitiveField(req.body);
+  if (sensitiveField) {
+    return res.status(400).json({
+      error:
+        'Security Policy Violation: FinShield never collects or processes UPI PINs, OTPs, or banking passwords.',
+      code: 'SENSITIVE_DATA_NOT_ALLOWED',
+    });
+  }
+
   const {
     upiId,
+    preferredPspHandle,
     recipientName,
     amount,
     transactionNote,
+    transactionRef,
     qrMode,
     qrSource,
     localDatabaseMatch,
   } = req.body ?? {};
 
+  const cleanTr =
+    typeof transactionRef === 'string'
+      ? transactionRef.trim().replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 35)
+      : '';
+
   const deterministic = evaluateDeterministicUpiRisk({
     upiId: typeof upiId === 'string' ? upiId : '',
+    preferredPspHandle: typeof preferredPspHandle === 'string' ? preferredPspHandle : undefined,
     recipientName: typeof recipientName === 'string' ? recipientName.slice(0, 100) : undefined,
     amount: Number(amount),
     transactionNote: typeof transactionNote === 'string' ? transactionNote.slice(0, 140) : undefined,
+    transactionRef: cleanTr || undefined,
     qrMode: typeof qrMode === 'string' ? qrMode.slice(0, 20) : undefined,
     qrSource: typeof qrSource === 'string' ? qrSource.slice(0, 20) : 'manual',
     reportedDbMatch:
@@ -1572,13 +1591,14 @@ app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) 
     return res.status(400).json({
       error: deterministic.validationError || 'Invalid UPI payment input.',
       code:
-        deterministic.pspHandle === '' && !STRICT_UPI_VPA_REGEX.test(String(upiId || '').trim())
+        deterministic.pspHandle === '' && !isValidUpiOrMobileTarget(String(upiId || '').trim())
           ? 'INVALID_UPI_ID'
           : 'INVALID_PAYMENT_INPUT',
     });
   }
 
   const cleanUpiId = deterministic.cleanUpiId;
+  const effectiveVpa = deterministic.effectiveVpa;
   const cleanRecipientName =
     typeof recipientName === 'string' ? recipientName.trim().slice(0, 100) : '';
   const cleanNote =
@@ -1602,11 +1622,14 @@ STRICT TRUTHFULNESS RULES:
 
   const contextPayload = JSON.stringify({
     upiId: cleanUpiId,
+    inputType: deterministic.inputType,
+    effectiveVpa,
     pspHandle: deterministic.pspHandle,
     inStaticNpciHandleList: deterministic.knownNpciHandleListMatch,
     recipientName: cleanRecipientName || '(Not provided)',
     amountInr: numericAmount,
     transactionNote: cleanNote || '(None)',
+    transactionRef: cleanTr || '(None)',
     qrMode: cleanMode || '(None)',
     inputSource: qrSource || 'manual',
     fraudDatabaseMatch: deterministic.databaseMatch,
@@ -1756,9 +1779,12 @@ STRICT TRUTHFULNESS RULES:
 
     return res.json({
       upiId: cleanUpiId,
+      effectiveVpa,
+      inputType: deterministic.inputType,
       recipientName: cleanRecipientName || undefined,
       amount: numericAmount,
       transactionNote: cleanNote || undefined,
+      transactionRef: cleanTr || undefined,
       riskScore: finalScore,
       riskCategory,
       verdict,
@@ -1796,13 +1822,16 @@ STRICT TRUTHFULNESS RULES:
 
   const ruleSummary = deterministic.databaseMatch.matched
     ? `Rule-Based Analysis blocked this payment (${finalScore}/100): "${cleanUpiId}" matched ${deterministic.databaseMatch.reportCount} reported fraud record(s) in FinShield's database.`
-    : `Rule-Based Analysis assigned ${finalScore}/100 (${verdict}) using VPA syntax, handle list lookup (${deterministic.knownNpciHandleListMatch ? 'known PSP handle' : 'unrecognized PSP handle'}), keyword patterns, and transfer amount. FinShield does not have live bank or NPCI ownership verification, so recipient identity remains unverified.`;
+    : `Rule-Based Analysis assigned ${finalScore}/100 (${verdict === 'Low Risk' ? 'Safe / Low Risk' : verdict}) using ${deterministic.inputType === 'mobile' ? 'mobile number' : 'VPA'} syntax, PSP handle lookup (${deterministic.knownNpciHandleListMatch ? 'known PSP handle' : 'unrecognized PSP handle'}), keyword patterns, and transfer amount. FinShield does not have live bank or NPCI ownership verification, so recipient identity remains unverified.`;
 
   return res.json({
     upiId: cleanUpiId,
+    effectiveVpa,
+    inputType: deterministic.inputType,
     recipientName: cleanRecipientName || undefined,
     amount: numericAmount,
     transactionNote: cleanNote || undefined,
+    transactionRef: cleanTr || undefined,
     riskScore: finalScore,
     riskCategory,
     verdict,
@@ -1816,13 +1845,13 @@ STRICT TRUTHFULNESS RULES:
     aiSummary: ruleSummary,
     recommendedActions: paymentBlocked
       ? [
-          'Do NOT initiate or approve any UPI or gateway payment to this flagged VPA.',
+          'Do NOT initiate or approve any UPI or gateway payment to this flagged recipient.',
           'Never enter your UPI PIN to claim a refund, cashback, or prize.',
           'Log this recipient in FinShield Incident Center or report to 1930 / cybercrime.gov.in.',
         ]
       : [
           'Confirm the bank-registered account name inside your official UPI app before entering your UPI PIN.',
-          'Use Cashfree Hosted Checkout (TEST environment) if you want server-verified sandbox order tracking.',
+          'Use Cashfree Hosted Checkout (TEST Sandbox) separately if you want server-verified sandbox gateway testing.',
         ],
     aiPowered: false,
     analysisMode: 'rule-based',
@@ -1848,14 +1877,739 @@ app.post('/api/secure-pay/demo-execute', (_req: Request, res: Response) => {
 });
 
 // =============================================================================
+// Genuine Desktop-to-Mobile Single-Use UPI Handoff Store (/api/secure-pay/handoff)
+// =============================================================================
+const HANDOFF_DB_FILE = path.join(path.resolve(__dirname, 'data'), 'upi-handoff-sessions.json');
+const HANDOFF_TTL_MS = 10 * 60 * 1000; // Short-lived 10-minute single-use window
+
+type ServerHandoffStatus =
+  | 'awaiting_open'
+  | 'awaiting_scan'
+  | 'mobile_opened'
+  | 'app_launched'
+  | 'completed_unverified'
+  | 'failed'
+  | 'cancelled';
+
+interface ServerHandoffSession {
+  handoffId: string;
+  upiId: string;
+  effectiveVpa: string;
+  inputType: 'vpa' | 'mobile';
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+  transactionRef?: string;
+  verdict: 'Low Risk' | 'Suspicious' | 'High Risk';
+  riskScore: number;
+  status: ServerHandoffStatus;
+  selectedApp?: string;
+  utrRef?: string;
+  statusMessage?: string;
+  handoffUrl: string;
+  singleUseConsumed: boolean;
+  claimedAt?: string;
+  tokenHash?: string;
+  claimProofHash?: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+}
+
+const VALID_HANDOFF_STATUSES = new Set<ServerHandoffStatus>([
+  'awaiting_open',
+  'awaiting_scan',
+  'mobile_opened',
+  'app_launched',
+  'completed_unverified',
+  'failed',
+  'cancelled',
+]);
+
+const handoffSessionsStore = new Map<string, ServerHandoffSession>();
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function timingSafeHexEquals(aHex: string, bHex: string): boolean {
+  if (!aHex || !bHex || aHex.length !== bHex.length) return false;
+  try {
+    const aBuf = Buffer.from(aHex, 'hex');
+    const bBuf = Buffer.from(bHex, 'hex');
+    if (aBuf.length === 0 || aBuf.length !== bBuf.length) return false;
+    return crypto.timingSafeEqual(aBuf, bBuf);
+  } catch {
+    return false;
+  }
+}
+
+function toPublicHandoffSession(
+  session: ServerHandoffSession,
+  overrideHandoffUrl?: string
+): Omit<ServerHandoffSession, 'tokenHash' | 'claimProofHash'> {
+  const { tokenHash: _th, claimProofHash: _cph, ...publicFields } = session;
+  return {
+    ...publicFields,
+    ...(overrideHandoffUrl ? { handoffUrl: overrideHandoffUrl } : {}),
+  };
+}
+
+function loadHandoffDb(): void {
+  try {
+    if (!fs.existsSync(HANDOFF_DB_FILE)) return;
+    const raw = fs.readFileSync(HANDOFF_DB_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const now = Date.now();
+      for (const item of parsed) {
+        if (item && typeof item.handoffId === 'string' && Date.parse(item.expiresAt) > now) {
+          handoffSessionsStore.set(item.handoffId, {
+            ...(item as ServerHandoffSession),
+            singleUseConsumed: Boolean(item.singleUseConsumed),
+          });
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Failed to load UPI handoff store:', err);
+  }
+}
+
+function persistHandoffDb(): void {
+  try {
+    const dir = path.dirname(HANDOFF_DB_FILE);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const now = Date.now();
+    const active = Array.from(handoffSessionsStore.values())
+      .filter((s) => Date.parse(s.expiresAt) > now)
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+      .slice(0, 100);
+    const tmpFile = `${HANDOFF_DB_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(active, null, 2), 'utf8');
+    fs.renameSync(tmpFile, HANDOFF_DB_FILE);
+  } catch (err) {
+    console.error('Failed to persist UPI handoff store:', err);
+  }
+}
+
+loadHandoffDb();
+
+function resolvePublicBaseOrigin(req: Request): string {
+  const httpsOrigin = resolveSafeHttpsOrigin(req);
+  if (httpsOrigin) return httpsOrigin;
+
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (originHeader) {
+    try {
+      const parsed = new URL(originHeader);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // ignore invalid origin header
+    }
+  }
+
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  if (/^[a-zA-Z0-9.-]+(:\d+)?$/.test(host)) {
+    const proto = req.protocol === 'https' ? 'https' : 'http';
+    return `${proto}://${host}`;
+  }
+  return `http://localhost:${PORT}`;
+}
+
+app.post('/api/secure-pay/handoff', (req: Request, res: Response) => {
+  const body = req.body ?? {};
+  const sensitiveField = findProhibitedSensitiveField(body);
+  if (sensitiveField) {
+    return res.status(400).json({
+      error: 'FinShield never collects or stores UPI PINs, OTPs, or banking passwords.',
+      code: 'SENSITIVE_DATA_NOT_ALLOWED',
+    });
+  }
+
+  const {
+    upiId,
+    preferredPspHandle,
+    recipientName,
+    amount,
+    transactionNote,
+    transactionRef,
+    verdict,
+    riskScore,
+    confirmedByUser,
+    suspiciousReviewConfirmed,
+    localDatabaseMatch,
+  } = body;
+
+  const cleanTr =
+    typeof transactionRef === 'string'
+      ? transactionRef.trim().replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 35)
+      : '';
+
+  const deterministicCheck = evaluateDeterministicUpiRisk({
+    upiId: typeof upiId === 'string' ? upiId : '',
+    preferredPspHandle: typeof preferredPspHandle === 'string' ? preferredPspHandle : undefined,
+    recipientName: typeof recipientName === 'string' ? recipientName.slice(0, 100) : undefined,
+    amount: Number(amount),
+    transactionNote: typeof transactionNote === 'string' ? transactionNote.slice(0, 140) : undefined,
+    transactionRef: cleanTr || undefined,
+    reportedDbMatch:
+      localDatabaseMatch && typeof localDatabaseMatch === 'object' ? localDatabaseMatch : null,
+  });
+
+  if (!deterministicCheck.valid) {
+    return res.status(400).json({
+      error: deterministicCheck.validationError || 'Valid recipient UPI ID or mobile and amount are required.',
+      code: 'INVALID_PAYMENT_INPUT',
+    });
+  }
+
+  if (verdict === 'High Risk' || deterministicCheck.paymentBlocked) {
+    return res.status(422).json({
+      error: 'Blocked by FinShield Secure Pay: High-Risk recipients cannot start a mobile payment handoff.',
+      code: 'HIGH_RISK_BLOCKED',
+    });
+  }
+
+  if (confirmedByUser !== true) {
+    return res.status(400).json({
+      error: 'Explicit user confirmation is required before starting a mobile payment handoff.',
+      code: 'CONFIRMATION_REQUIRED',
+    });
+  }
+
+  if (verdict === 'Suspicious' && suspiciousReviewConfirmed !== true) {
+    return res.status(400).json({
+      error: 'Suspicious recipient acknowledgments must be checked before handoff.',
+      code: 'SUSPICIOUS_REVIEW_REQUIRED',
+    });
+  }
+
+  const handoffId = `HND_${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+  const oneTimeToken = crypto.randomBytes(16).toString('hex');
+  const origin = resolvePublicBaseOrigin(req);
+  const now = Date.now();
+  const createdIso = new Date(now).toISOString();
+  const expiresIso = new Date(now + HANDOFF_TTL_MS).toISOString();
+  const baseHandoffUrl = `${origin}/?pay_handoff=${encodeURIComponent(handoffId)}`;
+  const singleUseShareUrl = `${baseHandoffUrl}&token=${encodeURIComponent(oneTimeToken)}`;
+
+  const session: ServerHandoffSession = {
+    handoffId,
+    upiId: deterministicCheck.cleanUpiId,
+    effectiveVpa: deterministicCheck.effectiveVpa,
+    inputType: deterministicCheck.inputType,
+    recipientName:
+      typeof recipientName === 'string' && recipientName.trim()
+        ? recipientName.trim().slice(0, 100)
+        : undefined,
+    amount: Number(Number(amount).toFixed(2)),
+    transactionNote:
+      typeof transactionNote === 'string' && transactionNote.trim()
+        ? transactionNote.trim().slice(0, 140)
+        : undefined,
+    transactionRef: cleanTr || undefined,
+    verdict: verdict === 'Suspicious' ? 'Suspicious' : 'Low Risk',
+    riskScore: Number.isFinite(Number(riskScore))
+      ? Math.max(0, Math.min(100, Math.round(Number(riskScore))))
+      : deterministicCheck.deterministicScore,
+    status: 'awaiting_open',
+    statusMessage: 'Pending — Waiting for you to open this one-time link on your Android phone.',
+    handoffUrl: baseHandoffUrl,
+    singleUseConsumed: false,
+    tokenHash: sha256Hex(oneTimeToken),
+    createdAt: createdIso,
+    updatedAt: createdIso,
+    expiresAt: expiresIso,
+  };
+
+  handoffSessionsStore.set(handoffId, session);
+  persistHandoffDb();
+
+  return res.status(201).json({
+    session: toPublicHandoffSession(session, singleUseShareUrl),
+  });
+});
+
+app.post('/api/secure-pay/handoff/:id/claim', (req: Request, res: Response) => {
+  const sensitiveField = findProhibitedSensitiveField(req.body);
+  if (sensitiveField) {
+    return res.status(400).json({
+      error: 'FinShield never accepts or stores UPI PINs, OTPs, or banking passwords.',
+      code: 'SENSITIVE_DATA_NOT_ALLOWED',
+    });
+  }
+
+  const handoffId = String(req.params.id || '').trim();
+  if (!/^HND_[A-F0-9]{12}$/.test(handoffId)) {
+    return res.status(400).json({ error: 'Invalid mobile handoff ID format.', code: 'INVALID_HANDOFF_ID' });
+  }
+
+  const session = handoffSessionsStore.get(handoffId);
+  if (!session) {
+    return res.status(404).json({
+      error: 'Mobile handoff link not found or expired. Generate a new link from your laptop.',
+      code: 'HANDOFF_NOT_FOUND',
+    });
+  }
+
+  if (Date.parse(session.expiresAt) <= Date.now()) {
+    handoffSessionsStore.delete(handoffId);
+    persistHandoffDb();
+    return res.status(410).json({
+      error: 'This one-time payment handoff link has expired. Generate a new link from your laptop.',
+      code: 'HANDOFF_EXPIRED',
+    });
+  }
+
+  const headerClaim = typeof req.headers['x-handoff-claim'] === 'string' ? req.headers['x-handoff-claim'].trim() : '';
+  const bodyClaim = typeof req.body?.claimProof === 'string' ? req.body.claimProof.trim() : '';
+  const suppliedClaimProof = headerClaim || bodyClaim;
+
+  // Allow the same already-claimed mobile browser tab to reload its active session
+  if (
+    suppliedClaimProof &&
+    session.claimProofHash &&
+    timingSafeHexEquals(sha256Hex(suppliedClaimProof), session.claimProofHash)
+  ) {
+    return res.json({ session: toPublicHandoffSession(session) });
+  }
+
+  // Reject any second open attempt once the single-use token has been consumed
+  if (session.singleUseConsumed) {
+    return res.status(410).json({
+      error: 'This one-time payment handoff link has already been used. Generate a new link from your laptop.',
+      code: 'HANDOFF_ALREADY_USED',
+    });
+  }
+
+  const suppliedToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (!suppliedToken || !session.tokenHash || !timingSafeHexEquals(sha256Hex(suppliedToken), session.tokenHash)) {
+    return res.status(403).json({
+      error: 'Invalid or missing one-time handoff security token. Use the full link generated on your laptop.',
+      code: 'INVALID_HANDOFF_TOKEN',
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+  const claimProof = crypto.randomBytes(24).toString('hex');
+  const updated: ServerHandoffSession = {
+    ...session,
+    singleUseConsumed: true,
+    claimedAt: nowIso,
+    tokenHash: undefined,
+    claimProofHash: sha256Hex(claimProof),
+    status: session.status === 'awaiting_open' || session.status === 'awaiting_scan' ? 'mobile_opened' : session.status,
+    statusMessage:
+      session.status === 'awaiting_open' || session.status === 'awaiting_scan'
+        ? 'Opened on mobile browser. Payment status is Pending until authorized in your UPI app and verified.'
+        : session.statusMessage,
+    updatedAt: nowIso,
+  };
+
+  handoffSessionsStore.set(handoffId, updated);
+  persistHandoffDb();
+
+  return res.json({
+    session: toPublicHandoffSession(updated),
+    claimProof,
+  });
+});
+
+app.get('/api/secure-pay/handoff/:id', (req: Request, res: Response) => {
+  const handoffId = String(req.params.id || '').trim();
+  if (!/^HND_[A-F0-9]{12}$/.test(handoffId)) {
+    return res.status(400).json({ error: 'Invalid mobile handoff ID format.', code: 'INVALID_HANDOFF_ID' });
+  }
+  const session = handoffSessionsStore.get(handoffId);
+  if (!session) {
+    return res.status(404).json({ error: 'Mobile handoff session not found or expired.', code: 'HANDOFF_NOT_FOUND' });
+  }
+  if (Date.parse(session.expiresAt) <= Date.now()) {
+    handoffSessionsStore.delete(handoffId);
+    persistHandoffDb();
+    return res.status(410).json({ error: 'Mobile handoff session has expired. Create a new handoff.', code: 'HANDOFF_EXPIRED' });
+  }
+  return res.json({ session: toPublicHandoffSession(session) });
+});
+
+app.patch('/api/secure-pay/handoff/:id', (req: Request, res: Response) => {
+  const sensitiveField = findProhibitedSensitiveField(req.body);
+  if (sensitiveField) {
+    return res.status(400).json({
+      error: 'FinShield never accepts or stores UPI PINs, OTPs, or banking passwords.',
+      code: 'SENSITIVE_DATA_NOT_ALLOWED',
+    });
+  }
+
+  const handoffId = String(req.params.id || '').trim();
+  if (!/^HND_[A-F0-9]{12}$/.test(handoffId)) {
+    return res.status(400).json({ error: 'Invalid mobile handoff ID format.', code: 'INVALID_HANDOFF_ID' });
+  }
+  const session = handoffSessionsStore.get(handoffId);
+  if (!session || Date.parse(session.expiresAt) <= Date.now()) {
+    return res.status(404).json({ error: 'Mobile handoff session not found or expired.', code: 'HANDOFF_NOT_FOUND' });
+  }
+
+  if (session.claimProofHash) {
+    const headerClaim = typeof req.headers['x-handoff-claim'] === 'string' ? req.headers['x-handoff-claim'].trim() : '';
+    const bodyClaim = typeof req.body?.claimProof === 'string' ? req.body.claimProof.trim() : '';
+    const suppliedClaimProof = headerClaim || bodyClaim;
+    if (!suppliedClaimProof || !timingSafeHexEquals(sha256Hex(suppliedClaimProof), session.claimProofHash)) {
+      return res.status(403).json({
+        error: 'Only the mobile session that claimed this one-time link can update its status.',
+        code: 'HANDOFF_CLAIM_REQUIRED',
+      });
+    }
+  }
+
+  const { status, selectedApp, utrRef, statusMessage } = req.body ?? {};
+  if (!VALID_HANDOFF_STATUSES.has(status)) {
+    return res.status(400).json({ error: 'Invalid handoff status update.', code: 'INVALID_HANDOFF_STATUS' });
+  }
+
+  const cleanApp =
+    typeof selectedApp === 'string' ? selectedApp.trim().slice(0, 40) : session.selectedApp;
+  let cleanUtr = session.utrRef;
+  if (typeof utrRef === 'string' && utrRef.trim()) {
+    const trimmedUtr = utrRef.trim();
+    if (!/^[A-Za-z0-9_-]{6,35}$/.test(trimmedUtr)) {
+      return res.status(400).json({
+        error: 'UTR / Reference ID must be 6–35 alphanumeric characters.',
+        code: 'INVALID_UTR_FORMAT',
+      });
+    }
+    cleanUtr = trimmedUtr;
+  }
+
+  const cleanMsg =
+    typeof statusMessage === 'string' && statusMessage.trim()
+      ? statusMessage.trim().slice(0, 240)
+      : session.statusMessage;
+
+  const updated: ServerHandoffSession = {
+    ...session,
+    status,
+    selectedApp: cleanApp,
+    utrRef: cleanUtr,
+    statusMessage: cleanMsg,
+    updatedAt: new Date().toISOString(),
+  };
+  handoffSessionsStore.set(handoffId, updated);
+  persistHandoffDb();
+
+  return res.json({ session: toPublicHandoffSession(updated) });
+});
+
+// =============================================================================
+// Direct Android UPI Intent Audit Session Store (/api/secure-pay/intents)
+// Tracks direct upi://pay intent preparation and return status without ever
+// fabricating settlement or collecting UPI PINs/OTPs.
+// =============================================================================
+const DIRECT_INTENTS_DB_FILE = path.join(path.resolve(__dirname, 'data'), 'upi-intent-sessions.json');
+type ServerDirectIntentStatus =
+  | 'intent_prepared'
+  | 'app_launched'
+  | 'returned_unconfirmed'
+  | 'user_confirmed_paid'
+  | 'failed'
+  | 'cancelled';
+
+interface ServerDirectIntentSession {
+  intentId: string;
+  upiId: string;
+  effectiveVpa: string;
+  inputType: 'vpa' | 'mobile';
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+  transactionRef: string;
+  verdict: 'Low Risk' | 'Suspicious' | 'High Risk';
+  riskScore: number;
+  selectedApp: string;
+  intentUri: string;
+  status: ServerDirectIntentStatus;
+  gatewayVerified: false;
+  utrRef?: string;
+  statusMessage?: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+}
+
+const VALID_DIRECT_INTENT_STATUSES = new Set<ServerDirectIntentStatus>([
+  'intent_prepared',
+  'app_launched',
+  'returned_unconfirmed',
+  'user_confirmed_paid',
+  'failed',
+  'cancelled',
+]);
+
+const directIntentSessionsStore = new Map<string, ServerDirectIntentSession>();
+
+function loadDirectIntentsDb(): void {
+  try {
+    if (!fs.existsSync(DIRECT_INTENTS_DB_FILE)) return;
+    const raw = fs.readFileSync(DIRECT_INTENTS_DB_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const now = Date.now();
+      for (const item of parsed) {
+        if (item && typeof item.intentId === 'string' && Date.parse(item.expiresAt) > now) {
+          directIntentSessionsStore.set(item.intentId, item as ServerDirectIntentSession);
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Failed to load direct UPI intents store:', err);
+  }
+}
+
+function persistDirectIntentsDb(): void {
+  try {
+    const dir = path.dirname(DIRECT_INTENTS_DB_FILE);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const now = Date.now();
+    const active = Array.from(directIntentSessionsStore.values())
+      .filter((s) => Date.parse(s.expiresAt) > now)
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+      .slice(0, 100);
+    const tmpFile = `${DIRECT_INTENTS_DB_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(active, null, 2), 'utf8');
+    fs.renameSync(tmpFile, DIRECT_INTENTS_DB_FILE);
+  } catch (err) {
+    console.error('Failed to persist direct UPI intents store:', err);
+  }
+}
+
+loadDirectIntentsDb();
+
+app.post('/api/secure-pay/intents', (req: Request, res: Response) => {
+  const body = req.body ?? {};
+  const sensitiveField = findProhibitedSensitiveField(body);
+  if (sensitiveField) {
+    return res.status(400).json({
+      error: 'FinShield never collects or stores UPI PINs, OTPs, or banking passwords.',
+      code: 'SENSITIVE_DATA_NOT_ALLOWED',
+    });
+  }
+
+  const {
+    upiId,
+    preferredPspHandle,
+    recipientName,
+    amount,
+    transactionNote,
+    transactionRef,
+    selectedApp,
+    verdict,
+    riskScore,
+    confirmedByUser,
+    suspiciousReviewConfirmed,
+    localDatabaseMatch,
+  } = body;
+
+  const cleanTr =
+    typeof transactionRef === 'string' && transactionRef.trim()
+      ? transactionRef.trim().replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 35)
+      : `FSUPI${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+  const deterministicCheck = evaluateDeterministicUpiRisk({
+    upiId: typeof upiId === 'string' ? upiId : '',
+    preferredPspHandle: typeof preferredPspHandle === 'string' ? preferredPspHandle : undefined,
+    recipientName: typeof recipientName === 'string' ? recipientName.slice(0, 100) : undefined,
+    amount: Number(amount),
+    transactionNote: typeof transactionNote === 'string' ? transactionNote.slice(0, 140) : undefined,
+    transactionRef: cleanTr,
+    reportedDbMatch:
+      localDatabaseMatch && typeof localDatabaseMatch === 'object' ? localDatabaseMatch : null,
+  });
+
+  if (!deterministicCheck.valid) {
+    return res.status(400).json({
+      error: deterministicCheck.validationError || 'Valid recipient UPI ID or mobile and amount are required.',
+      code: 'INVALID_PAYMENT_INPUT',
+    });
+  }
+
+  if (verdict === 'High Risk' || deterministicCheck.paymentBlocked) {
+    return res.status(422).json({
+      error: 'Blocked by FinShield Secure Pay: High-Risk recipients cannot launch a direct UPI intent.',
+      code: 'HIGH_RISK_BLOCKED',
+    });
+  }
+
+  if (confirmedByUser !== true) {
+    return res.status(400).json({
+      error: 'Explicit user confirmation is required before preparing a UPI payment intent.',
+      code: 'CONFIRMATION_REQUIRED',
+    });
+  }
+
+  if (verdict === 'Suspicious' && suspiciousReviewConfirmed !== true) {
+    return res.status(400).json({
+      error: 'Suspicious recipient acknowledgments must be checked before launching a UPI intent.',
+      code: 'SUSPICIOUS_REVIEW_REQUIRED',
+    });
+  }
+
+  const numericAmount = Number(Number(amount).toFixed(2));
+  const [vpaUser, vpaHandle] = deterministicCheck.effectiveVpa.split('@');
+  const safePa = `${encodeURIComponent(vpaUser)}@${encodeURIComponent(vpaHandle)}`;
+  const cleanName =
+    typeof recipientName === 'string' && recipientName.trim()
+      ? recipientName.trim().replace(/[\u0000-\u001F\u007F<>`"'\\]/g, '').slice(0, 60)
+      : vpaUser.replace(/[._-]+/g, ' ').slice(0, 60) || 'UPI Payee';
+  const cleanNote =
+    typeof transactionNote === 'string' && transactionNote.trim()
+      ? transactionNote.trim().replace(/[\u0000-\u001F\u007F<>`"'\\]/g, '').slice(0, 80)
+      : '';
+
+  const qp = [
+    `pa=${safePa}`,
+    `pn=${encodeURIComponent(cleanName)}`,
+    `am=${encodeURIComponent(numericAmount.toFixed(2))}`,
+    'cu=INR',
+    ...(cleanNote ? [`tn=${encodeURIComponent(cleanNote)}`] : []),
+    `tr=${encodeURIComponent(cleanTr)}`,
+  ].join('&');
+
+  const intentId = `INT_${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+  const now = Date.now();
+  const createdIso = new Date(now).toISOString();
+  const expiresIso = new Date(now + 30 * 60 * 1000).toISOString();
+
+  const intent: ServerDirectIntentSession = {
+    intentId,
+    upiId: deterministicCheck.cleanUpiId,
+    effectiveVpa: deterministicCheck.effectiveVpa,
+    inputType: deterministicCheck.inputType,
+    recipientName:
+      typeof recipientName === 'string' && recipientName.trim()
+        ? recipientName.trim().slice(0, 100)
+        : undefined,
+    amount: numericAmount,
+    transactionNote: cleanNote || undefined,
+    transactionRef: cleanTr,
+    verdict: verdict === 'Suspicious' ? 'Suspicious' : 'Low Risk',
+    riskScore: Number.isFinite(Number(riskScore))
+      ? Math.max(0, Math.min(100, Math.round(Number(riskScore))))
+      : deterministicCheck.deterministicScore,
+    selectedApp:
+      typeof selectedApp === 'string' && selectedApp.trim()
+        ? selectedApp.trim().slice(0, 40)
+        : 'All Installed UPI Apps',
+    intentUri: `upi://pay?${qp}`,
+    status: 'intent_prepared',
+    gatewayVerified: false,
+    statusMessage:
+      'Direct UPI intent prepared. Authorize using UPI PIN only inside your official UPI app.',
+    createdAt: createdIso,
+    updatedAt: createdIso,
+    expiresAt: expiresIso,
+  };
+
+  directIntentSessionsStore.set(intentId, intent);
+  persistDirectIntentsDb();
+
+  return res.status(201).json({ intent });
+});
+
+app.get('/api/secure-pay/intents/:id', (req: Request, res: Response) => {
+  const intentId = String(req.params.id || '').trim();
+  if (!/^INT_[A-F0-9]{12}$/.test(intentId)) {
+    return res.status(400).json({ error: 'Invalid Direct UPI intent ID format.', code: 'INVALID_INTENT_ID' });
+  }
+  const intent = directIntentSessionsStore.get(intentId);
+  if (!intent) {
+    return res.status(404).json({ error: 'Direct UPI intent session not found or expired.', code: 'INTENT_NOT_FOUND' });
+  }
+  if (Date.parse(intent.expiresAt) <= Date.now()) {
+    directIntentSessionsStore.delete(intentId);
+    persistDirectIntentsDb();
+    return res.status(410).json({ error: 'Direct UPI intent session has expired.', code: 'INTENT_EXPIRED' });
+  }
+  return res.json({ intent });
+});
+
+app.patch('/api/secure-pay/intents/:id', (req: Request, res: Response) => {
+  const sensitiveField = findProhibitedSensitiveField(req.body);
+  if (sensitiveField) {
+    return res.status(400).json({
+      error: 'FinShield never accepts or stores UPI PINs, OTPs, or banking passwords.',
+      code: 'SENSITIVE_DATA_NOT_ALLOWED',
+    });
+  }
+
+  const intentId = String(req.params.id || '').trim();
+  if (!/^INT_[A-F0-9]{12}$/.test(intentId)) {
+    return res.status(400).json({ error: 'Invalid Direct UPI intent ID format.', code: 'INVALID_INTENT_ID' });
+  }
+  const intent = directIntentSessionsStore.get(intentId);
+  if (!intent || Date.parse(intent.expiresAt) <= Date.now()) {
+    return res.status(404).json({ error: 'Direct UPI intent session not found or expired.', code: 'INTENT_NOT_FOUND' });
+  }
+
+  const { status, selectedApp, utrRef, statusMessage } = req.body ?? {};
+  if (!VALID_DIRECT_INTENT_STATUSES.has(status)) {
+    return res.status(400).json({ error: 'Invalid direct UPI intent status.', code: 'INVALID_INTENT_STATUS' });
+  }
+
+  const cleanApp =
+    typeof selectedApp === 'string' && selectedApp.trim()
+      ? selectedApp.trim().slice(0, 40)
+      : intent.selectedApp;
+  let cleanUtr = intent.utrRef;
+  if (typeof utrRef === 'string' && utrRef.trim()) {
+    const trimmedUtr = utrRef.trim();
+    if (!/^[A-Za-z0-9_-]{6,35}$/.test(trimmedUtr)) {
+      return res.status(400).json({
+        error: 'UTR / Reference ID must be 6–35 alphanumeric characters.',
+        code: 'INVALID_UTR_FORMAT',
+      });
+    }
+    cleanUtr = trimmedUtr;
+  }
+
+  const cleanMsg =
+    typeof statusMessage === 'string' && statusMessage.trim()
+      ? statusMessage.trim().slice(0, 240)
+      : intent.statusMessage;
+
+  const updated: ServerDirectIntentSession = {
+    ...intent,
+    status,
+    selectedApp: cleanApp,
+    utrRef: cleanUtr,
+    statusMessage: cleanMsg,
+    gatewayVerified: false,
+    updatedAt: new Date().toISOString(),
+  };
+  directIntentSessionsStore.set(intentId, updated);
+  persistDirectIntentsDb();
+
+  return res.json({ intent: updated });
+});
+
+// =============================================================================
 // Cashfree Payment Gateway (TEST / Sandbox) Integration + Persistent Server DB
 // =============================================================================
 const CASHFREE_SANDBOX_BASE = 'https://sandbox.cashfree.com/pg';
+const CASHFREE_PRODUCTION_BASE = 'https://api.cashfree.com/pg';
 const CASHFREE_API_VERSION = '2025-01-01';
 const CASHFREE_DB_DIR = path.resolve(__dirname, 'data');
 const CASHFREE_DB_FILE = path.join(CASHFREE_DB_DIR, 'cashfree-transactions.json');
 
-type CashfreeMappedStatus = 'Successful' | 'Failed' | 'Pending';
+type CashfreeMappedStatus = 'Successful' | 'Failed' | 'Pending' | 'Cancelled';
 
 interface CashfreeStoredOrder {
   orderId: string;
@@ -1943,11 +2697,47 @@ function findProhibitedSensitiveField(payload: unknown): string | null {
   return null;
 }
 
-function getCashfreeCredentials(): { appId: string; secretKey: string } | null {
-  const appId = process.env.CASHFREE_APP_ID?.trim() || '';
-  const secretKey = process.env.CASHFREE_SECRET_KEY?.trim() || '';
+function getCashfreeEnvironment(): 'sandbox' | 'production' {
+  return process.env.CASHFREE_ENV?.trim().toLowerCase() === 'production'
+    ? 'production'
+    : 'sandbox';
+}
+
+function getCashfreeApiBase(env: 'sandbox' | 'production'): string {
+  return env === 'production' ? CASHFREE_PRODUCTION_BASE : CASHFREE_SANDBOX_BASE;
+}
+
+function getCashfreeMissingEnvVars(): string[] {
+  const missing: string[] = [];
+  const hasAppId = Boolean(
+    process.env.CASHFREE_APP_ID?.trim() || process.env.CASHFREE_CLIENT_ID?.trim()
+  );
+  const hasSecret = Boolean(
+    process.env.CASHFREE_SECRET_KEY?.trim() || process.env.CASHFREE_CLIENT_SECRET?.trim()
+  );
+  if (!hasAppId) missing.push('CASHFREE_APP_ID');
+  if (!hasSecret) missing.push('CASHFREE_SECRET_KEY');
+  return missing;
+}
+
+function getCashfreeCredentials(): {
+  appId: string;
+  secretKey: string;
+  environment: 'sandbox' | 'production';
+  apiBase: string;
+} | null {
+  const appId =
+    process.env.CASHFREE_APP_ID?.trim() || process.env.CASHFREE_CLIENT_ID?.trim() || '';
+  const secretKey =
+    process.env.CASHFREE_SECRET_KEY?.trim() || process.env.CASHFREE_CLIENT_SECRET?.trim() || '';
   if (!appId || !secretKey) return null;
-  return { appId, secretKey };
+  const environment = getCashfreeEnvironment();
+  return {
+    appId,
+    secretKey,
+    environment,
+    apiBase: getCashfreeApiBase(environment),
+  };
 }
 
 function resolveSafeHttpsOrigin(req: Request): string | null {
@@ -2040,14 +2830,24 @@ function mapCashfreeOrderAndPaymentsStatus(
   }
 
   if (
-    orderStatus === 'EXPIRED' ||
     orderStatus === 'TERMINATED' ||
     orderStatus === 'CANCELLED' ||
-    paymentStatus === 'FAILED' ||
     paymentStatus === 'CANCELLED' ||
     paymentStatus === 'USER_DROPPED' ||
     paymentStatus === 'VOID'
   ) {
+    return {
+      status: 'Cancelled',
+      cashfreeOrderStatus: orderStatus,
+      cfPaymentId,
+      paymentMethod: paymentGroup,
+      paymentMessage:
+        rawMsg ||
+        `Cashfree reported checkout "${paymentStatus || orderStatus}". The payment was cancelled before capture.`,
+    };
+  }
+
+  if (orderStatus === 'EXPIRED' || paymentStatus === 'FAILED') {
     return {
       status: 'Failed',
       cashfreeOrderStatus: orderStatus,
@@ -2073,9 +2873,11 @@ function mapCashfreeOrderAndPaymentsStatus(
 // Public non-sensitive Cashfree environment status
 app.get('/api/cashfree/config', (_req: Request, res: Response) => {
   const creds = getCashfreeCredentials();
+  const environment = creds ? creds.environment : getCashfreeEnvironment();
   return res.json({
     configured: Boolean(creds),
-    environment: 'sandbox',
+    environment,
+    missingVars: getCashfreeMissingEnvVars(),
   });
 });
 
@@ -2088,7 +2890,7 @@ app.get('/api/cashfree/transactions', (_req: Request, res: Response) => {
 
   return res.json({
     transactions: verifiedRecords,
-    environment: 'sandbox',
+    environment: getCashfreeEnvironment(),
   });
 });
 
@@ -2107,6 +2909,7 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
 
   const {
     upiId,
+    preferredPspHandle,
     recipientName,
     amount,
     transactionNote,
@@ -2121,6 +2924,7 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
 
   const deterministicCheck = evaluateDeterministicUpiRisk({
     upiId: typeof upiId === 'string' ? upiId : '',
+    preferredPspHandle: typeof preferredPspHandle === 'string' ? preferredPspHandle : undefined,
     recipientName: typeof recipientName === 'string' ? recipientName.slice(0, 100) : undefined,
     amount: Number(amount),
     transactionNote: typeof transactionNote === 'string' ? transactionNote.slice(0, 140) : undefined,
@@ -2222,7 +3026,7 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
   };
 
   try {
-    const cfRes = await fetch(`${CASHFREE_SANDBOX_BASE}/orders`, {
+    const cfRes = await fetch(`${creds.apiBase}/orders`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -2245,9 +3049,9 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
             : 500;
       return res.status(safeCfStatus).json({
         error: isAuthFailure
-          ? 'Cashfree Sandbox authentication failed. Ensure CASHFREE_APP_ID and CASHFREE_SECRET_KEY in Settings > Secrets are valid Cashfree TEST/Sandbox credentials.'
+          ? `Cashfree ${creds.environment === 'sandbox' ? 'Sandbox' : 'Production'} authentication failed. Ensure CASHFREE_APP_ID and CASHFREE_SECRET_KEY in Settings > Secrets match your Cashfree ${creds.environment} keys.`
           : cfData?.message ||
-            'Cashfree Sandbox rejected the order creation request. Verify your Cashfree TEST credentials in Settings > Secrets.',
+            'Cashfree rejected the order creation request. Verify your Cashfree credentials in Settings > Secrets.',
         code: cfData?.code || 'CASHFREE_ORDER_ERROR',
       });
     }
@@ -2286,7 +3090,7 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
       orderStatus: storedRecord.cashfreeOrderStatus,
       amount: numericAmount,
       currency: 'INR',
-      environment: 'sandbox',
+      environment: creds.environment,
     });
   } catch (err: any) {
     console.error('Cashfree create order network error:', err);
@@ -2325,11 +3129,11 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
     };
 
     const [orderRes, paymentsRes] = await Promise.all([
-      fetch(`${CASHFREE_SANDBOX_BASE}/orders/${encodeURIComponent(orderId)}`, {
+      fetch(`${creds.apiBase}/orders/${encodeURIComponent(orderId)}`, {
         method: 'GET',
         headers,
       }),
-      fetch(`${CASHFREE_SANDBOX_BASE}/orders/${encodeURIComponent(orderId)}/payments`, {
+      fetch(`${creds.apiBase}/orders/${encodeURIComponent(orderId)}/payments`, {
         method: 'GET',
         headers,
       }),
@@ -2356,10 +3160,13 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
       mapped.status === 'Successful' ||
       (existing?.webhookVerified && existing.status === 'Successful')
         ? 'Successful'
-        : mapped.status === 'Failed' ||
-            (existing?.webhookVerified && existing.status === 'Failed')
-          ? 'Failed'
-          : 'Pending';
+        : mapped.status === 'Cancelled' ||
+            (existing?.webhookVerified && existing.status === 'Cancelled')
+          ? 'Cancelled'
+          : mapped.status === 'Failed' ||
+              (existing?.webhookVerified && existing.status === 'Failed')
+            ? 'Failed'
+            : 'Pending';
 
     const nowIso = new Date().toISOString();
     const updatedRecord: CashfreeStoredOrder = {
@@ -2401,7 +3208,7 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
       webhookVerified: updatedRecord.webhookVerified,
       webhookEventType: updatedRecord.webhookEventType,
       verifiedAt: updatedRecord.updatedAt,
-      environment: 'sandbox',
+      environment: creds.environment,
     });
   } catch (err: any) {
     console.error('Cashfree verify order network error:', err);
@@ -2470,11 +3277,14 @@ app.post('/api/cashfree/webhook', (req: Request, res: Response) => {
     if (eventType === 'PAYMENT_SUCCESS_WEBHOOK' || paymentStatus === 'SUCCESS') {
       mappedStatus = 'Successful';
     } else if (
-      eventType === 'PAYMENT_FAILED_WEBHOOK' ||
       eventType === 'PAYMENT_USER_DROPPED_WEBHOOK' ||
-      paymentStatus === 'FAILED' ||
       paymentStatus === 'USER_DROPPED' ||
       paymentStatus === 'CANCELLED'
+    ) {
+      mappedStatus = 'Cancelled';
+    } else if (
+      eventType === 'PAYMENT_FAILED_WEBHOOK' ||
+      paymentStatus === 'FAILED'
     ) {
       mappedStatus = 'Failed';
     }
@@ -2493,9 +3303,11 @@ app.post('/api/cashfree/webhook', (req: Request, res: Response) => {
       cashfreeOrderStatus:
         mappedStatus === 'Successful'
           ? 'PAID'
-          : mappedStatus === 'Failed'
-            ? paymentStatus || 'FAILED'
-            : existing?.cashfreeOrderStatus || 'ACTIVE',
+          : mappedStatus === 'Cancelled'
+            ? paymentStatus || 'CANCELLED'
+            : mappedStatus === 'Failed'
+              ? paymentStatus || 'FAILED'
+              : existing?.cashfreeOrderStatus || 'ACTIVE',
       cfPaymentId: paymentInfo?.cf_payment_id
         ? String(paymentInfo.cf_payment_id)
         : existing?.cfPaymentId,
