@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { load as loadCashfreeSdk, CashfreeInstance } from '@cashfreepayments/cashfree-js';
+import QRCode from 'qrcode';
+import type { CashfreeInstance } from '@cashfreepayments/cashfree-js';
 import {
   Camera,
   CameraOff,
@@ -29,6 +30,10 @@ import {
   ArrowUpRight,
   Receipt,
   CreditCard,
+  Copy,
+  Check,
+  Smartphone,
+  Monitor,
 } from 'lucide-react';
 import {
   CashfreeConfigStatus,
@@ -39,7 +44,8 @@ import {
   UpiQrParsedDetails,
 } from '../../types';
 import {
-  buildSafeUpiDeepLink,
+  buildValidatedUpiPaymentUri,
+  detectUpiIntentDevice,
   getReportedUpiDatabase,
   getSecurePayTransactions,
   isValidUpiId,
@@ -108,13 +114,30 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
   const [latestExecutionResult, setLatestExecutionResult] =
     useState<SecurePayTransactionRecord | null>(null);
 
+  // Direct Mobile UPI Intent & Genuine QR Fallback state
+  const deviceInfo = useMemo(() => detectUpiIntentDevice(), []);
+  const [externalUpiState, setExternalUpiState] = useState<
+    'idle' | 'launching' | 'app_opened' | 'app_not_installed' | 'error'
+  >('idle');
+  const [externalUpiMessage, setExternalUpiMessage] = useState<string | null>(null);
+  const [upiQrDataUrl, setUpiQrDataUrl] = useState<string | null>(null);
+  const [upiQrError, setUpiQrError] = useState<string | null>(null);
+  const [showQrFallbackOnMobile, setShowQrFallbackOnMobile] = useState(false);
+  const [copiedUpiField, setCopiedUpiField] = useState<'vpa' | 'uri' | null>(null);
+  const upiIntentCleanupRef = useRef<(() => void) | null>(null);
+
   // Cashfree Sandbox Gateway state (never stores UPI PIN, OTP, password, or card details)
   const [cashfreeConfig, setCashfreeConfig] = useState<CashfreeConfigStatus>({
     configured: false,
     environment: 'sandbox',
   });
   const [cashfreeSdkReady, setCashfreeSdkReady] = useState(false);
+  const [cashfreeSdkStatus, setCashfreeSdkStatus] = useState<'loading' | 'ready' | 'error'>(
+    'loading'
+  );
+  const [cashfreeSdkError, setCashfreeSdkError] = useState<string | null>(null);
   const cashfreeSdkRef = useRef<CashfreeInstance | null>(null);
+  const cashfreeSdkLoadPromiseRef = useRef<Promise<CashfreeInstance> | null>(null);
   const [cfCustomerName, setCfCustomerName] = useState('');
   const [cfCustomerPhone, setCfCustomerPhone] = useState('9876543210');
   const [cfCustomerEmail, setCfCustomerEmail] = useState('');
@@ -173,6 +196,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
   useEffect(() => {
     return () => {
       stopCamera();
+      upiIntentCleanupRef.current?.();
     };
   }, []);
 
@@ -184,60 +208,189 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
 
   const PENDING_CF_CONTEXT_KEY = 'finshield_cf_pending_context';
 
-  const ensureCashfreeSdk = async (): Promise<CashfreeInstance | null> => {
-    if (cashfreeSdkRef.current) return cashfreeSdkRef.current;
+  const CASHFREE_SDK_V3_URL = 'https://sdk.cashfree.com/js/v3/cashfree.js';
 
-    try {
-      const sdkFromPkg = await loadCashfreeSdk({ mode: 'sandbox' });
-      if (sdkFromPkg) {
-        cashfreeSdkRef.current = sdkFromPkg;
-        setCashfreeSdkReady(true);
-        return sdkFromPkg;
-      }
-    } catch (err) {
-      console.warn('Primary Cashfree JS loader failed, attempting script fallback:', err);
+  const initCashfreeSandboxInstance = (): CashfreeInstance | null => {
+    if (typeof window === 'undefined' || typeof window.Cashfree !== 'function') {
+      return null;
     }
+    const instance = window.Cashfree({ mode: 'sandbox' });
+    if (!instance || typeof instance.checkout !== 'function') {
+      return null;
+    }
+    cashfreeSdkRef.current = instance;
+    setCashfreeSdkReady(true);
+    setCashfreeSdkStatus('ready');
+    setCashfreeSdkError(null);
+    return instance;
+  };
 
-    if (typeof window !== 'undefined' && typeof window.Cashfree === 'function') {
-      const instance = window.Cashfree({ mode: 'sandbox' });
-      cashfreeSdkRef.current = instance;
+  const ensureCashfreeSdk = async (options?: {
+    forceReload?: boolean;
+  }): Promise<CashfreeInstance> => {
+    const forceReload = Boolean(options?.forceReload);
+
+    if (!forceReload && cashfreeSdkRef.current && typeof cashfreeSdkRef.current.checkout === 'function') {
       setCashfreeSdkReady(true);
-      return instance;
+      setCashfreeSdkStatus('ready');
+      setCashfreeSdkError(null);
+      return cashfreeSdkRef.current;
     }
 
-    if (typeof document !== 'undefined') {
-      await new Promise<void>((resolve, reject) => {
-        const existing = document.querySelector<HTMLScriptElement>(
-          'script[src^="https://sdk.cashfree.com/js/v3/cashfree.js"]'
-        );
-        if (existing) {
-          if (typeof window.Cashfree === 'function') {
-            resolve();
-            return;
-          }
-          existing.addEventListener('load', () => resolve(), { once: true });
-          existing.addEventListener('error', () => reject(new Error('Cashfree script failed')), {
-            once: true,
-          });
-          return;
-        }
-        const script = document.createElement('script');
-        script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error('Failed to load Cashfree Checkout SDK script.'));
-        (document.head || document.body).appendChild(script);
-      });
-
-      if (typeof window.Cashfree === 'function') {
-        const instance = window.Cashfree({ mode: 'sandbox' });
-        cashfreeSdkRef.current = instance;
-        setCashfreeSdkReady(true);
-        return instance;
+    if (!forceReload) {
+      const existingInstance = initCashfreeSandboxInstance();
+      if (existingInstance) {
+        return existingInstance;
+      }
+      if (cashfreeSdkLoadPromiseRef.current) {
+        return cashfreeSdkLoadPromiseRef.current;
       }
     }
 
-    return null;
+    if (typeof document === 'undefined') {
+      throw new Error('Cashfree JavaScript Checkout SDK requires a browser environment.');
+    }
+
+    if (forceReload) {
+      cashfreeSdkRef.current = null;
+      cashfreeSdkLoadPromiseRef.current = null;
+    }
+
+    setCashfreeSdkStatus('loading');
+    setCashfreeSdkReady(false);
+    setCashfreeSdkError(null);
+
+    const loadPromise = new Promise<CashfreeInstance>((resolve, reject) => {
+      const existingScripts = Array.from(
+        document.querySelectorAll<HTMLScriptElement>(
+          `script[src^="${CASHFREE_SDK_V3_URL}"]`
+        )
+      );
+
+      let targetScript: HTMLScriptElement | null = null;
+
+      for (const scriptEl of existingScripts) {
+        const status = scriptEl.dataset.cfStatus;
+        if (forceReload || status === 'error' || (status === 'loaded' && typeof window.Cashfree !== 'function')) {
+          scriptEl.parentNode?.removeChild(scriptEl);
+        } else if (!targetScript) {
+          targetScript = scriptEl;
+        } else {
+          scriptEl.parentNode?.removeChild(scriptEl);
+        }
+      }
+
+      const instanceIfLoaded = initCashfreeSandboxInstance();
+      if (instanceIfLoaded) {
+        resolve(instanceIfLoaded);
+        return;
+      }
+
+      if (!targetScript) {
+        targetScript = document.createElement('script');
+        targetScript.src = forceReload
+          ? `${CASHFREE_SDK_V3_URL}?retry=${Date.now()}`
+          : CASHFREE_SDK_V3_URL;
+        targetScript.async = true;
+        targetScript.dataset.cfSdk = 'v3';
+        targetScript.dataset.cfStatus = 'loading';
+      }
+
+      let settled = false;
+      const timeoutId = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (targetScript) {
+          targetScript.dataset.cfStatus = 'error';
+        }
+        reject(
+          new Error(
+            'Timed out while loading the official Cashfree Checkout SDK (https://sdk.cashfree.com/js/v3/cashfree.js). Check network connectivity and click Retry.'
+          )
+        );
+      }, 12000);
+
+      const cleanup = () => {
+        window.clearTimeout(timeoutId);
+        targetScript?.removeEventListener('load', onLoad);
+        targetScript?.removeEventListener('error', onError);
+      };
+
+      const onLoad = () => {
+        if (settled) return;
+        if (targetScript) {
+          targetScript.dataset.cfStatus = 'loaded';
+        }
+        const instance = initCashfreeSandboxInstance();
+        settled = true;
+        cleanup();
+        if (instance) {
+          resolve(instance);
+        } else {
+          if (targetScript) {
+            targetScript.dataset.cfStatus = 'error';
+          }
+          reject(
+            new Error(
+              'Cashfree SDK script loaded, but window.Cashfree checkout interface was unavailable. Please click Retry.'
+            )
+          );
+        }
+      };
+
+      const onError = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (targetScript) {
+          targetScript.dataset.cfStatus = 'error';
+        }
+        reject(
+          new Error(
+            'Cashfree JavaScript Checkout SDK could not be loaded from https://sdk.cashfree.com/js/v3/cashfree.js. Check network connectivity or browser blockers and retry.'
+          )
+        );
+      };
+
+      targetScript.addEventListener('load', onLoad, { once: true });
+      targetScript.addEventListener('error', onError, { once: true });
+
+      if (!targetScript.parentNode) {
+        (document.head || document.body).appendChild(targetScript);
+      }
+
+      // Guard against synchronous load completion right as listeners attached
+      if (targetScript.dataset.cfStatus === 'loaded' || typeof window.Cashfree === 'function') {
+        onLoad();
+      } else if (targetScript.dataset.cfStatus === 'error') {
+        onError();
+      }
+    }).catch((err: any) => {
+      cashfreeSdkLoadPromiseRef.current = null;
+      const msg =
+        err?.message ||
+        'Cashfree JavaScript Checkout SDK could not be loaded. Check network connectivity and retry.';
+      setCashfreeSdkReady(false);
+      setCashfreeSdkStatus('error');
+      setCashfreeSdkError(msg);
+      throw new Error(msg);
+    });
+
+    cashfreeSdkLoadPromiseRef.current = loadPromise;
+    return loadPromise;
+  };
+
+  const handleRetryCashfreeSdk = async () => {
+    setCashfreeError(null);
+    try {
+      await ensureCashfreeSdk({ forceReload: true });
+    } catch (err: any) {
+      setCashfreeError(
+        err?.message ||
+          'Cashfree JavaScript Checkout SDK could not be loaded. Check network connectivity and retry.'
+      );
+    }
   };
 
   // Initialize Cashfree Sandbox JS SDK & check server credential readiness + handle return_url verification
@@ -274,13 +427,22 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
     });
 
     ensureCashfreeSdk()
-      .then((instance) => {
-        if (active && instance) {
+      .then(() => {
+        if (active) {
           setCashfreeSdkReady(true);
+          setCashfreeSdkStatus('ready');
+          setCashfreeSdkError(null);
         }
       })
       .catch((err) => {
-        console.warn('Cashfree JS SDK warm-up warning:', err);
+        if (active) {
+          setCashfreeSdkReady(false);
+          setCashfreeSdkStatus('error');
+          setCashfreeSdkError(
+            err?.message ||
+              'Cashfree JavaScript Checkout SDK could not be loaded. Check network connectivity and retry.'
+          );
+        }
       });
 
     if (typeof window !== 'undefined') {
@@ -449,9 +611,19 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
 
   const handleQrImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setInputError(null);
     setCameraMessage(null);
+
+    if (!file.type.startsWith('image/')) {
+      setInputError('Please upload a valid image file (PNG, JPG, WebP, or GIF) containing a UPI QR code.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setInputError('QR image exceeds the 10MB file size limit. Please select a smaller image.');
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -486,8 +658,10 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
       };
       img.src = String(reader.result || '');
     };
+    reader.onerror = () => {
+      setInputError('Failed to read the selected QR image file. Please try another file.');
+    };
     reader.readAsDataURL(file);
-    e.target.value = '';
   };
 
   const handleParseRawQrUri = (uriToParse: string) => {
@@ -500,6 +674,55 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
     applyParsedQr(parsed.data);
   };
 
+  const upiUriResult = useMemo(() => {
+    if (!analysis || analysis.paymentBlocked || analysis.verdict === 'High Risk') {
+      return null;
+    }
+    return buildValidatedUpiPaymentUri({
+      upiId: analysis.upiId,
+      recipientName: analysis.recipientName,
+      amount: analysis.amount,
+      transactionNote: analysis.transactionNote,
+    });
+  }, [analysis]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!upiUriResult || !upiUriResult.ok) {
+      setUpiQrDataUrl(null);
+      setUpiQrError(null);
+      return;
+    }
+
+    QRCode.toDataURL(upiUriResult.uri, {
+      width: 220,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#040814',
+        light: '#ffffff',
+      },
+    })
+      .then((dataUrl) => {
+        if (!cancelled) {
+          setUpiQrDataUrl(dataUrl);
+          setUpiQrError(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUpiQrDataUrl(null);
+          setUpiQrError(
+            'Unable to render QR image in this browser. Copy the UPI ID or UPI payment URI below.'
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [upiUriResult]);
+
   const handleAnalyzePayment = async () => {
     setInputError(null);
     setAnalysisError(null);
@@ -510,6 +733,10 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
     setConfirmExecutionChecked(false);
     setIncidentSaved(false);
     setVpaReported(false);
+    upiIntentCleanupRef.current?.();
+    setExternalUpiState('idle');
+    setExternalUpiMessage(null);
+    setShowQrFallbackOnMobile(false);
 
     const trimmedUpi = upiId.trim();
     if (!isValidUpiId(trimmedUpi)) {
@@ -523,6 +750,20 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
       return;
     }
 
+    const trimmedRecipientName = recipientName.trim();
+    if (trimmedRecipientName) {
+      if (trimmedRecipientName.length > 100) {
+        setInputError('Recipient name must be 100 characters or fewer.');
+        return;
+      }
+      if (/[<>"'`;\\]/.test(trimmedRecipientName) || !/[a-zA-Z\u0900-\u097F]/.test(trimmedRecipientName)) {
+        setInputError(
+          'Enter a valid recipient name (letters and standard punctuation only), or leave the field blank.'
+        );
+        return;
+      }
+    }
+
     setIsAnalyzing(true);
     setAnalysis(null);
 
@@ -530,7 +771,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
       const dbMatch = matchReportedUpiDatabase(trimmedUpi);
       const result = await analyzeUpiPayment({
         upiId: trimmedUpi,
-        recipientName: recipientName.trim() || undefined,
+        recipientName: trimmedRecipientName || undefined,
         amount: numericAmount,
         transactionNote: transactionNote.trim() || undefined,
         qrMode: parsedQr?.mode,
@@ -554,12 +795,152 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
     }
   };
 
-  const handleLaunchExternalUpiApp = () => {
-    if (!analysis || analysis.verdict === 'High Risk') return;
+  const handleCopyUpiText = async (value: string, field: 'vpa' | 'uri') => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedUpiField(field);
+      window.setTimeout(() => {
+        setCopiedUpiField((prev) => (prev === field ? null : prev));
+      }, 2000);
+    } catch {
+      setExternalUpiMessage('Clipboard copy was blocked by the browser. Please select and copy the text manually.');
+    }
+  };
+
+  const handleAndroidUpiLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!analysis || analysis.paymentBlocked || analysis.verdict === 'High Risk') {
+      e.preventDefault();
+      return;
+    }
     setExecutionError(null);
 
-    if (analysis.verdict === 'Suspicious' && (!suspiciousReviewChecked1 || !suspiciousReviewChecked2)) {
-      setExecutionError('Please complete both recipient verification acknowledgments before continuing.');
+    if (
+      analysis.verdict === 'Suspicious' &&
+      (!suspiciousReviewChecked1 || !suspiciousReviewChecked2)
+    ) {
+      e.preventDefault();
+      setExecutionError(
+        'Please complete both recipient verification acknowledgments before opening a UPI app.'
+      );
+      return;
+    }
+    if (!confirmExecutionChecked) {
+      e.preventDefault();
+      setExecutionError('Please check the explicit payment confirmation box first.');
+      return;
+    }
+    if (!upiUriResult || !upiUriResult.ok) {
+      e.preventDefault();
+      setExternalUpiState('error');
+      setExternalUpiMessage(
+        upiUriResult?.error || 'Could not construct a valid UPI payment URI for this recipient.'
+      );
+      return;
+    }
+    if (!deviceInfo.supportsDirectUpiIntent) {
+      e.preventDefault();
+      setExternalUpiState('error');
+      setExternalUpiMessage(
+        deviceInfo.unsupportedReason ||
+          'Direct UPI app intent is only supported on Android mobile browsers.'
+      );
+      return;
+    }
+
+    // Do NOT call e.preventDefault() here — allow Android browser to handle the user-triggered upi://pay link.
+    upiIntentCleanupRef.current?.();
+    setExternalUpiState('launching');
+    setExternalUpiMessage('Requesting Android to open your installed UPI app...');
+
+    let handoffDetected = false;
+    const cleanup = () => {
+      window.clearTimeout(fallbackTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageLeave);
+      window.removeEventListener('blur', onPageLeave);
+      upiIntentCleanupRef.current = null;
+    };
+
+    const markAppHandoff = () => {
+      if (handoffDetected) return;
+      handoffDetected = true;
+      cleanup();
+      setExternalUpiState('app_opened');
+      setExternalUpiMessage(
+        'Android handed off to an external UPI app. FinShield cannot verify external UPI app outcomes — confirm your 12-digit UTR inside your UPI app and update status below.'
+      );
+
+      // Record external intent strictly as Pending & Unverified — NEVER claim success
+      const pendingRef = `EXT-PENDING-${Date.now().toString().slice(-6)}`;
+      const updatedList = saveSecurePayTransaction({
+        utrOrTxnId: pendingRef,
+        upiId: analysis.upiId,
+        recipientName: upiUriResult.payeeName,
+        amount: analysis.amount,
+        currency: 'INR',
+        transactionNote: analysis.transactionNote,
+        status: 'Pending',
+        providerMode: 'UPI App Intent (External)',
+        riskScore: analysis.riskScore,
+        verdict: analysis.verdict,
+        providerMessage:
+          'Handed off to external Android UPI app (UNVERIFIED by FinShield). Confirm the 12-digit UTR in your UPI app and update the status below.',
+        isDemo: false,
+        backendVerified: false,
+      });
+      setTransactions(updatedList);
+      setLatestExecutionResult(updatedList[0]);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        markAppHandoff();
+      }
+    };
+
+    const onPageLeave = () => {
+      markAppHandoff();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageLeave);
+    window.addEventListener('blur', onPageLeave);
+
+    const fallbackTimer = window.setTimeout(() => {
+      if (handoffDetected) return;
+      cleanup();
+      setExternalUpiState('app_not_installed');
+      setShowQrFallbackOnMobile(true);
+      setExternalUpiMessage(
+        'No installed UPI app responded to the upi://pay link (either no UPI app like Google Pay, PhonePe, Paytm, or BHIM is installed, or your browser/iframe blocked the intent). Use Cashfree Hosted Checkout above, or copy the UPI ID / scan the QR code below.'
+      );
+    }, 2000);
+
+    upiIntentCleanupRef.current = cleanup;
+  };
+
+  const handleLogExternalQrPending = () => {
+    if (!analysis || !upiUriResult || !upiUriResult.ok) return;
+    setExecutionError(null);
+
+    if (
+      analysis.verdict === 'Suspicious' &&
+      (!suspiciousReviewChecked1 || !suspiciousReviewChecked2)
+    ) {
+      setExecutionError(
+        'Please complete both recipient verification acknowledgments before logging an external QR payment.'
+      );
       return;
     }
     if (!confirmExecutionChecked) {
@@ -567,38 +948,25 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
       return;
     }
 
-    const deepLink = buildSafeUpiDeepLink({
-      upiId: analysis.upiId,
-      recipientName: analysis.recipientName,
-      amount: analysis.amount,
-      transactionNote: analysis.transactionNote,
-    });
-
-    // Record external intent as Pending — NEVER claim completed without provider confirmation
-    const pendingRef = `EXT-PENDING-${Date.now().toString().slice(-6)}`;
+    const pendingRef = `EXT-QR-${Date.now().toString().slice(-6)}`;
     const updatedList = saveSecurePayTransaction({
       utrOrTxnId: pendingRef,
       upiId: analysis.upiId,
-      recipientName: analysis.recipientName,
+      recipientName: upiUriResult.payeeName,
       amount: analysis.amount,
       currency: 'INR',
       transactionNote: analysis.transactionNote,
       status: 'Pending',
-      providerMode: 'UPI App Intent (External)',
+      providerMode: 'External UPI QR (Unverified)',
       riskScore: analysis.riskScore,
       verdict: analysis.verdict,
       providerMessage:
-        'Handed off to external UPI app. Status remains Pending until you confirm the UTR / Transaction ID from your UPI app.',
+        'User scanned external UPI QR code (UNVERIFIED by FinShield). Confirm your 12-digit UTR in your mobile UPI app and mark the status below.',
       isDemo: false,
+      backendVerified: false,
     });
     setTransactions(updatedList);
     setLatestExecutionResult(updatedList[0]);
-
-    // Trigger deep link safely in current context without window.open popup blocking
-    const link = document.createElement('a');
-    link.href = deepLink;
-    link.rel = 'noopener noreferrer';
-    link.click();
   };
 
   const verifyCashfreeOrderOnBackend = async (
@@ -687,6 +1055,11 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
     setCashfreePhase('creating_order');
 
     try {
+      // Load/verify official Cashfree JS SDK v3 before creating a live order on the backend
+      const sdk = await ensureCashfreeSdk({
+        forceReload: cashfreeSdkStatus === 'error',
+      });
+
       const dbMatch = matchReportedUpiDatabase(analysis.upiId);
       const orderResp = await createCashfreeOrder({
         upiId: analysis.upiId,
@@ -712,6 +1085,11 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
           : { matched: false },
       });
 
+      const sessionId = orderResp.paymentSessionId || orderResp.payment_session_id;
+      if (!sessionId) {
+        throw new Error('Backend did not return a valid Cashfree payment_session_id.');
+      }
+
       const orderContext = {
         orderId: orderResp.orderId,
         upiId: analysis.upiId,
@@ -728,13 +1106,6 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
         // ignore storage errors
       }
 
-      const sdk = await ensureCashfreeSdk();
-      if (!sdk) {
-        throw new Error(
-          'Cashfree JavaScript Checkout SDK could not be loaded. Check network connectivity and retry.'
-        );
-      }
-
       setCashfreePhase('checkout_open');
       const returnUrl =
         typeof window !== 'undefined'
@@ -742,7 +1113,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
           : undefined;
 
       const checkoutResult = await sdk.checkout({
-        paymentSessionId: orderResp.paymentSessionId,
+        paymentSessionId: sessionId,
         redirectTarget: cfCheckoutMode,
         ...(returnUrl ? { returnUrl } : {}),
       });
@@ -1721,7 +2092,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                         <div className="flex items-center gap-2">
                           <CreditCard className="h-4 w-4 text-cyan-400" />
                           <span className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-300">
-                            Cashfree Payment Gateway (TEST Sandbox)
+                            Primary Verified Flow · Cashfree Hosted Checkout (TEST Sandbox)
                           </span>
                         </div>
                         <span
@@ -1812,19 +2183,49 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                         </div>
                       </div>
 
-                      {cashfreeError && (
-                        <div className="rounded-lg border border-rose-500/40 bg-rose-950/35 p-2.5 text-xs text-rose-200 flex items-start gap-2">
-                          <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
-                          <span>{cashfreeError}</span>
+                      {(cashfreeError || cashfreeSdkStatus === 'error') && (
+                        <div className="rounded-lg border border-rose-500/40 bg-rose-950/35 p-3 text-xs text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                          <div className="flex items-start gap-2">
+                            <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                            <span>{cashfreeError || cashfreeSdkError}</span>
+                          </div>
+                          {cashfreeSdkStatus === 'error' && (
+                            <button
+                              type="button"
+                              onClick={handleRetryCashfreeSdk}
+                              disabled={cashfreePhase !== 'idle'}
+                              className="rounded-lg border border-rose-400/50 bg-rose-900/50 px-3 py-1.5 text-[11px] font-mono font-bold text-white hover:bg-rose-800/70 transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                              <span>Retry SDK</span>
+                            </button>
+                          )}
                         </div>
                       )}
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[10px] font-mono text-slate-400">
-                          {cashfreeSdkReady
-                            ? 'Cashfree JS SDK v3 (Test Mode) ready · Zero PIN/OTP/card collection'
-                            : 'Cashfree JS SDK v3 loads on Pay Now · Zero PIN/OTP/card collection'}
-                        </span>
+                        <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400">
+                          {cashfreeSdkStatus === 'loading' && (
+                            <Loader2 className="h-3 w-3 animate-spin text-cyan-400 shrink-0" />
+                          )}
+                          <span>
+                            {cashfreeSdkReady
+                              ? 'Cashfree JS SDK v3 (Test Mode) ready · Zero PIN/OTP/card collection'
+                              : cashfreeSdkStatus === 'loading'
+                                ? 'Loading Cashfree JS SDK v3 (Test Mode)...'
+                                : 'Cashfree JS SDK v3 failed to load · Click Retry SDK or Pay Now to reload'}
+                          </span>
+                          {cashfreeSdkStatus === 'error' && (
+                            <button
+                              type="button"
+                              onClick={handleRetryCashfreeSdk}
+                              disabled={cashfreePhase !== 'idle'}
+                              className="text-cyan-300 hover:text-white underline underline-offset-2 cursor-pointer"
+                            >
+                              Retry
+                            </button>
+                          )}
+                        </div>
                         <button
                           type="button"
                           onClick={handlePayWithCashfree}
@@ -1851,25 +2252,242 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                       </div>
                     </div>
 
-                    {/* Direct External UPI App Handoff (Google Pay / PhonePe / Paytm Intent) */}
-                    <div className="rounded-xl border border-slate-800 bg-[#050a17] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="text-xs">
-                        <div className="font-bold text-white">
-                          Direct Mobile UPI App Intent (Google Pay / PhonePe / Paytm)
+                    {/* Secondary Option: Direct Mobile UPI App Intent / Desktop QR Alternative (External · Unverified) */}
+                    <div className="rounded-xl border border-slate-800 bg-[#050a17] p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          {deviceInfo.supportsDirectUpiIntent ? (
+                            <Smartphone className="h-4 w-4 text-slate-300" />
+                          ) : (
+                            <Monitor className="h-4 w-4 text-slate-300" />
+                          )}
+                          <span className="text-xs font-bold text-white">
+                            {deviceInfo.platform === 'android'
+                              ? 'Direct Mobile UPI App Intent (Google Pay / PhonePe / Paytm)'
+                              : deviceInfo.platform === 'ios'
+                                ? 'External UPI Payment (iOS QR / Copy Fallback)'
+                                : 'External UPI Payment — Scan QR on Mobile'}
+                          </span>
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          Opens your installed UPI app directly on mobile via standard <code className="text-cyan-300">upi://pay</code> intent without collecting any PIN inside FinShield.
-                        </p>
+                        <span className="rounded-md border border-amber-500/35 bg-amber-950/40 px-2 py-0.5 text-[10px] font-mono font-bold text-amber-200">
+                          External · Unverified by FinShield
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleLaunchExternalUpiApp}
-                        disabled={!canProceedSuspicious || !confirmExecutionChecked}
-                        className="rounded-xl border border-slate-600 bg-slate-900/90 hover:border-cyan-400 px-4 py-2.5 text-xs font-bold text-white shadow-lg disabled:opacity-45 disabled:cursor-not-allowed transition-all cursor-pointer flex items-center justify-center gap-2 shrink-0"
-                      >
-                        <span>Continue in UPI App</span>
-                        <ArrowUpRight className="h-4 w-4 text-cyan-400" />
-                      </button>
+
+                      {deviceInfo.supportsDirectUpiIntent ? (
+                        <div className="space-y-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="text-xs text-slate-400 leading-relaxed">
+                              Launches an installed Android UPI app via <code className="text-cyan-300">upi://pay</code> using your confirmed payee VPA, payee name, and amount. External UPI apps do not report outcomes back to FinShield—use <strong>Cashfree Hosted Checkout</strong> above for verified checkout.
+                            </div>
+
+                            {canProceedSuspicious && confirmExecutionChecked && upiUriResult?.ok ? (
+                              <a
+                                href={upiUriResult.uri}
+                                onClick={handleAndroidUpiLinkClick}
+                                className="rounded-xl border border-slate-600 bg-slate-900/90 hover:border-cyan-400 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 shrink-0"
+                              >
+                                {externalUpiState === 'launching' ? (
+                                  <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                                ) : (
+                                  <ArrowUpRight className="h-4 w-4 text-cyan-400" />
+                                )}
+                                <span>
+                                  {externalUpiState === 'launching'
+                                    ? 'Opening UPI App...'
+                                    : 'Open Installed UPI App'}
+                                </span>
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!canProceedSuspicious) {
+                                    setExecutionError(
+                                      'Please complete both recipient verification acknowledgments before opening a UPI app.'
+                                    );
+                                  } else if (!confirmExecutionChecked) {
+                                    setExecutionError(
+                                      'Please check the payment confirmation checkbox above before continuing.'
+                                    );
+                                  } else if (upiUriResult && !upiUriResult.ok) {
+                                    setExternalUpiState('error');
+                                    setExternalUpiMessage(upiUriResult.error);
+                                  }
+                                }}
+                                className="rounded-xl border border-slate-700 bg-slate-900/60 px-4 py-2.5 text-xs font-bold text-slate-400 cursor-not-allowed flex items-center justify-center gap-2 shrink-0 opacity-65"
+                              >
+                                <span>Open Installed UPI App</span>
+                                <ArrowUpRight className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+
+                          {deviceInfo.isInIframe && externalUpiState === 'idle' && (
+                            <div className="rounded-lg border border-slate-800 bg-[#040814] px-3 py-2 text-[11px] text-slate-400">
+                              Embedded preview notice: if your browser restricts custom <code className="text-cyan-300">upi://pay</code> links inside frames, FinShield will automatically show the QR code &amp; copyable URI fallback.
+                            </div>
+                          )}
+
+                          {externalUpiMessage && (
+                            <div
+                              className={`rounded-lg border p-3 text-xs flex items-start gap-2 ${
+                                externalUpiState === 'app_opened'
+                                  ? 'border-amber-500/45 bg-amber-950/30 text-amber-100'
+                                  : externalUpiState === 'launching'
+                                    ? 'border-cyan-500/40 bg-cyan-950/25 text-cyan-200'
+                                    : 'border-rose-500/45 bg-rose-950/30 text-rose-200'
+                              }`}
+                            >
+                              {externalUpiState === 'app_opened' ? (
+                                <Clock className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                              ) : externalUpiState === 'launching' ? (
+                                <Loader2 className="h-4 w-4 text-cyan-400 animate-spin shrink-0 mt-0.5" />
+                              ) : (
+                                <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                              )}
+                              <span>{externalUpiMessage}</span>
+                            </div>
+                          )}
+
+                          {canProceedSuspicious && confirmExecutionChecked && (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setShowQrFallbackOnMobile((v) => !v)}
+                                className="text-[11px] font-mono text-cyan-300 hover:text-white underline underline-offset-2 cursor-pointer"
+                              >
+                                {showQrFallbackOnMobile
+                                  ? 'Hide Scan-to-Pay QR & Copy Options'
+                                  : 'Pay from another phone? Show Scan-to-Pay QR & Copy URI'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="rounded-lg border border-slate-800 bg-[#040814] p-3 text-xs text-slate-300 flex items-start gap-2.5">
+                          <Info className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" />
+                          <div className="space-y-1">
+                            <div className="font-bold text-white">
+                              {deviceInfo.platform === 'ios'
+                                ? 'Generic UPI App Intent Unsupported on iOS Browsers'
+                                : 'Desktop Browser Detected — Use Cashfree Above or Scan QR on Your Phone'}
+                            </div>
+                            <p className="text-[11px] text-slate-400 leading-relaxed">
+                              {deviceInfo.unsupportedReason}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Genuine Scannable UPI QR & Copy Alternative (shown automatically on Desktop/iOS, or on Android fallback/toggle) */}
+                      {(!deviceInfo.supportsDirectUpiIntent || showQrFallbackOnMobile) && (
+                        <>
+                          {!canProceedSuspicious || !confirmExecutionChecked ? (
+                            <div className="rounded-lg border border-dashed border-slate-700 bg-[#040814] p-3 text-[11px] text-slate-400 flex items-center gap-2">
+                              <Lock className="h-4 w-4 text-slate-500 shrink-0" />
+                              <span>
+                                Check the payment confirmation box above to unlock the scannable UPI QR code and payment URI.
+                              </span>
+                            </div>
+                          ) : upiUriResult && !upiUriResult.ok ? (
+                            <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
+                              {upiUriResult.error}
+                            </div>
+                          ) : upiUriResult && upiUriResult.ok ? (
+                            <div className="rounded-xl border border-slate-800 bg-[#040814] p-3.5 flex flex-col sm:flex-row items-center gap-4">
+                              <div className="shrink-0 flex flex-col items-center gap-1.5">
+                                {upiQrDataUrl ? (
+                                  <div className="rounded-xl bg-white p-2 shadow-md">
+                                    <img
+                                      src={upiQrDataUrl}
+                                      alt={`UPI Payment QR for ${upiUriResult.upiId}`}
+                                      className="h-40 w-40 block"
+                                    />
+                                  </div>
+                                ) : upiQrError ? (
+                                  <div className="h-40 w-40 rounded-xl border border-rose-500/40 bg-rose-950/20 p-3 flex items-center justify-center text-center text-[11px] text-rose-200">
+                                    {upiQrError}
+                                  </div>
+                                ) : (
+                                  <div className="h-40 w-40 rounded-xl border border-slate-800 bg-slate-900 flex items-center justify-center">
+                                    <Loader2 className="h-6 w-6 text-cyan-400 animate-spin" />
+                                  </div>
+                                )}
+                                <span className="text-[10px] font-mono text-slate-400">
+                                  Scan with GPay / PhonePe / Paytm / BHIM
+                                </span>
+                              </div>
+
+                              <div className="flex-1 w-full space-y-2.5 text-xs">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  <div>
+                                    <span className="text-[10px] font-mono uppercase text-slate-400 block">
+                                      Confirmed Payee VPA
+                                    </span>
+                                    <span className="font-mono font-bold text-cyan-300 break-all">
+                                      {upiUriResult.upiId}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] font-mono uppercase text-slate-400 block">
+                                      Payee Name ({upiUriResult.payeeNameSource === 'confirmed' ? 'Entered' : 'From VPA'})
+                                    </span>
+                                    <span className="font-bold text-white">
+                                      {upiUriResult.payeeName}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <span className="text-[10px] font-mono uppercase text-slate-400 block">
+                                    Generated UPI Payment URI (₹{upiUriResult.formattedAmount} INR)
+                                  </span>
+                                  <div className="mt-1 rounded-lg border border-slate-800 bg-[#02050d] px-2.5 py-1.5 font-mono text-[11px] text-slate-300 break-all select-all">
+                                    {upiUriResult.uri}
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyUpiText(upiUriResult.upiId, 'vpa')}
+                                    className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-mono font-bold text-slate-200 hover:border-cyan-400 hover:text-white cursor-pointer flex items-center gap-1.5"
+                                  >
+                                    {copiedUpiField === 'vpa' ? (
+                                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                    ) : (
+                                      <Copy className="h-3.5 w-3.5 text-cyan-400" />
+                                    )}
+                                    <span>{copiedUpiField === 'vpa' ? 'UPI ID Copied' : 'Copy UPI ID'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyUpiText(upiUriResult.uri, 'uri')}
+                                    className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-mono font-bold text-slate-200 hover:border-cyan-400 hover:text-white cursor-pointer flex items-center gap-1.5"
+                                  >
+                                    {copiedUpiField === 'uri' ? (
+                                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                    ) : (
+                                      <Copy className="h-3.5 w-3.5 text-cyan-400" />
+                                    )}
+                                    <span>{copiedUpiField === 'uri' ? 'URI Copied' : 'Copy UPI URI'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={handleLogExternalQrPending}
+                                    className="rounded-lg border border-amber-500/40 bg-amber-950/35 px-2.5 py-1.5 text-[11px] font-mono font-bold text-amber-200 hover:text-white cursor-pointer"
+                                  >
+                                    Scanned on Phone? Log Pending UTR
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -1877,15 +2495,16 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                   {latestExecutionResult && (
                     <div
                       className={`rounded-2xl border-2 p-4 text-xs space-y-2 ${
+                        latestExecutionResult.providerMode === 'Cashfree Test Gateway' &&
                         latestExecutionResult.status === 'Successful'
                           ? 'border-emerald-500/60 bg-emerald-950/35 text-emerald-100'
-                          : latestExecutionResult.status === 'Pending'
-                            ? 'border-amber-500/60 bg-amber-950/35 text-amber-100'
-                            : 'border-rose-500/60 bg-rose-950/35 text-rose-100'
+                          : latestExecutionResult.status === 'Failed'
+                            ? 'border-rose-500/60 bg-rose-950/35 text-rose-100'
+                            : 'border-amber-500/60 bg-amber-950/35 text-amber-100'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 font-bold text-sm">
+                        <div className="flex flex-wrap items-center gap-2 font-bold text-sm">
                           {latestExecutionResult.status === 'Successful' ? (
                             <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
                           ) : latestExecutionResult.status === 'Pending' ? (
@@ -1900,9 +2519,18 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                 : latestExecutionResult.status === 'Failed'
                                   ? 'Payment Failed — Verified by Cashfree Backend'
                                   : 'Payment Pending — Awaiting Cashfree Confirmation'
-                              : `Status: ${latestExecutionResult.status.toUpperCase()} ${
-                                  latestExecutionResult.isDemo ? '(DEMO SANDBOX)' : '(EXTERNAL APP)'
-                                }`}
+                              : `External UPI ${latestExecutionResult.status} — Unverified by FinShield`}
+                          </span>
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-mono border ${
+                              latestExecutionResult.providerMode === 'Cashfree Test Gateway'
+                                ? 'border-cyan-400/50 bg-cyan-950/60 text-cyan-200'
+                                : 'border-amber-400/50 bg-amber-950/60 text-amber-200'
+                            }`}
+                          >
+                            {latestExecutionResult.providerMode === 'Cashfree Test Gateway'
+                              ? 'Cashfree Verified Flow'
+                              : 'External · Not Gateway-Verified'}
                           </span>
                         </div>
                         <span className="font-mono font-bold">
@@ -2095,9 +2723,17 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                         <span className="font-mono text-xs font-bold text-white">
                           {tx.utrOrTxnId}
                         </span>
-                        {tx.isDemo && (
+                        {tx.providerMode === 'Cashfree Test Gateway' ? (
+                          <span className="rounded bg-cyan-950/70 border border-cyan-500/40 px-1.5 py-0.5 text-[10px] font-mono font-bold text-cyan-200">
+                            CASHFREE VERIFIED
+                          </span>
+                        ) : tx.isDemo ? (
                           <span className="rounded bg-purple-950/70 border border-purple-500/40 px-1.5 py-0.5 text-[10px] font-mono font-bold text-purple-200">
                             DEMO
+                          </span>
+                        ) : (
+                          <span className="rounded bg-amber-950/60 border border-amber-500/40 px-1.5 py-0.5 text-[10px] font-mono font-bold text-amber-200">
+                            EXTERNAL · UNVERIFIED
                           </span>
                         )}
                       </div>
@@ -2122,7 +2758,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                           ₹{tx.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </strong>
                       </span>
-                      <span className="text-[11px] font-mono text-slate-500">
+                      <span className="text-[11px] font-mono text-slate-400">
                         {tx.providerMode}
                       </span>
                     </div>

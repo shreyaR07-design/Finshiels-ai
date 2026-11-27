@@ -27,9 +27,22 @@ export interface ScamAnalysisResult {
   safeToEngage: boolean;
   scamTypeDetected: string;
   aiPowered?: boolean;
+  analysisMode?: 'ai' | 'rule-based';
   modelName?: string;
+  fallbackReason?: string;
   timestamp: string;
   sourceText?: string;
+  extractedText?: string;
+}
+
+export type RuleSensitivity = 'Relaxed' | 'Standard' | 'Strict';
+
+export interface AnalystFeedbackItem {
+  id: string;
+  rule: string;
+  type: 'True Positive' | 'False Positive';
+  comment: string;
+  timestamp: string;
 }
 
 export interface ScamScanHistoryEntry {
@@ -131,6 +144,9 @@ export interface ScreenshotAnalysisResult {
   detectedIndicators: ScamIndicator[];
   recommendedActions: string[];
   aiPowered?: boolean;
+  analysisMode?: 'ai' | 'rule-based';
+  modelName?: string;
+  fallbackReason?: string;
   extractedViaOcr: boolean;
   scamTypeDetected?: string;
 }
@@ -141,6 +157,9 @@ export interface CopilotMessage {
   content: string;
   timestamp: string;
   aiPowered?: boolean;
+  analysisMode?: 'ai' | 'rule-based';
+  modelName?: string;
+  fallbackReason?: string;
 }
 
 export interface IncidentNote {
@@ -285,7 +304,9 @@ export interface UpiPaymentRiskAnalysis {
   aiSummary: string;
   recommendedActions: string[];
   aiPowered: boolean;
+  analysisMode?: 'ai' | 'rule-based';
   modelName?: string;
+  fallbackReason?: string;
   unreportedDisclaimer: string;
   analyzedAt: string;
 }
@@ -301,6 +322,7 @@ export interface SecurePayTransactionRecord {
   status: SecurePayTransactionStatus;
   providerMode:
     | 'UPI App Intent (External)'
+    | 'External UPI QR (Unverified)'
     | 'Demo Sandbox Provider'
     | 'Manual UTR Record'
     | 'Cashfree Test Gateway';
@@ -327,6 +349,7 @@ export interface CashfreeCreateOrderResponse {
   orderId: string;
   cfOrderId: string;
   paymentSessionId: string;
+  payment_session_id?: string;
   orderStatus: string;
   amount: number;
   currency: 'INR';

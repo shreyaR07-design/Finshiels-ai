@@ -44,6 +44,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
   onSaveAsIncident,
 }) => {
   const [imagePreview, setImagePreview] = useState<string | null>(SAMPLE_SCREENSHOT_PRESETS[0].mockBase64);
+  const [imageMime, setImageMime] = useState<string>('image/svg+xml');
   const [extractedText, setExtractedText] = useState(SAMPLE_SCREENSHOT_PRESETS[0].previewText);
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -51,9 +52,35 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
+  const rasterizeToPngDataUrl = (src: string): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width || 760;
+        canvas.height = img.height || 400;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable for image rasterization.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.onerror = () => reject(new Error('Failed to load image for Vision OCR.'));
+      img.src = src;
+    });
+
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      setErrorMsg('Unsupported file format. Please upload a PNG, JPEG, WebP, or GIF screenshot.');
+      return;
+    }
 
     if (file.size > 10 * 1024 * 1024) {
       setErrorMsg('Image size exceeds 10MB limit. Please upload a smaller screenshot.');
@@ -65,10 +92,18 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
     setSavedSuccess(false);
 
     const reader = new FileReader();
-    reader.onload = async (event) => {
-      const base64 = event.target?.result as string;
+    reader.onload = (event) => {
+      const base64 = event.target?.result;
+      if (typeof base64 !== 'string' || !base64.startsWith('data:image/')) {
+        setErrorMsg('Could not read image contents cleanly.');
+        return;
+      }
       setImagePreview(base64);
-      runOcrAnalysis(base64, file.type);
+      setImageMime(file.type);
+      void runOcrAnalysis(base64, file.type);
+    };
+    reader.onerror = () => {
+      setErrorMsg('Failed to read the selected screenshot file. Please try another file.');
     };
     reader.readAsDataURL(file);
   };
@@ -76,6 +111,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
   const handleSelectPreset = (idx: number) => {
     const preset = SAMPLE_SCREENSHOT_PRESETS[idx];
     setImagePreview(preset.mockBase64);
+    setImageMime('image/svg+xml');
     setExtractedText(preset.previewText);
     setResult(null);
     setErrorMsg(null);
@@ -84,27 +120,27 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
 
   const runOcrAnalysis = async (base64Img: string, mime: string) => {
     setLoading(true);
+    setErrorMsg(null);
+    setResult(null);
     try {
-      const ocrResult = await analyzeScreenshotImage(base64Img, mime);
-      setExtractedText(ocrResult.extractedText);
+      let payloadImg = base64Img;
+      let payloadMime = mime;
+      if (mime === 'image/svg+xml' || base64Img.startsWith('data:image/svg+xml')) {
+        payloadImg = await rasterizeToPngDataUrl(base64Img);
+        payloadMime = 'image/png';
+      }
+      const ocrResult = await analyzeScreenshotImage(payloadImg, payloadMime);
+      if (ocrResult.extractedText.trim()) {
+        setExtractedText(ocrResult.extractedText);
+      }
       setResult(ocrResult);
     } catch (err: any) {
       console.error('OCR analysis error:', err);
-      try {
-        const scamRes = await analyzeScamMessage(extractedText, 'Screenshot OCR');
-        setResult({
-          extractedText,
-          riskScore: scamRes.riskScore,
-          riskCategory: scamRes.riskCategory,
-          scamTypeDetected: scamRes.scamTypeDetected,
-          summary: scamRes.summary,
-          detectedIndicators: scamRes.detectedIndicators,
-          recommendedActions: scamRes.recommendedActions,
-          extractedViaOcr: true,
-        });
-      } catch (innerErr: any) {
-        setErrorMsg(innerErr?.message || 'Unable to analyze extracted screenshot text.');
-      }
+      setResult(null);
+      setErrorMsg(
+        err?.message ||
+          'Vision OCR could not complete. You can edit the extracted text on the right and click "Scan Extracted Text" to analyze text manually.'
+      );
     } finally {
       setLoading(false);
     }
@@ -124,10 +160,12 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
         summary: scamRes.summary,
         detectedIndicators: scamRes.detectedIndicators,
         recommendedActions: scamRes.recommendedActions,
+        aiPowered: scamRes.aiPowered,
         extractedViaOcr: false,
       });
     } catch (err: any) {
       console.error(err);
+      setResult(null);
       setErrorMsg(err?.message || 'Unable to analyze extracted text right now.');
     } finally {
       setLoading(false);
@@ -181,6 +219,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
           {SAMPLE_SCREENSHOT_PRESETS.map((p, idx) => (
             <button
               key={idx}
+              type="button"
               onClick={() => handleSelectPreset(idx)}
               className="rounded-xl border border-slate-800 bg-[#0c1427]/90 px-3.5 py-2 text-xs sm:text-sm text-slate-200 hover:border-cyan-500/50 hover:bg-[#112040] hover:text-white transition-all text-left cursor-pointer font-medium"
             >
@@ -195,7 +234,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
         {/* Upload Container */}
         <HolographicPanel
           title="Image Artifact & Preview"
-          subtitle="PNG, JPEG, WebP screenshots up to 10MB"
+          subtitle="PNG, JPEG, WebP, GIF screenshots up to 10MB"
           icon={<ImageIcon className="h-5 w-5 text-cyan-400" />}
           glow="cyan"
         >
@@ -208,15 +247,26 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                     alt="Uploaded screenshot"
                     className="max-h-[220px] rounded-xl object-contain shadow-md border border-slate-700"
                   />
-                  <label className="inline-block px-3.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 cursor-pointer hover:bg-slate-750 hover:text-white transition-colors">
-                    Upload Another Image
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageUpload}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <label className="inline-block px-3.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 cursor-pointer hover:bg-slate-700 hover:text-white transition-colors">
+                      Upload Another Image
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={handleImageUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void runOcrAnalysis(imagePreview, imageMime)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-purple-950/60 border border-purple-500/40 text-xs font-semibold text-purple-200 hover:bg-purple-900/60 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-purple-400" />
+                      <span>Run Vision OCR</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -226,7 +276,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                       Choose Screenshot
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
                         onChange={handleImageUpload}
                         className="hidden"
                       />
@@ -240,7 +290,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
             </div>
 
             {errorMsg && (
-              <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-sm text-rose-300">
+              <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-sm text-rose-300">
                 {errorMsg}
               </div>
             )}
@@ -255,6 +305,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
           glow="purple"
           headerAction={
             <button
+              type="button"
               onClick={() => setIsEditing(!isEditing)}
               className="flex items-center gap-1.5 text-xs sm:text-sm font-mono font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
             >
@@ -301,7 +352,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
       {result && (
         <HolographicPanel
           title="OCR Threat Analysis & Scam Classification"
-          subtitle={`Threat Category: ${result.scamTypeDetected}`}
+          subtitle={`Threat Category: ${result.scamTypeDetected || 'Visual Fraud Inspection'}`}
           glow={result.riskCategory === 'Critical' || result.riskCategory === 'High' ? 'rose' : 'emerald'}
           headerAction={
             <ThreeDButton
@@ -330,7 +381,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                 />
 
                 <div className="text-sm sm:text-base font-bold text-white pt-2">
-                  {result.scamTypeDetected}
+                  {result.scamTypeDetected || `${result.riskCategory} Threat`}
                 </div>
               </div>
 
@@ -355,25 +406,55 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                 Detected Fraud Triggers ({result.detectedIndicators.length})
               </h4>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {result.detectedIndicators.map((ind, i) => (
-                  <DepthCard key={i} glow="rose">
-                    <div className="flex items-center justify-between gap-3 mb-2">
-                      <span className="text-xs font-mono font-bold uppercase text-rose-400 bg-rose-950/80 px-2.5 py-1 rounded-lg border border-rose-500/30">
-                        {ind.category}
-                      </span>
-                      <RiskBadge level={ind.severity} size="sm" />
-                    </div>
-                    <div className="text-sm sm:text-base font-bold text-white font-mono bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
-                      "{ind.flaggedText}"
-                    </div>
-                    <p className="text-xs sm:text-sm text-slate-300 mt-2.5 leading-relaxed">
-                      {ind.explanation}
-                    </p>
-                  </DepthCard>
-                ))}
-              </div>
+              {result.detectedIndicators.length === 0 ? (
+                <div className="rounded-xl border border-emerald-900/40 bg-emerald-950/20 p-4 text-sm text-emerald-300 flex items-center gap-2.5">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+                  <span>No phishing triggers or social-engineering cues detected in the screenshot text.</span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {result.detectedIndicators.map((ind, i) => (
+                    <DepthCard key={i} glow="rose">
+                      <div className="flex items-center justify-between gap-3 mb-2">
+                        <span className="text-xs font-mono font-bold uppercase text-rose-400 bg-rose-950/80 px-2.5 py-1 rounded-lg border border-rose-500/30">
+                          {ind.category}
+                        </span>
+                        <RiskBadge level={ind.severity} size="sm" />
+                      </div>
+                      <div className="text-sm sm:text-base font-bold text-white font-mono bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+                        &ldquo;{ind.flaggedText}&rdquo;
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-300 mt-2.5 leading-relaxed">
+                        {ind.explanation}
+                      </p>
+                    </DepthCard>
+                  ))}
+                </div>
+              )}
             </div>
+
+            {/* Recommended Safety Actions */}
+            {result.recommendedActions.length > 0 && (
+              <div className="space-y-3 pt-2">
+                <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                  <span>Recommended Defense Actions</span>
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {result.recommendedActions.map((action, i) => (
+                    <div
+                      key={i}
+                      className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs sm:text-sm text-slate-200"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-cyan-950/80 text-cyan-300 font-mono text-xs font-bold border border-cyan-500/30">
+                        {i + 1}
+                      </span>
+                      <span className="leading-relaxed">{action}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </HolographicPanel>
       )}

@@ -190,11 +190,38 @@ export const AwarenessSimulatorModule: React.FC = () => {
   const [completedScenarios, setCompletedScenarios] = useState<string[]>([]);
   const [answersLog, setAnswersLog] = useState<Record<string, string>>({});
 
+  const computeScoreFromAnswers = (answers: Record<string, string>): number => {
+    let total = 0;
+    for (const scen of SIMULATOR_SCENARIOS) {
+      const chosenId = answers[scen.id];
+      if (!chosenId) continue;
+      const opt = scen.options.find((o) => o.id === chosenId);
+      if (opt?.isCorrect) {
+        total += 25;
+      }
+    }
+    return Math.min(total, 100);
+  };
+
   useEffect(() => {
     const progress = getSimulatorProgress();
-    setUserScore(progress.score);
-    setCompletedScenarios(progress.completedScenarioIds);
-    setAnswersLog(progress.answers);
+    const validAnswers = progress.answers || {};
+    const validCompleted = Array.from(
+      new Set(
+        (progress.completedScenarioIds || []).filter((id) =>
+          SIMULATOR_SCENARIOS.some((s) => s.id === id)
+        )
+      )
+    );
+    const computedScore = computeScoreFromAnswers(validAnswers);
+    setUserScore(computedScore);
+    setCompletedScenarios(validCompleted);
+    setAnswersLog(validAnswers);
+    const firstScen = SIMULATOR_SCENARIOS[0];
+    if (firstScen && validAnswers[firstScen.id]) {
+      setSelectedOptionId(validAnswers[firstScen.id]);
+      setShowFeedback(true);
+    }
   }, []);
 
   const filteredScenarios = SIMULATOR_SCENARIOS.filter(
@@ -204,15 +231,20 @@ export const AwarenessSimulatorModule: React.FC = () => {
   const safeCurrentIndex = Math.min(currentScenarioIndex, Math.max(0, filteredScenarios.length - 1));
   const currentScenario = filteredScenarios[safeCurrentIndex] || SIMULATOR_SCENARIOS[0];
 
+  const syncScenarioSelection = (scen: SimulatorScenario | undefined, answers: Record<string, string>) => {
+    const existingChoice = scen ? answers[scen.id] : undefined;
+    setSelectedOptionId(existingChoice || null);
+    setShowFeedback(Boolean(existingChoice));
+  };
+
   const handleSelectOption = (option: SimulatorOption) => {
-    if (showFeedback) return;
+    if (showFeedback || answersLog[currentScenario.id]) return;
     setSelectedOptionId(option.id);
     setShowFeedback(true);
 
-    const isCorrect = option.isCorrect;
-    const newScore = isCorrect ? Math.min(userScore + 25, 100) : userScore;
-    const newCompleted = Array.from(new Set([...completedScenarios, currentScenario.id]));
     const newAnswers = { ...answersLog, [currentScenario.id]: option.id };
+    const newCompleted = Array.from(new Set([...completedScenarios, currentScenario.id]));
+    const newScore = computeScoreFromAnswers(newAnswers);
 
     setUserScore(newScore);
     setCompletedScenarios(newCompleted);
@@ -226,10 +258,10 @@ export const AwarenessSimulatorModule: React.FC = () => {
   };
 
   const handleNext = () => {
-    setSelectedOptionId(null);
-    setShowFeedback(false);
     if (safeCurrentIndex < filteredScenarios.length - 1) {
-      setCurrentScenarioIndex(safeCurrentIndex + 1);
+      const nextIdx = safeCurrentIndex + 1;
+      setCurrentScenarioIndex(nextIdx);
+      syncScenarioSelection(filteredScenarios[nextIdx], answersLog);
     }
   };
 
@@ -281,8 +313,10 @@ export const AwarenessSimulatorModule: React.FC = () => {
               onClick={() => {
                 setSelectedDifficulty(diff);
                 setCurrentScenarioIndex(0);
-                setSelectedOptionId(null);
-                setShowFeedback(false);
+                const nextList = SIMULATOR_SCENARIOS.filter(
+                  (s) => diff === 'All' || s.difficulty === diff
+                );
+                syncScenarioSelection(nextList[0], answersLog);
               }}
               className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                 selectedDifficulty === diff
@@ -305,8 +339,7 @@ export const AwarenessSimulatorModule: React.FC = () => {
                 key={scen.id}
                 onClick={() => {
                   setCurrentScenarioIndex(idx);
-                  setSelectedOptionId(null);
-                  setShowFeedback(false);
+                  syncScenarioSelection(scen, answersLog);
                 }}
                 className={`h-9 px-3 rounded-xl font-mono text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   isCurrent

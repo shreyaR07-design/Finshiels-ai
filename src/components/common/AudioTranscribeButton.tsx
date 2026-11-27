@@ -170,8 +170,18 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
   const timerRef = useRef<number | null>(null);
   const recordingStartedAtRef = useRef<number>(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const speechRecRef = useRef<any>(null);
+  const browserTranscriptRef = useRef<string>('');
 
   const cleanupMedia = () => {
+    if (speechRecRef.current) {
+      try {
+        speechRecRef.current.stop();
+      } catch {
+        // ignore
+      }
+      speechRecRef.current = null;
+    }
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
@@ -256,11 +266,21 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
       }
 
       const base64Payload = uint8ArrayToBase64(payloadBytes);
-      const res = await transcribeAudio(base64Payload, mimeType);
-      onTranscript(res.transcript);
+      try {
+        const res = await transcribeAudio(base64Payload, mimeType);
+        onTranscript(res.transcript);
+      } catch (serverErr: any) {
+        const localSpeech = browserTranscriptRef.current.trim();
+        if (options.isLiveRecording && localSpeech) {
+          onTranscript(localSpeech);
+          return;
+        }
+        throw serverErr;
+      }
     } catch (err: any) {
       onError?.(err?.message || 'Unable to transcribe audio right now.');
     } finally {
+      browserTranscriptRef.current = '';
       setIsTranscribing(false);
     }
   };
@@ -327,6 +347,34 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
         onError?.('Microphone capture encountered an error. Please try again.');
       };
 
+      browserTranscriptRef.current = '';
+      const SpeechRec =
+        (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
+        (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).webkitSpeechRecognition;
+      if (SpeechRec) {
+        try {
+          const rec = new SpeechRec();
+          rec.continuous = true;
+          rec.interimResults = false;
+          rec.lang = 'en-IN';
+          rec.onresult = (event: any) => {
+            const parts: string[] = [];
+            for (let i = 0; i < event.results.length; i += 1) {
+              const t = event.results[i]?.[0]?.transcript;
+              if (typeof t === 'string' && t.trim()) parts.push(t.trim());
+            }
+            if (parts.length > 0) {
+              browserTranscriptRef.current = parts.join(' ');
+            }
+          };
+          rec.onerror = () => undefined;
+          rec.start();
+          speechRecRef.current = rec;
+        } catch {
+          speechRecRef.current = null;
+        }
+      }
+
       recordingStartedAtRef.current = Date.now();
       recorder.start();
       setIsRecording(true);
@@ -387,7 +435,7 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
           onClick={startRecording}
           disabled={disabled || isTranscribing}
           className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${idleButtonClasses}`}
-          title="Record audio with microphone and transcribe with Gemini 3.5 Transcribe"
+          title="Record audio with microphone and transcribe speech"
         >
           {isTranscribing ? (
             <>

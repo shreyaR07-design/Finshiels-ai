@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MessageSquareWarning,
   Sparkles,
@@ -22,6 +22,10 @@ import {
   XCircle,
   History,
   ChevronRight,
+  Upload,
+  Camera,
+  Image as ImageIcon,
+  X,
 } from 'lucide-react';
 import {
   ScamAnalysisResult,
@@ -226,14 +230,145 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [attachedImage, setAttachedImage] = useState<{
+    base64: string;
+    mimeType: string;
+    name: string;
+  } | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
   const reportRef = useRef<HTMLDivElement | null>(null);
   const { addToast } = useToast();
 
-  const runAnalysis = async (textToAnalyze: string, channel: string) => {
+  const stopCameraStream = () => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraOpen(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (cameraStreamRef.current) {
+        cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+        cameraStreamRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleOpenCamera = async () => {
+    setCameraError(null);
+    setValidationError(null);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError('Camera access is not supported in this browser or context. You can upload an image file instead.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      cameraStreamRef.current = stream;
+      setCameraOpen(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play().catch(() => undefined);
+        }
+      }, 50);
+    } catch (err: any) {
+      const msg =
+        err?.name === 'NotAllowedError'
+          ? 'Camera permission was denied. Allow camera access in browser settings or upload an image.'
+          : err?.name === 'NotFoundError'
+            ? 'No camera device was detected. Please upload an image screenshot instead.'
+            : err?.message || 'Unable to start camera stream.';
+      setCameraError(msg);
+      stopCameraStream();
+    }
+  };
+
+  const handleCaptureCameraFrame = () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+      setCameraError('Camera video frame is not ready yet. Please wait a moment and capture again.');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      setCameraError('Could not read camera frame.');
+      return;
+    }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/png');
+    setAttachedImage({
+      base64: dataUrl,
+      mimeType: 'image/png',
+      name: `camera-capture-${Date.now()}.png`,
+    });
+    setResult(null);
+    setErrorMsg(null);
+    setValidationError(null);
+    stopCameraStream();
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      setValidationError('Unsupported image format. Please upload a PNG, JPEG, WebP, or GIF image.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setValidationError('Image size exceeds the 10MB limit. Please choose a smaller file.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result;
+      if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+        setAttachedImage({
+          base64: dataUrl,
+          mimeType: file.type,
+          name: file.name,
+        });
+        setValidationError(null);
+        setErrorMsg(null);
+        setResult(null);
+        setActiveHistoryId(null);
+      } else {
+        setValidationError('Unable to read the selected image file.');
+      }
+    };
+    reader.onerror = () => {
+      setValidationError('Failed to read the selected image file. Please try another file.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const runAnalysis = async (
+    textToAnalyze: string,
+    channel: string,
+    imagePayload?: { base64: string; mimeType: string; name: string } | null
+  ) => {
     const trimmed = textToAnalyze.trim();
-    if (!trimmed) {
+    const activeImage = imagePayload !== undefined ? imagePayload : attachedImage;
+    if (!trimmed && !activeImage) {
       setValidationError(
-        'Please paste a suspicious SMS, email, WhatsApp message, or payment request—or pick a sample scenario above—before running AI analysis.'
+        'Please paste a suspicious SMS, email, WhatsApp message, or attach an image/camera capture before running AI analysis.'
       );
       return;
     }
@@ -249,11 +384,19 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     setSavedSuccess(false);
 
     try {
-      const data = await analyzeScamMessage(trimmed, channel);
+      const data = await analyzeScamMessage(
+        trimmed,
+        channel,
+        activeImage
+          ? { imageBase64: activeImage.base64, mimeType: activeImage.mimeType }
+          : undefined
+      );
       setResult(data);
+      const historyMessage =
+        trimmed || data.extractedText || `[Image Scan: ${activeImage?.name || 'Camera/Image'}]`;
       const updatedHistory = saveScamScanHistory({
         channel,
-        messageText: trimmed,
+        messageText: historyMessage,
         result: data,
       });
       setRecentScans(updatedHistory);
@@ -285,7 +428,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   };
 
   const handleAnalyze = () => {
-    void runAnalysis(inputText, contextType);
+    void runAnalysis(inputText, contextType, attachedImage);
   };
 
   const handleLoadSample = (sample: (typeof SAMPLE_MESSAGES)[number]) => {
@@ -300,6 +443,9 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
 
   const handleClear = () => {
     setInputText('');
+    setAttachedImage(null);
+    stopCameraStream();
+    setCameraError(null);
     setResult(null);
     setActiveHistoryId(null);
     setErrorMsg(null);
@@ -549,6 +695,98 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             </div>
           )}
 
+          {cameraError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-center justify-between gap-2.5"
+            >
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                <span>{cameraError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCameraError(null)}
+                className="text-xs text-rose-300 hover:text-white cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {cameraOpen && (
+            <div className="rounded-2xl border border-cyan-500/40 bg-[#050a17] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono uppercase tracking-wider text-cyan-300 font-bold flex items-center gap-2">
+                  <Camera className="h-4 w-4" />
+                  Live Scam Photo / Screen Capture
+                </span>
+                <button
+                  type="button"
+                  onClick={stopCameraStream}
+                  className="rounded-lg p-1 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                  aria-label="Close camera"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full max-h-64 rounded-xl bg-black object-contain border border-slate-800"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={stopCameraStream}
+                  className="rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <ThreeDButton
+                  variant="primary"
+                  size="sm"
+                  onClick={handleCaptureCameraFrame}
+                  icon={<Camera className="h-4 w-4" />}
+                >
+                  Capture Snapshot
+                </ThreeDButton>
+              </div>
+            </div>
+          )}
+
+          {attachedImage && (
+            <div className="rounded-xl border border-cyan-500/30 bg-[#060c1d] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <img
+                  src={attachedImage.base64}
+                  alt="Attached scam screenshot"
+                  className="h-14 w-14 rounded-lg object-cover border border-slate-700 shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-mono text-cyan-300 font-bold flex items-center gap-1.5">
+                    <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{attachedImage.name}</span>
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Attached for Gemini multimodal scam &amp; OCR inspection
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttachedImage(null)}
+                disabled={loading}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:text-rose-300 hover:border-rose-500/40 cursor-pointer self-start sm:self-center"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Remove Image</span>
+              </button>
+            </div>
+          )}
+
           {/* Scan Actions */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
             <div className="text-xs sm:text-sm text-slate-400 flex items-center gap-2">
@@ -557,6 +795,28 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-end">
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-950/30 px-3.5 py-2 text-xs sm:text-sm font-semibold text-cyan-200 hover:bg-cyan-950/60 transition-colors cursor-pointer">
+                <Upload className="h-4 w-4 text-cyan-400" />
+                <span>Upload Image</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={handleImageUpload}
+                  disabled={loading}
+                  className="hidden"
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={() => (cameraOpen ? stopCameraStream() : void handleOpenCamera())}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-950/30 px-3.5 py-2 text-xs sm:text-sm font-semibold text-purple-200 hover:bg-purple-950/60 transition-colors cursor-pointer disabled:opacity-40"
+              >
+                <Camera className="h-4 w-4 text-purple-400" />
+                <span>{cameraOpen ? 'Stop Camera' : 'Camera Scan'}</span>
+              </button>
+
               <AudioTranscribeButton
                 label="Record Voice / Call"
                 allowFileUpload
@@ -587,7 +847,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               <button
                 type="button"
                 onClick={handleClear}
-                disabled={loading || (!inputText && !result && !errorMsg && !validationError)}
+                disabled={loading || (!inputText && !attachedImage && !result && !errorMsg && !validationError)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white hover:border-slate-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Trash2 className="h-4 w-4" />
@@ -602,7 +862,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 loading={loading}
                 icon={<Sparkles className="h-5 w-5" />}
               >
-                {loading ? 'Analyzing with AI...' : 'Analyze Message'}
+                {loading ? 'Analyzing with AI...' : attachedImage && !inputText.trim() ? 'Analyze Image' : 'Analyze Message'}
               </ThreeDButton>
             </div>
           </div>
@@ -836,7 +1096,9 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   <div className="text-sm sm:text-base text-slate-200 leading-relaxed font-sans bg-[#050a17] p-4 rounded-xl border border-slate-800 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-mono text-cyan-400 uppercase tracking-wider font-bold">
-                        Inspected Message (Flagged Phrases Highlighted):
+                        {result.extractedText && !inputText.trim()
+                          ? 'Extracted Image Text (Flagged Phrases Highlighted):'
+                          : 'Inspected Message (Flagged Phrases Highlighted):'}
                       </span>
                       {highlightPhrases.length > 0 && (
                         <span className="text-[11px] font-mono text-slate-400">
@@ -846,7 +1108,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                     </div>
                     <div className="font-mono text-xs sm:text-sm text-slate-200 break-words whitespace-pre-wrap bg-slate-950 p-3.5 rounded-lg border border-slate-800 leading-relaxed">
                       {renderHighlightedPayload(
-                        result.sourceText || inputText,
+                        result.extractedText || result.sourceText || inputText,
                         highlightPhrases,
                         verdictConfig.highlightClass
                       )}

@@ -224,6 +224,97 @@ export function parseUpiQrString(
   };
 }
 
+export interface ValidatedUpiUriResult {
+  ok: true;
+  uri: string;
+  upiId: string;
+  payeeName: string;
+  payeeNameSource: 'confirmed' | 'derived_from_vpa';
+  formattedAmount: string;
+  currency: 'INR';
+  transactionNote?: string;
+}
+
+export interface UpiIntentDeviceInfo {
+  platform: 'android' | 'ios' | 'desktop';
+  supportsDirectUpiIntent: boolean;
+  isInIframe: boolean;
+  label: string;
+  unsupportedReason?: string;
+}
+
+function sanitizeUpiTextParam(raw: string, maxLength: number): string {
+  return raw
+    .replace(/[\u0000-\u001F\u007F<>`"'\\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
+/**
+ * Validates and builds a strict NPCI-compatible upi://pay URI using RFC 3986
+ * percent-encoding (%20 for spaces rather than '+') and validated VPA/amount.
+ * Never includes UPI PINs, OTPs, or sensitive credentials.
+ */
+export function buildValidatedUpiPaymentUri(params: {
+  upiId: string;
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+}): ValidatedUpiUriResult | { ok: false; error: string } {
+  const cleanVpa = typeof params.upiId === 'string' ? params.upiId.trim() : '';
+  if (!isValidUpiId(cleanVpa)) {
+    return {
+      ok: false,
+      error: 'Cannot generate UPI payment URI: confirmed payee VPA is missing or invalid.',
+    };
+  }
+
+  const numericAmount = Number(params.amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 10000000) {
+    return {
+      ok: false,
+      error: 'Cannot generate UPI payment URI: payment amount must be between ₹1 and ₹1,00,00,000.',
+    };
+  }
+
+  const [vpaUser, vpaHandle] = cleanVpa.split('@');
+  const safeVpa = `${encodeURIComponent(vpaUser)}@${encodeURIComponent(vpaHandle)}`;
+
+  const cleanedName = params.recipientName ? sanitizeUpiTextParam(params.recipientName, 60) : '';
+  const derivedFallback = sanitizeUpiTextParam(vpaUser.replace(/[._-]+/g, ' '), 60) || 'UPI Payee';
+  const payeeName = cleanedName || derivedFallback;
+  const payeeNameSource: 'confirmed' | 'derived_from_vpa' = cleanedName
+    ? 'confirmed'
+    : 'derived_from_vpa';
+
+  const formattedAmount = numericAmount.toFixed(2);
+  const queryParts: string[] = [
+    `pa=${safeVpa}`,
+    `pn=${encodeURIComponent(payeeName)}`,
+    `am=${encodeURIComponent(formattedAmount)}`,
+    'cu=INR',
+  ];
+
+  const cleanedNote = params.transactionNote
+    ? sanitizeUpiTextParam(params.transactionNote, 80)
+    : '';
+  if (cleanedNote) {
+    queryParts.push(`tn=${encodeURIComponent(cleanedNote)}`);
+  }
+
+  return {
+    ok: true,
+    uri: `upi://pay?${queryParts.join('&')}`,
+    upiId: cleanVpa,
+    payeeName,
+    payeeNameSource,
+    formattedAmount,
+    currency: 'INR',
+    transactionNote: cleanedNote || undefined,
+  };
+}
+
 /**
  * Builds a sanitized upi://pay deep link for external supported UPI apps.
  * Never includes PIN or sensitive bank credentials.
@@ -234,19 +325,66 @@ export function buildSafeUpiDeepLink(params: {
   amount: number;
   transactionNote?: string;
 }): string {
-  const query = new URLSearchParams();
-  query.set('pa', params.upiId.trim());
-  if (params.recipientName?.trim()) {
-    query.set('pn', params.recipientName.trim().slice(0, 60));
+  const result = buildValidatedUpiPaymentUri(params);
+  return result.ok ? result.uri : '';
+}
+
+/**
+ * Detects whether the current browser supports Android generic upi://pay app intents.
+ */
+export function detectUpiIntentDevice(): UpiIntentDeviceInfo {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return {
+      platform: 'desktop',
+      supportsDirectUpiIntent: false,
+      isInIframe: false,
+      label: 'Desktop Browser',
+      unsupportedReason:
+        'Direct upi://pay mobile app intents are only supported on Android mobile devices.',
+    };
   }
-  if (Number.isFinite(params.amount) && params.amount > 0) {
-    query.set('am', params.amount.toFixed(2));
+
+  const ua = navigator.userAgent || '';
+  let isInIframe = false;
+  try {
+    isInIframe = window.self !== window.top;
+  } catch {
+    isInIframe = true;
   }
-  query.set('cu', 'INR');
-  if (params.transactionNote?.trim()) {
-    query.set('tn', params.transactionNote.trim().slice(0, 80));
+
+  const isAndroid = /Android/i.test(ua);
+  const isIOS =
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+
+  if (isAndroid) {
+    return {
+      platform: 'android',
+      supportsDirectUpiIntent: true,
+      isInIframe,
+      label: 'Android Mobile Browser',
+    };
   }
-  return `upi://pay?${query.toString()}`;
+
+  if (isIOS) {
+    return {
+      platform: 'ios',
+      supportsDirectUpiIntent: false,
+      isInIframe,
+      label: 'iOS Mobile Browser',
+      unsupportedReason:
+        'iOS browsers do not support Android generic upi://pay intents. Use Cashfree Hosted Checkout above, or scan/copy the UPI QR details into Google Pay, PhonePe, or Paytm.',
+    };
+  }
+
+  return {
+    platform: 'desktop',
+    supportsDirectUpiIntent: false,
+    isInIframe,
+    label: 'Desktop Browser',
+    unsupportedReason:
+      'Desktop browsers cannot launch mobile UPI apps directly. Scan the UPI QR code below using any mobile UPI app, or use Cashfree Hosted Checkout above.',
+  };
 }
 
 export function getReportedUpiDatabase(): UpiFraudDatabaseEntry[] {

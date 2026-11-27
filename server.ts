@@ -5,12 +5,15 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { createWorker, Worker } from 'tesseract.js';
 import {
   classifyRiskScore,
   evaluateDeterministicUpiRisk,
   STRICT_UPI_VPA_REGEX,
 } from './src/services/securePayRiskLogic';
+import { analyzeMessageHeuristically } from './src/services/scamHeuristics';
+import { generateRuleBasedCopilotReply } from './src/services/copilotFallback';
 
 dotenv.config();
 
@@ -21,6 +24,10 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const GEMINI_MODEL = 'gemini-4-hydrogen';
 const TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
+const GROQ_TEXT_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
+const GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
+const OPENROUTER_FREE_MODEL = 'meta-llama/llama-3.3-70b-instruct:free';
 
 interface RequestWithRawBody extends Request {
   rawBody?: string;
@@ -35,36 +42,363 @@ app.use(
   })
 );
 
-// Initialize GoogleGenAI client
-const apiKey = process.env.GEMINI_API_KEY;
-let aiClient: GoogleGenAI | null = null;
+// =============================================================================
+// Server-Side Multi-Provider AI Router (Free Tiers + Optional Gemini + Local OCR)
+// =============================================================================
+let cachedGeminiKey = '';
+let cachedGeminiClient: GoogleGenAI | null = null;
+let geminiBlockedUntil = 0;
+let geminiBlockedMessage = '';
 
-if (apiKey) {
+let cachedHealthProbe: {
+  fingerprint: string;
+  aiAvailable: boolean;
+  provider: 'groq' | 'openrouter' | 'gemini' | 'rule-based';
+  model: string;
+  reason?: string;
+  checkedAt: number;
+} | null = null;
+
+function getGroqApiKey(): string {
+  return process.env.GROQ_API_KEY?.trim() || '';
+}
+
+function getOpenRouterApiKey(): string {
+  return process.env.OPENROUTER_API_KEY?.trim() || '';
+}
+
+function getGeminiApiKey(): string {
+  return process.env.GEMINI_API_KEY?.trim() || '';
+}
+
+function getProviderFingerprint(): string {
+  return `${Boolean(getGroqApiKey())}:${getGroqApiKey().length}|${Boolean(getOpenRouterApiKey())}:${getOpenRouterApiKey().length}|${Boolean(getGeminiApiKey())}:${getGeminiApiKey().length}`;
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const key = getGeminiApiKey();
+  if (!key) {
+    cachedGeminiKey = '';
+    cachedGeminiClient = null;
+    return null;
+  }
+  if (Date.now() < geminiBlockedUntil) {
+    return null;
+  }
+  if (cachedGeminiClient && cachedGeminiKey === key) {
+    return cachedGeminiClient;
+  }
   try {
-    aiClient = new GoogleGenAI({
-      apiKey,
+    cachedGeminiClient = new GoogleGenAI({
+      apiKey: key,
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
         },
       },
     });
-  } catch (err) {
-    console.error('Failed to initialize GoogleGenAI client:', err);
+    cachedGeminiKey = key;
+    return cachedGeminiClient;
+  } catch {
+    cachedGeminiKey = '';
+    cachedGeminiClient = null;
+    return null;
   }
 }
 
-function mapGeminiError(error: unknown): { status: number; message: string; code: string } {
+function invalidateAiHealthCache(): void {
+  cachedHealthProbe = null;
+}
+
+function isGeminiBillingOrPermissionError(error: unknown): boolean {
   const errObj = error as { status?: number; message?: string };
+  const msg = String(errObj?.message || '');
+  return (
+    errObj?.status === 403 ||
+    msg.includes('PERMISSION_DENIED') ||
+    /free tier is not available|set up billing|upgrade to the paid tier|API_KEY_INVALID/i.test(msg)
+  );
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          const timeoutErr: any = new Error(`${label} timed out after ${Math.round(ms / 1000)}s. Please retry.`);
+          timeoutErr.code = 'AI_TIMEOUT';
+          timeoutErr.status = 504;
+          reject(timeoutErr);
+        }, ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function parseModelJson(rawText: string): any {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
+    const parseErr: any = new Error('AI response was not valid JSON.');
+    parseErr.code = 'INVALID_AI_JSON';
+    parseErr.status = 502;
+    throw parseErr;
+  }
+}
+
+interface OpenAiCompatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content:
+    | string
+    | Array<
+        | { type: 'text'; text: string }
+        | { type: 'image_url'; image_url: { url: string } }
+      >;
+}
+
+async function callGroqChat(options: {
+  messages: OpenAiCompatMessage[];
+  jsonMode?: boolean;
+  vision?: boolean;
+  timeoutMs?: number;
+}): Promise<{ text: string; modelName: string }> {
+  const apiKey = getGroqApiKey();
+  if (!apiKey) {
+    throw Object.assign(new Error('GROQ_API_KEY not configured'), { code: 'NO_KEY' });
+  }
+
+  const model = options.vision ? GROQ_VISION_MODEL : GROQ_TEXT_MODEL;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 20000);
+
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: options.messages,
+        temperature: 0.2,
+        ...(options.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+      }),
+      signal: controller.signal,
+    });
+
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err: any = new Error(data?.error?.message || `Groq HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) {
+      throw new Error('Groq returned an empty response');
+    }
+
+    return {
+      text: content.trim(),
+      modelName: options.vision ? 'Groq Llama 4 Scout (Free Tier)' : 'Groq Llama 3.3 70B (Free Tier)',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callOpenRouterChat(options: {
+  messages: OpenAiCompatMessage[];
+  jsonMode?: boolean;
+  timeoutMs?: number;
+}): Promise<{ text: string; modelName: string }> {
+  const apiKey = getOpenRouterApiKey();
+  if (!apiKey) {
+    throw Object.assign(new Error('OPENROUTER_API_KEY not configured'), { code: 'NO_KEY' });
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 22000);
+
+  try {
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'X-Title': 'FinShield AI',
+      },
+      body: JSON.stringify({
+        model: OPENROUTER_FREE_MODEL,
+        messages: options.messages,
+        temperature: 0.2,
+        ...(options.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+      }),
+      signal: controller.signal,
+    });
+
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err: any = new Error(data?.error?.message || `OpenRouter HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) {
+      throw new Error('OpenRouter returned an empty response');
+    }
+
+    return {
+      text: content.trim(),
+      modelName: 'OpenRouter Llama 3.3 70B (Free)',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// =============================================================================
+// Local Offline OCR Engine (Tesseract.js + @tesseract.js-data/eng)
+// =============================================================================
+let localOcrWorker: Worker | null = null;
+let ocrWorkQueue: Promise<unknown> = Promise.resolve();
+
+function getLocalTessDataPath(): string {
+  return path.resolve(__dirname, 'node_modules/@tesseract.js-data/eng/4.0.0');
+}
+
+async function recognizeImageTextLocal(base64Data: string): Promise<string> {
+  const imageBuffer = Buffer.from(base64Data, 'base64');
+  const runTask = async (): Promise<string> => {
+    try {
+      if (!localOcrWorker) {
+        localOcrWorker = await createWorker('eng', 1, {
+          langPath: getLocalTessDataPath(),
+          gzip: true,
+          cacheMethod: 'none',
+        });
+      }
+      const result = await withTimeout(
+        localOcrWorker.recognize(imageBuffer),
+        20000,
+        'Local Tesseract OCR'
+      );
+      return (result?.data?.text || '').replace(/\r\n/g, '\n').trim();
+    } catch (err) {
+      if (localOcrWorker) {
+        await localOcrWorker.terminate().catch(() => undefined);
+        localOcrWorker = null;
+      }
+      throw err;
+    }
+  };
+
+  const taskPromise = ocrWorkQueue.then(runTask, runTask);
+  ocrWorkQueue = taskPromise.catch(() => undefined);
+  return taskPromise;
+}
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/gif',
+]);
+
+function normalizeRasterImagePayload(
+  imageBase64: unknown,
+  mimeType: unknown
+): { ok: true; data: string; mimeType: string } | { ok: false; error: string; code: string } {
+  if (typeof imageBase64 !== 'string' || !imageBase64.trim()) {
+    return {
+      ok: false,
+      error: 'Image base64 payload is required.',
+      code: 'INVALID_IMAGE_INPUT',
+    };
+  }
+
+  const trimmed = imageBase64.trim();
+  const dataUrlMatch = trimmed.match(/^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/i);
+  const detectedDataMime = dataUrlMatch ? dataUrlMatch[1].trim().toLowerCase() : '';
+  const rawBase64 = (dataUrlMatch ? dataUrlMatch[2] : trimmed.replace(/^data:[^,]*;base64,/i, '')).replace(
+    /\s+/g,
+    ''
+  );
+
+  const requestedMime = typeof mimeType === 'string' ? mimeType.split(';')[0].trim().toLowerCase() : '';
+  const finalMime = (detectedDataMime || requestedMime || 'image/png').replace('image/jpg', 'image/jpeg');
+
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(finalMime)) {
+    return {
+      ok: false,
+      error: `Unsupported image format "${finalMime}". Please upload a PNG, JPEG, WebP, or GIF image.`,
+      code: 'UNSUPPORTED_IMAGE_FORMAT',
+    };
+  }
+
+  if (!rawBase64 || rawBase64.length > 14 * 1024 * 1024) {
+    return {
+      ok: false,
+      error: 'Image payload is empty or exceeds the 10MB limit.',
+      code: 'IMAGE_SIZE_INVALID',
+    };
+  }
+
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(rawBase64)) {
+    return {
+      ok: false,
+      error: 'Image payload is not valid base64 data. Please re-upload the image.',
+      code: 'INVALID_IMAGE_ENCODING',
+    };
+  }
+
+  return { ok: true, data: rawBase64, mimeType: finalMime };
+}
+
+function mapGeminiError(error: unknown): { status: number; message: string; code: string } {
+  const errObj = error as { status?: number; message?: string; code?: string };
   const rawMessage = errObj?.message || 'Unknown upstream AI error';
 
+  if (errObj?.code === 'AI_TIMEOUT' || errObj?.status === 504) {
+    return {
+      status: 408,
+      message: rawMessage || 'AI service timed out before returning a response. Please retry.',
+      code: 'AI_TIMEOUT',
+    };
+  }
+  if (errObj?.code === 'INVALID_AI_JSON') {
+    return {
+      status: 500,
+      message: 'The AI service returned an unreadable response format. Please retry.',
+      code: 'INVALID_AI_JSON',
+    };
+  }
   if (
     rawMessage.includes('API_KEY_INVALID') ||
     /api[_ ]?key[^a-z0-9]+(not valid|invalid|expired|missing)/i.test(rawMessage)
   ) {
+    invalidateAiHealthCache();
     return {
       status: 400,
-      message: 'The configured Gemini API key is invalid. Please check it in Settings > Secrets.',
+      message: 'The configured API key is invalid. Check Settings > Secrets.',
       code: 'API_KEY_INVALID',
     };
   }
@@ -86,10 +420,20 @@ function mapGeminiError(error: unknown): { status: number; message: string; code
       code: 'INVALID_ARGUMENT',
     };
   }
-  if (rawMessage.includes('PERMISSION_DENIED') || errObj?.status === 403) {
+  if (/free tier is not available|set up billing|upgrade to the paid tier/i.test(rawMessage)) {
+    invalidateAiHealthCache();
     return {
-      status: 403,
-      message: 'Permission denied by Gemini API. Please verify your API key in Settings > Secrets.',
+      status: 401,
+      message:
+        'Gemini free tier is unavailable on the attached project; FinShield automatically uses rule-based analysis and local OCR (or free GROQ_API_KEY if configured).',
+      code: 'BILLING_REQUIRED',
+    };
+  }
+  if (rawMessage.includes('PERMISSION_DENIED') || errObj?.status === 403) {
+    invalidateAiHealthCache();
+    return {
+      status: 401,
+      message: 'Permission denied by upstream AI API.',
       code: 'PERMISSION_DENIED',
     };
   }
@@ -102,41 +446,362 @@ function mapGeminiError(error: unknown): { status: number; message: string; code
   }
   if (rawMessage.includes('NOT_FOUND') || errObj?.status === 404) {
     return {
-      status: 502,
-      message: 'The configured AI model endpoint was not found. Please try again later.',
+      status: 500,
+      message: 'The configured AI model endpoint was not found.',
       code: 'MODEL_NOT_FOUND',
     };
   }
 
   return {
-    status: 502,
-    message: 'AI scam analysis service could not process this request right now. Please retry.',
+    status: 500,
+    message: 'AI analysis service could not process this request right now.',
     code: 'AI_UPSTREAM_ERROR',
   };
 }
 
-// Health & status endpoint
-app.get('/api/health', (req: Request, res: Response) => {
-  res.json({
+function recordGeminiFailure(error: unknown): string {
+  const mapped = mapGeminiError(error);
+  if (isGeminiBillingOrPermissionError(error)) {
+    geminiBlockedUntil = Date.now() + 60000;
+    geminiBlockedMessage = mapped.message;
+  }
+  return mapped.message;
+}
+
+// Health & status endpoint (checks Groq / OpenRouter / Gemini; reports Rule-Based + Local OCR readiness)
+app.get('/api/health', async (_req: Request, res: Response) => {
+  const fingerprint = getProviderFingerprint();
+  const now = Date.now();
+
+  if (
+    cachedHealthProbe &&
+    cachedHealthProbe.fingerprint === fingerprint &&
+    now - cachedHealthProbe.checkedAt < (cachedHealthProbe.aiAvailable ? 60000 : 20000)
+  ) {
+    return res.json({
+      status: 'ok',
+      aiAvailable: cachedHealthProbe.aiAvailable,
+      provider: cachedHealthProbe.provider,
+      model: cachedHealthProbe.model,
+      ruleBasedReady: true,
+      localOcrReady: true,
+      ...(cachedHealthProbe.reason ? { reason: cachedHealthProbe.reason } : {}),
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  const reasons: string[] = [];
+
+  if (getGroqApiKey()) {
+    try {
+      const probe = await callGroqChat({
+        messages: [{ role: 'user', content: 'Reply with OK.' }],
+        timeoutMs: 6000,
+      });
+      cachedHealthProbe = {
+        fingerprint,
+        aiAvailable: true,
+        provider: 'groq',
+        model: probe.modelName,
+        checkedAt: Date.now(),
+      };
+      return res.json({
+        status: 'ok',
+        aiAvailable: true,
+        provider: 'groq',
+        model: probe.modelName,
+        ruleBasedReady: true,
+        localOcrReady: true,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      reasons.push(`Groq probe failed: ${err?.message || 'unreachable'}`);
+    }
+  }
+
+  if (getOpenRouterApiKey()) {
+    try {
+      const probe = await callOpenRouterChat({
+        messages: [{ role: 'user', content: 'Reply with OK.' }],
+        timeoutMs: 6000,
+      });
+      cachedHealthProbe = {
+        fingerprint,
+        aiAvailable: true,
+        provider: 'openrouter',
+        model: probe.modelName,
+        checkedAt: Date.now(),
+      };
+      return res.json({
+        status: 'ok',
+        aiAvailable: true,
+        provider: 'openrouter',
+        model: probe.modelName,
+        ruleBasedReady: true,
+        localOcrReady: true,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      reasons.push(`OpenRouter probe failed: ${err?.message || 'unreachable'}`);
+    }
+  }
+
+  const geminiClient = getGeminiClient();
+  if (geminiClient) {
+    try {
+      await withTimeout(
+        geminiClient.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: 'Respond with OK.',
+          config: {
+            systemInstruction: 'Reply briefly with OK.',
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        }),
+        6000,
+        'Gemini health probe'
+      );
+      cachedHealthProbe = {
+        fingerprint,
+        aiAvailable: true,
+        provider: 'gemini',
+        model: 'Gemini 4 Hydrogen',
+        checkedAt: Date.now(),
+      };
+      return res.json({
+        status: 'ok',
+        aiAvailable: true,
+        provider: 'gemini',
+        model: 'Gemini 4 Hydrogen',
+        ruleBasedReady: true,
+        localOcrReady: true,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err) {
+      reasons.push(recordGeminiFailure(err));
+    }
+  } else if (getGeminiApiKey() && geminiBlockedMessage) {
+    reasons.push(geminiBlockedMessage);
+  }
+
+  const fallbackReason =
+    reasons[0] ||
+    'Running in standalone Rule-Based & Local Tesseract OCR mode (no paid Gemini access required; optionally add a free GROQ_API_KEY in Settings > Secrets).';
+
+  cachedHealthProbe = {
+    fingerprint,
+    aiAvailable: false,
+    provider: 'rule-based',
+    model: 'Rule-Based + Local OCR',
+    reason: fallbackReason,
+    checkedAt: Date.now(),
+  };
+
+  return res.json({
     status: 'ok',
-    aiAvailable: !!aiClient,
-    model: GEMINI_MODEL,
+    aiAvailable: false,
+    provider: 'rule-based',
+    model: 'Rule-Based + Local OCR',
+    ruleBasedReady: true,
+    localOcrReady: true,
+    reason: fallbackReason,
     timestamp: new Date().toISOString(),
   });
 });
 
-// Endpoint: AI Scam Message Analysis
-app.post('/api/gemini/analyze-scam', async (req: Request, res: Response) => {
-  const { messageText, contextType } = req.body ?? {};
+// Helper: execute JSON Scam Analysis across Groq -> OpenRouter -> Gemini -> Rule-Based + Local OCR
+async function runAiScamAnalysis(params: {
+  trimmedMessage: string;
+  channelLabel: string;
+  normalizedImage: { data: string; mimeType: string } | null;
+  cleanQrPayload: string;
+}): Promise<{ parsed: any; modelName: string } | { fallbackReason: string }> {
+  const { trimmedMessage, channelLabel, normalizedImage, cleanQrPayload } = params;
+  const systemInstruction = `You are FinShield AI, an expert financial fraud and social-engineering security analyst.
+Evaluate user-submitted SMS messages, emails, WhatsApp/Telegram chats, payment requests, and images accurately.
+Return ONLY valid JSON matching this schema:
+{
+  "classification": "Safe" | "Suspicious" | "High Risk",
+  "riskCategory": "Low" | "Medium" | "High" | "Critical",
+  "riskScore": number (0-100),
+  "scamTypeDetected": string,
+  "extractedText": string,
+  "summary": string (2-3 clear sentences),
+  "suspiciousKeywords": string[],
+  "detectedIndicators": [
+    {
+      "category": "Suspicious Words" | "Urgency Tactics" | "Fake Rewards" | "Impersonation" | "Payment Requests",
+      "flaggedText": string,
+      "explanation": string,
+      "severity": "Low" | "Medium" | "High" | "Critical"
+    }
+  ],
+  "recommendedActions": string[],
+  "safeToEngage": boolean
+}
+Distinguish genuine bank alerts / safe content (riskScore 0-29, Safe) from real scams.`;
 
-  if (!messageText || typeof messageText !== 'string' || !messageText.trim()) {
+  const userTextPrompt = normalizedImage
+    ? `Channel context: ${channelLabel}\n${trimmedMessage ? `Additional user text:\n"""\n${trimmedMessage}\n"""\n` : ''}${cleanQrPayload ? `Decoded QR payload:\n"""\n${cleanQrPayload}\n"""\n` : ''}Inspect this image for scam, phishing, fake QR/UPI payment traps, or visual spoofing. Extract visible text into "extractedText".`
+    : `Channel context: ${channelLabel}\n${cleanQrPayload ? `Decoded QR payload:\n${cleanQrPayload}\n` : ''}\nSubmitted message:\n"""\n${trimmedMessage}\n"""`;
+
+  const failureNotes: string[] = [];
+
+  // 1. Try Groq Free Tier
+  if (getGroqApiKey()) {
+    try {
+      const contentParts: OpenAiCompatMessage['content'] = normalizedImage
+        ? [
+            { type: 'text', text: userTextPrompt },
+            {
+              type: 'image_url',
+              image_url: { url: `data:${normalizedImage.mimeType};base64,${normalizedImage.data}` },
+            },
+          ]
+        : userTextPrompt;
+      const res = await callGroqChat({
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: contentParts },
+        ],
+        jsonMode: true,
+        vision: Boolean(normalizedImage),
+      });
+      const parsed = parseModelJson(res.text);
+      if (Number.isFinite(Number(parsed?.riskScore))) {
+        return { parsed, modelName: res.modelName };
+      }
+    } catch (err: any) {
+      failureNotes.push(`Groq unavailable: ${err?.message || 'error'}`);
+    }
+  }
+
+  // 2. Try OpenRouter Free Tier (text-only payloads)
+  if (!normalizedImage && getOpenRouterApiKey()) {
+    try {
+      const res = await callOpenRouterChat({
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: userTextPrompt },
+        ],
+        jsonMode: true,
+      });
+      const parsed = parseModelJson(res.text);
+      if (Number.isFinite(Number(parsed?.riskScore))) {
+        return { parsed, modelName: res.modelName };
+      }
+    } catch (err: any) {
+      failureNotes.push(`OpenRouter unavailable: ${err?.message || 'error'}`);
+    }
+  }
+
+  // 3. Optional Gemini if configured and not billing-blocked
+  const geminiClient = getGeminiClient();
+  if (geminiClient) {
+    try {
+      const parts: any[] = [];
+      if (normalizedImage) {
+        parts.push({
+          inlineData: { mimeType: normalizedImage.mimeType, data: normalizedImage.data },
+        });
+      }
+      parts.push({ text: userTextPrompt });
+
+      const response = await withTimeout(
+        geminiClient.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: { parts },
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                classification: { type: Type.STRING, enum: ['Safe', 'Suspicious', 'High Risk'] },
+                riskCategory: { type: Type.STRING, enum: ['Low', 'Medium', 'High', 'Critical'] },
+                riskScore: { type: Type.INTEGER },
+                scamTypeDetected: { type: Type.STRING },
+                extractedText: { type: Type.STRING },
+                summary: { type: Type.STRING },
+                suspiciousKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+                detectedIndicators: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      category: {
+                        type: Type.STRING,
+                        enum: [
+                          'Suspicious Words',
+                          'Urgency Tactics',
+                          'Fake Rewards',
+                          'Impersonation',
+                          'Payment Requests',
+                        ],
+                      },
+                      flaggedText: { type: Type.STRING },
+                      explanation: { type: Type.STRING },
+                      severity: { type: Type.STRING, enum: ['Low', 'Medium', 'High', 'Critical'] },
+                    },
+                    required: ['category', 'flaggedText', 'explanation', 'severity'],
+                  },
+                },
+                recommendedActions: { type: Type.ARRAY, items: { type: Type.STRING } },
+                safeToEngage: { type: Type.BOOLEAN },
+              },
+              required: [
+                'classification',
+                'riskCategory',
+                'riskScore',
+                'scamTypeDetected',
+                'summary',
+                'suspiciousKeywords',
+                'detectedIndicators',
+                'recommendedActions',
+                'safeToEngage',
+              ],
+            },
+          },
+        }),
+        22000,
+        'AI scam analysis'
+      );
+
+      const textOutput = response?.text?.trim();
+      if (textOutput) {
+        const parsed = parseModelJson(textOutput);
+        if (Number.isFinite(Number(parsed?.riskScore))) {
+          return { parsed, modelName: 'Gemini 4 Hydrogen' };
+        }
+      }
+    } catch (err) {
+      failureNotes.push(recordGeminiFailure(err));
+    }
+  } else if (getGeminiApiKey() && geminiBlockedMessage) {
+    failureNotes.push(geminiBlockedMessage);
+  }
+
+  return {
+    fallbackReason:
+      failureNotes[0] ||
+      'No external AI API key active; evaluated locally via FinShield Rule-Based Engine.',
+  };
+}
+
+// Endpoint: AI Scam Message & Camera/Image Analysis (with Local OCR + Rule-Based Fallback)
+app.post('/api/gemini/analyze-scam', async (req: Request, res: Response) => {
+  const { messageText, imageBase64, mimeType, contextType, qrPayload } = req.body ?? {};
+  const trimmedMessage = typeof messageText === 'string' ? messageText.trim() : '';
+  const cleanQrPayload = typeof qrPayload === 'string' ? qrPayload.trim().slice(0, 1000) : '';
+  const hasImage = typeof imageBase64 === 'string' && imageBase64.trim().length > 0;
+
+  if (!trimmedMessage && !hasImage && !cleanQrPayload) {
     return res.status(400).json({
-      error: 'Please enter or paste a message to analyze.',
+      error: 'Please enter a suspicious message or capture/upload an image to analyze.',
       code: 'INVALID_INPUT',
     });
   }
 
-  const trimmedMessage = messageText.trim();
   if (trimmedMessage.length > 10000) {
     return res.status(400).json({
       error: 'Message exceeds the 10,000 character limit. Please shorten the text and retry.',
@@ -144,163 +809,38 @@ app.post('/api/gemini/analyze-scam', async (req: Request, res: Response) => {
     });
   }
 
+  let normalizedImage: { data: string; mimeType: string } | null = null;
+  if (hasImage) {
+    const imgCheck = normalizeRasterImagePayload(imageBase64, mimeType);
+    if (!imgCheck.ok) {
+      return res.status(400).json({
+        error: imgCheck.error,
+        code: imgCheck.code,
+      });
+    }
+    normalizedImage = { data: imgCheck.data, mimeType: imgCheck.mimeType };
+  }
+
   const channelLabel =
     typeof contextType === 'string' && contextType.trim()
       ? contextType.trim().slice(0, 80)
-      : 'General Financial Message';
+      : hasImage
+        ? 'Camera / Image Scam Capture'
+        : 'General Financial Message';
 
-  if (!aiClient) {
-    return res.status(503).json({
-      error: 'Real-time AI analysis is unavailable because GEMINI_API_KEY is not configured. Please set it in Settings > Secrets.',
-      code: 'AI_KEY_MISSING',
-    });
-  }
+  const aiAttempt = await runAiScamAnalysis({
+    trimmedMessage,
+    channelLabel,
+    normalizedImage,
+    cleanQrPayload,
+  });
 
-  try {
-    const systemInstruction = `You are FinShield AI, an expert financial fraud and social-engineering security analyst.
-Your job is to evaluate user-submitted SMS messages, emails, WhatsApp/Telegram chats, and payment requests accurately and objectively.
-
-Rules:
-- Distinguish genuine bank alerts / benign messages from actual scams so legitimate messages are classified as Safe (0-29).
-- Classify each message into one of three verdicts:
-  - "Safe": riskScore 0-29 (riskCategory "Low")
-  - "Suspicious": riskScore 30-69 (riskCategory "Medium")
-  - "High Risk": riskScore 70-100 (riskCategory "High" for 70-84, "Critical" for 85-100)
-- Check specifically for these 5 threat categories whenever present:
-  1. "Suspicious Words" (deceptive terms, phishing vocabulary, credential/OTP/PIN/KYC bait, suspicious links)
-  2. "Urgency Tactics" (artificial deadlines, suspension/disconnection threats, legal intimidation)
-  3. "Fake Rewards" (lottery wins, cashback traps, guaranteed crypto/daily income promises)
-  4. "Impersonation" (pretending to be a bank, HR recruiter, police/government officer, utility provider, courier, or acquaintance)
-  5. "Payment Requests" (upfront fees, registration deposits, QR/UPI PIN collection traps, token payments, wire/gift-card demands)
-- For every detected warning sign, quote the exact verbatim phrase from the message in "flaggedText" and explain in clear, beginner-friendly language why it indicates fraud.
-- Extract verbatim suspicious words or short phrases into "suspiciousKeywords". If the message is Safe, return an empty array for "detectedIndicators" and "suspiciousKeywords", and provide helpful verification tips in "recommendedActions".
-- Keep "summary" to 2-3 clear sentences.`;
-
-    const callAnalyze = () =>
-      aiClient!.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: `Channel context: ${channelLabel}\n\nSubmitted message:\n"""\n${trimmedMessage}\n"""`,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              classification: {
-                type: Type.STRING,
-                enum: ['Safe', 'Suspicious', 'High Risk'],
-                description: 'Overall verdict classification.',
-              },
-              riskCategory: {
-                type: Type.STRING,
-                enum: ['Low', 'Medium', 'High', 'Critical'],
-                description: 'Granular risk severity level.',
-              },
-              riskScore: {
-                type: Type.INTEGER,
-                description: 'Risk score from 0 to 100.',
-              },
-              scamTypeDetected: {
-                type: Type.STRING,
-                description: 'Specific scam pattern name or "No Scam Detected" if safe.',
-              },
-              summary: {
-                type: Type.STRING,
-                description: 'Clear 2-3 sentence assessment of the message.',
-              },
-              suspiciousKeywords: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Exact suspicious words or short phrases from the message.',
-              },
-              detectedIndicators: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    category: {
-                      type: Type.STRING,
-                      enum: [
-                        'Suspicious Words',
-                        'Urgency Tactics',
-                        'Fake Rewards',
-                        'Impersonation',
-                        'Payment Requests',
-                      ],
-                    },
-                    flaggedText: {
-                      type: Type.STRING,
-                      description: 'Exact verbatim snippet from the submitted message.',
-                    },
-                    explanation: {
-                      type: Type.STRING,
-                      description: 'Clear explanation of why this warning sign is dangerous.',
-                    },
-                    severity: {
-                      type: Type.STRING,
-                      enum: ['Low', 'Medium', 'High', 'Critical'],
-                    },
-                  },
-                  required: ['category', 'flaggedText', 'explanation', 'severity'],
-                },
-              },
-              recommendedActions: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Specific, practical safety steps the user should take.',
-              },
-              safeToEngage: {
-                type: Type.BOOLEAN,
-                description: 'Whether it is safe to trust or engage with this message.',
-              },
-            },
-            required: [
-              'classification',
-              'riskCategory',
-              'riskScore',
-              'scamTypeDetected',
-              'summary',
-              'suspiciousKeywords',
-              'detectedIndicators',
-              'recommendedActions',
-              'safeToEngage',
-            ],
-          },
-        },
-      });
-
-    let response;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        response = await callAnalyze();
-        break;
-      } catch (err: any) {
-        const status = err?.status;
-        const isNonRetryable = status === 400 || status === 401 || status === 403 || status === 404;
-        if (attempt === 1 || isNonRetryable) {
-          throw err;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
-      }
-    }
-
-    const textOutput = response?.text?.trim();
-    if (!textOutput) {
-      return res.status(502).json({
-        error: 'The AI model returned an empty response. Please retry your analysis.',
-        code: 'EMPTY_AI_RESPONSE',
-      });
-    }
-
-    const parsed = JSON.parse(textOutput);
-    const numericScore = Number(parsed.riskScore);
-    const riskScore = Number.isFinite(numericScore)
-      ? Math.max(0, Math.min(100, Math.round(numericScore)))
-      : 0;
-
+  if ('parsed' in aiAttempt) {
+    const { parsed, modelName } = aiAttempt;
+    const numericScore = Number(parsed?.riskScore);
+    const riskScore = Math.max(0, Math.min(100, Math.round(numericScore)));
     const classification: 'Safe' | 'Suspicious' | 'High Risk' =
       riskScore >= 70 ? 'High Risk' : riskScore >= 30 ? 'Suspicious' : 'Safe';
-
     const riskCategory: 'Low' | 'Medium' | 'High' | 'Critical' =
       riskScore >= 85
         ? 'Critical'
@@ -309,6 +849,10 @@ Rules:
           : riskScore >= 30
             ? 'Medium'
             : 'Low';
+    const extractedText =
+      typeof parsed.extractedText === 'string' && parsed.extractedText.trim()
+        ? parsed.extractedText.trim()
+        : undefined;
 
     return res.json({
       classification,
@@ -318,12 +862,13 @@ Rules:
         typeof parsed.scamTypeDetected === 'string' && parsed.scamTypeDetected.trim()
           ? parsed.scamTypeDetected.trim()
           : classification === 'Safe'
-            ? 'Legitimate / Low-Risk Communication'
+            ? 'Legitimate / Low-Risk Content'
             : 'Suspected Social-Engineering Scam',
       summary:
         typeof parsed.summary === 'string' && parsed.summary.trim()
           ? parsed.summary.trim()
           : 'AI security evaluation completed.',
+      ...(extractedText ? { extractedText } : {}),
       suspiciousKeywords: Array.isArray(parsed.suspiciousKeywords)
         ? parsed.suspiciousKeywords.filter((k: unknown) => typeof k === 'string' && k.trim().length > 0)
         : [],
@@ -333,146 +878,404 @@ Rules:
         : [],
       safeToEngage: classification === 'Safe',
       aiPowered: true,
-      modelName: GEMINI_MODEL,
-    });
-  } catch (error) {
-    console.error('Error analyzing scam message with Gemini:', error);
-    const mapped = mapGeminiError(error);
-    return res.status(mapped.status).json({
-      error: mapped.message,
-      code: mapped.code,
+      analysisMode: 'ai',
+      modelName,
     });
   }
+
+  // Deterministic Local OCR + Rule-Based Fallback
+  let ocrExtracted = '';
+  if (normalizedImage) {
+    try {
+      ocrExtracted = await recognizeImageTextLocal(normalizedImage.data);
+    } catch (ocrErr) {
+      console.warn('Local OCR extraction failed during scam scan:', ocrErr);
+    }
+  }
+
+  const combinedText = [trimmedMessage, ocrExtracted].filter(Boolean).join('\n').trim();
+  if (!combinedText && !cleanQrPayload) {
+    return res.status(422).json({
+      error:
+        'Local OCR could not detect readable text or a QR code in this image. Paste any visible message text or upload a clearer screenshot.',
+      code: 'NO_READABLE_IMAGE_CONTENT',
+    });
+  }
+
+  const ruleResult = analyzeMessageHeuristically(combinedText, {
+    channel: channelLabel,
+    extractedViaOcr: Boolean(normalizedImage && ocrExtracted),
+    qrPayload: cleanQrPayload || undefined,
+    fallbackReason: aiAttempt.fallbackReason,
+  });
+
+  return res.json({
+    ...ruleResult,
+    ...(ocrExtracted ? { extractedText: ocrExtracted } : cleanQrPayload ? { extractedText: cleanQrPayload } : {}),
+  });
 });
 
-// Endpoint: AI Financial Safety Copilot Chat
+// Endpoint: AI Financial Safety Copilot Chat (Free AI + Rule-Based Advisory Fallback)
 app.post('/api/gemini/copilot-chat', async (req: Request, res: Response) => {
-  const { messages, incidentContext } = req.body;
+  const { messages, incidentContext } = req.body ?? {};
 
   if (!messages || !Array.isArray(messages) || messages.length === 0) {
-    return res.status(400).json({ error: 'Messages array is required.' });
+    return res.status(400).json({ error: 'Messages array is required.', code: 'INVALID_INPUT' });
   }
 
-  if (!aiClient) {
-    return res.json({
-      fallback: true,
-      reply:
-        "I am operating in offline knowledge mode. Golden rules for your financial safety: 1) Never enter your UPI PIN to receive money. 2) Banks never request OTP or passwords over SMS or phone calls. 3) If you suspect a compromised account, immediately freeze your card/account via your official bank mobile app.",
+  const sanitized: { role: 'user' | 'model'; text: string }[] = [];
+  for (const raw of messages) {
+    if (!raw || typeof raw.content !== 'string') continue;
+    const text = raw.content.trim();
+    if (!text) continue;
+    const role: 'user' | 'model' = raw.role === 'assistant' || raw.role === 'model' ? 'model' : 'user';
+    if (sanitized.length === 0 && role === 'model') {
+      continue;
+    }
+    const prev = sanitized[sanitized.length - 1];
+    if (prev && prev.role === role) {
+      prev.text = `${prev.text}\n\n${text}`;
+    } else {
+      sanitized.push({ role, text: text.slice(0, 8000) });
+    }
+  }
+
+  if (sanitized.length === 0 || sanitized[sanitized.length - 1].role !== 'user') {
+    return res.status(400).json({
+      error: 'A valid user question is required for AI Copilot.',
+      code: 'INVALID_INPUT',
     });
   }
 
-  try {
-    const formattedHistory = messages.map((m: { role: string; content: string }) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    }));
+  const systemInstruction = `You are FinShield Copilot, an expert financial fraud prevention and cybersecurity advisory assistant built into the FinShield AI platform.
+You answer general and specific questions about:
+- Financial scams, social engineering, phishing SMS/emails, deepfake/digital arrest extortion, fake job/investment traps
+- UPI & QR payment safety, collect request scams, reverse-PIN tricks, and merchant verification
+- Banking cybersecurity hygiene, device APK/RAT defense, password/OTP safety, and reporting fraud (India 1930 / cybercrime.gov.in, bank chargeback desks)
+- How to use FinShield AI's 9 security modules.
 
-    const systemInstruction = `You are FinShield Copilot, a certified financial fraud prevention assistant.
-Your goal is to guide users through suspected scams, explain deceptive tactics in clear beginner-friendly terms, and provide actionable cyber defense steps.
 IMPORTANT COMPLIANCE RULES:
-- Clearly state that you are an educational and advisory prototype, not a bank or law enforcement authority.
-- Never ask users to provide sensitive details (PIN, OTP, CVV, passwords).
-- If money was already sent, instruct them to call official cybercrime helplines (e.g., 1930 in India, IC3 in the US, or their local national fraud reporting agency) and contact their bank immediately.
-- Be concise, reassuring, highly structured with bullet points.
-${incidentContext ? `\nActive incident context in workspace:\n${JSON.stringify(incidentContext)}` : ''}`;
+- Clearly remember you are an educational and advisory assistant, not a bank or law enforcement authority.
+- Never ask users to share confidential credentials (UPI PIN, OTP, CVV, NetBanking passwords).
+- If money was already sent or stolen, instruct them immediately to call official cybercrime helplines (1930 in India, cybercrime.gov.in, or their local agency) and freeze accounts via their official bank app.
+- Be practical, accurate, reassuring, and well-structured with clear bullet points.
+${incidentContext ? `\nActive incident context in workspace:\n${JSON.stringify(incidentContext).slice(0, 3000)}` : ''}`;
 
-    const response = await aiClient.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: formattedHistory,
-      config: {
-        systemInstruction,
-      },
-    });
+  const openAiMsgs: OpenAiCompatMessage[] = [
+    { role: 'system', content: systemInstruction },
+    ...sanitized.map((item) => ({
+      role: (item.role === 'model' ? 'assistant' : 'user') as 'assistant' | 'user',
+      content: item.text,
+    })),
+  ];
 
-    return res.json({
-      reply: response.text || 'Unable to generate response.',
-      aiPowered: true,
-    });
-  } catch (error: any) {
-    console.error('Copilot chat error:', error);
-    return res.status(500).json({
-      error: 'Copilot conversation failed: ' + (error?.message || 'Unknown error'),
-      fallback: true,
-    });
+  const failureNotes: string[] = [];
+
+  if (getGroqApiKey()) {
+    try {
+      const chatRes = await callGroqChat({ messages: openAiMsgs });
+      return res.json({
+        reply: chatRes.text,
+        aiPowered: true,
+        analysisMode: 'ai',
+        modelName: chatRes.modelName,
+      });
+    } catch (err: any) {
+      failureNotes.push(`Groq unavailable: ${err?.message || 'error'}`);
+    }
   }
+
+  if (getOpenRouterApiKey()) {
+    try {
+      const chatRes = await callOpenRouterChat({ messages: openAiMsgs });
+      return res.json({
+        reply: chatRes.text,
+        aiPowered: true,
+        analysisMode: 'ai',
+        modelName: chatRes.modelName,
+      });
+    } catch (err: any) {
+      failureNotes.push(`OpenRouter unavailable: ${err?.message || 'error'}`);
+    }
+  }
+
+  const geminiClient = getGeminiClient();
+  if (geminiClient) {
+    try {
+      const formattedHistory = sanitized.map((item) => ({
+        role: item.role,
+        parts: [{ text: item.text }],
+      }));
+      const response = await withTimeout(
+        geminiClient.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: formattedHistory,
+          config: { systemInstruction },
+        }),
+        22000,
+        'AI Copilot response'
+      );
+      const reply = response.text?.trim();
+      if (reply) {
+        return res.json({
+          reply,
+          aiPowered: true,
+          analysisMode: 'ai',
+          modelName: 'Gemini 4 Hydrogen',
+        });
+      }
+    } catch (err) {
+      failureNotes.push(recordGeminiFailure(err));
+    }
+  } else if (getGeminiApiKey() && geminiBlockedMessage) {
+    failureNotes.push(geminiBlockedMessage);
+  }
+
+  const fallback = generateRuleBasedCopilotReply(
+    sanitized.map((s) => ({ role: s.role, content: s.text })),
+    incidentContext
+  );
+
+  return res.json({
+    reply: fallback.reply,
+    aiPowered: false,
+    analysisMode: 'rule-based',
+    modelName: fallback.modelName,
+    fallbackReason:
+      failureNotes[0] || 'Answered by FinShield Rule-Based Advisory Engine (no external AI key required).',
+  });
 });
 
-// Endpoint: Screenshot & OCR Analysis
+// Endpoint: Screenshot & OCR Analysis (Vision AI if active, otherwise Local Tesseract OCR + Rule Engine)
 app.post('/api/gemini/analyze-screenshot', async (req: Request, res: Response) => {
-  const { imageBase64, mimeType } = req.body;
+  const { imageBase64, mimeType, qrPayload } = req.body ?? {};
+  const cleanQrPayload = typeof qrPayload === 'string' ? qrPayload.trim().slice(0, 1000) : '';
 
-  if (!imageBase64) {
-    return res.status(400).json({ error: 'Image base64 data is required.' });
+  const imgCheck = normalizeRasterImagePayload(imageBase64, mimeType);
+  if (!imgCheck.ok) {
+    return res.status(400).json({ error: imgCheck.error, code: imgCheck.code });
   }
 
-  if (!aiClient) {
-    return res.json({
-      fallback: true,
-      extractedText:
-        'OCR requires cloud connectivity. Please review or paste your screenshot text into the editor below.',
-      riskCategory: 'Medium',
-      riskScore: 50,
-      detectedIndicators: [],
-      recommendedActions: ['Review and verify sender contact directly.'],
-    });
-  }
-
-  try {
-    const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
-
-    const response = await aiClient.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              data: cleanBase64,
-              mimeType: mimeType || 'image/png',
-            },
-          },
-          {
-            text: `Analyze this uploaded screenshot containing financial communications, SMS, chat, or transaction payment interface.
-1. Extract ALL visible text with high fidelity (OCR).
-2. Analyze if the text or interface depicts a scam, phishing, fake payment confirmation, or fraudulent demand.
-
-Respond strictly with valid JSON conforming to this schema (no extra formatting):
+  const visionPrompt = `Analyze this uploaded screenshot containing financial communications, SMS, chat, QR prompt, or payment interface.
+${cleanQrPayload ? `Detected QR payload: ${cleanQrPayload}\n` : ''}
+Return ONLY valid JSON:
 {
-  "extractedText": "The complete verbatim text found in the image",
+  "extractedText": string (complete verbatim OCR text from image; empty string if none legible),
+  "scamTypeDetected": string ("No Scam Detected" if safe),
   "riskCategory": "Low" | "Medium" | "High" | "Critical",
   "riskScore": number (0-100),
-  "summary": "1-2 sentence assessment of visual or text indicators",
-  "detectedIndicators": [
-    {
-      "category": "Visual Spoofing" | "Urgency" | "Impersonation" | "Credential Request" | "Fake Receipt",
-      "flaggedText": "phrase from image",
-      "explanation": "Why this element is flagged",
-      "severity": "Low" | "Medium" | "High" | "Critical"
-    }
-  ],
-  "recommendedActions": [
-    "Recommended verification and defensive steps"
-  ]
-}`,
+  "summary": string,
+  "detectedIndicators": [{ "category": string, "flaggedText": string, "explanation": string, "severity": "Low" | "Medium" | "High" | "Critical" }],
+  "recommendedActions": string[]
+}`;
+
+  const failureNotes: string[] = [];
+
+  // 1. Try Groq Vision (Free Tier)
+  if (getGroqApiKey()) {
+    try {
+      const visionRes = await callGroqChat({
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: visionPrompt },
+              {
+                type: 'image_url',
+                image_url: { url: `data:${imgCheck.mimeType};base64,${imgCheck.data}` },
+              },
+            ],
           },
         ],
-      },
-      config: {
-        responseMimeType: 'application/json',
-      },
-    });
+        jsonMode: true,
+        vision: true,
+      });
+      const parsed = parseModelJson(visionRes.text);
+      const numericScore = Number(parsed?.riskScore);
+      if (parsed && Number.isFinite(numericScore)) {
+        const riskScore = Math.max(0, Math.min(100, Math.round(numericScore)));
+        const riskCategory: 'Low' | 'Medium' | 'High' | 'Critical' =
+          riskScore >= 85 ? 'Critical' : riskScore >= 70 ? 'High' : riskScore >= 30 ? 'Medium' : 'Low';
+        return res.json({
+          extractedText: typeof parsed.extractedText === 'string' ? parsed.extractedText.trim() : '',
+          scamTypeDetected:
+            typeof parsed.scamTypeDetected === 'string' && parsed.scamTypeDetected.trim()
+              ? parsed.scamTypeDetected.trim()
+              : riskScore >= 30
+                ? 'Suspicious Screenshot Content'
+                : 'Legitimate / Low-Risk Screenshot',
+          riskCategory,
+          riskScore,
+          summary:
+            typeof parsed.summary === 'string' && parsed.summary.trim()
+              ? parsed.summary.trim()
+              : 'Vision OCR analysis completed.',
+          detectedIndicators: Array.isArray(parsed.detectedIndicators) ? parsed.detectedIndicators : [],
+          recommendedActions: Array.isArray(parsed.recommendedActions)
+            ? parsed.recommendedActions.filter((a: unknown) => typeof a === 'string' && a.trim().length > 0)
+            : [],
+          aiPowered: true,
+          analysisMode: 'ai',
+          modelName: visionRes.modelName,
+          extractedViaOcr: true,
+        });
+      }
+    } catch (err: any) {
+      failureNotes.push(`Groq Vision unavailable: ${err?.message || 'error'}`);
+    }
+  }
 
-    const parsed = JSON.parse(response.text?.trim() || '{}');
-    return res.json({ ...parsed, aiPowered: true });
-  } catch (error: any) {
-    console.error('Screenshot OCR error:', error);
+  // 2. Try Optional Gemini Vision
+  const geminiClient = getGeminiClient();
+  if (geminiClient) {
+    try {
+      const response = await withTimeout(
+        geminiClient.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: {
+            parts: [
+              { inlineData: { data: imgCheck.data, mimeType: imgCheck.mimeType } },
+              { text: visionPrompt },
+            ],
+          },
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                extractedText: { type: Type.STRING },
+                scamTypeDetected: { type: Type.STRING },
+                riskCategory: { type: Type.STRING, enum: ['Low', 'Medium', 'High', 'Critical'] },
+                riskScore: { type: Type.INTEGER },
+                summary: { type: Type.STRING },
+                detectedIndicators: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      category: { type: Type.STRING },
+                      flaggedText: { type: Type.STRING },
+                      explanation: { type: Type.STRING },
+                      severity: { type: Type.STRING, enum: ['Low', 'Medium', 'High', 'Critical'] },
+                    },
+                    required: ['category', 'flaggedText', 'explanation', 'severity'],
+                  },
+                },
+                recommendedActions: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: [
+                'extractedText',
+                'scamTypeDetected',
+                'riskCategory',
+                'riskScore',
+                'summary',
+                'detectedIndicators',
+                'recommendedActions',
+              ],
+            },
+          },
+        }),
+        25000,
+        'Screenshot Vision OCR'
+      );
+
+      const textOutput = response?.text?.trim();
+      if (textOutput) {
+        const parsed = parseModelJson(textOutput);
+        const numericScore = Number(parsed?.riskScore);
+        if (parsed && Number.isFinite(numericScore)) {
+          const riskScore = Math.max(0, Math.min(100, Math.round(numericScore)));
+          const riskCategory: 'Low' | 'Medium' | 'High' | 'Critical' =
+            riskScore >= 85 ? 'Critical' : riskScore >= 70 ? 'High' : riskScore >= 30 ? 'Medium' : 'Low';
+          return res.json({
+            extractedText: typeof parsed.extractedText === 'string' ? parsed.extractedText.trim() : '',
+            scamTypeDetected:
+              typeof parsed.scamTypeDetected === 'string' && parsed.scamTypeDetected.trim()
+                ? parsed.scamTypeDetected.trim()
+                : riskScore >= 30
+                  ? 'Suspicious Screenshot Content'
+                  : 'Legitimate / Low-Risk Screenshot',
+            riskCategory,
+            riskScore,
+            summary:
+              typeof parsed.summary === 'string' && parsed.summary.trim()
+                ? parsed.summary.trim()
+                : 'Vision OCR analysis completed.',
+            detectedIndicators: Array.isArray(parsed.detectedIndicators) ? parsed.detectedIndicators : [],
+            recommendedActions: Array.isArray(parsed.recommendedActions)
+              ? parsed.recommendedActions.filter((a: unknown) => typeof a === 'string' && a.trim().length > 0)
+              : [],
+            aiPowered: true,
+            analysisMode: 'ai',
+            modelName: 'Gemini 4 Hydrogen',
+            extractedViaOcr: true,
+          });
+        }
+      }
+    } catch (err) {
+      failureNotes.push(recordGeminiFailure(err));
+    }
+  } else if (getGeminiApiKey() && geminiBlockedMessage) {
+    failureNotes.push(geminiBlockedMessage);
+  }
+
+  // 3. Independent Local Tesseract OCR + Rule-Based Engine
+  let ocrText = '';
+  try {
+    ocrText = await recognizeImageTextLocal(imgCheck.data);
+  } catch (ocrErr: any) {
     return res.status(500).json({
-      error: 'Screenshot processing failed: ' + (error?.message || 'Unknown error'),
-      fallback: true,
+      error: ocrErr?.message || 'Local Tesseract OCR failed to process this image.',
+      code: 'LOCAL_OCR_ERROR',
     });
   }
+
+  const finalText = ocrText || cleanQrPayload;
+  if (!finalText) {
+    return res.json({
+      extractedText: '',
+      scamTypeDetected: 'No Readable Text Detected',
+      riskCategory: 'Low',
+      riskScore: 10,
+      summary:
+        'Local Tesseract OCR did not detect legible text or a QR code in this image. You can type or edit the text manually on the right and click "Scan Extracted Text".',
+      detectedIndicators: [],
+      recommendedActions: [
+        'Upload a sharper, cropped screenshot of the SMS, WhatsApp chat, or payment request.',
+        'Or paste/edit the text manually in the Extracted Text box and run "Scan Extracted Text".',
+      ],
+      aiPowered: false,
+      analysisMode: 'rule-based',
+      modelName: 'Tesseract Local OCR + Rule-Based Engine',
+      fallbackReason: failureNotes[0] || 'Processed locally via Tesseract OCR without external AI API.',
+      extractedViaOcr: true,
+    });
+  }
+
+  const heuristic = analyzeMessageHeuristically(ocrText, {
+    channel: 'Screenshot OCR',
+    extractedViaOcr: true,
+    qrPayload: cleanQrPayload || undefined,
+    fallbackReason: failureNotes[0] || 'Processed locally via Tesseract OCR + Rule-Based Engine.',
+  });
+
+  return res.json({
+    extractedText: finalText,
+    scamTypeDetected: heuristic.scamTypeDetected,
+    riskCategory: heuristic.riskCategory,
+    riskScore: heuristic.riskScore,
+    summary: heuristic.summary,
+    detectedIndicators: heuristic.detectedIndicators,
+    recommendedActions: heuristic.recommendedActions,
+    aiPowered: false,
+    analysisMode: 'rule-based',
+    modelName: 'Tesseract Local OCR + Rule-Based Engine',
+    fallbackReason: heuristic.fallbackReason,
+    extractedViaOcr: true,
+  });
 });
 
-// Endpoint: Microphone Audio Transcription using gemini-3.5-transcribe
+// Endpoint: Audio Transcription (Groq Whisper Free Tier -> optional Gemini -> honest error)
 const AUDIO_MIME_ALIASES: Record<string, string> = {
   'audio/webm': 'audio/webm',
   'video/webm': 'audio/webm',
@@ -506,7 +1309,6 @@ function detectAudioContainer(buffer: Buffer): {
     };
   }
 
-  // Reject all-zero payload buffers
   let nonZeroFound = false;
   const sampleCheckLimit = Math.min(buffer.length, 4096);
   for (let i = 0; i < sampleCheckLimit; i++) {
@@ -522,7 +1324,6 @@ function detectAudioContainer(buffer: Buffer): {
     };
   }
 
-  // WAV: "RIFF" .... "WAVE"
   if (
     buffer.length >= 12 &&
     buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
@@ -537,7 +1338,6 @@ function detectAudioContainer(buffer: Buffer): {
     return { detectedMime: 'audio/wav' };
   }
 
-  // WebM / Matroska EBML header: 1A 45 DF A3
   if (
     buffer.length >= 4 &&
     buffer[0] === 0x1a &&
@@ -545,7 +1345,6 @@ function detectAudioContainer(buffer: Buffer): {
     buffer[2] === 0xdf &&
     buffer[3] === 0xa3
   ) {
-    // WebM media clusters use Cluster ID 1F 43 B6 75; header-only recordings lack media frames
     const clusterMarker = Buffer.from([0x1f, 0x43, 0xb6, 0x75]);
     if (!buffer.includes(clusterMarker)) {
       return {
@@ -557,41 +1356,45 @@ function detectAudioContainer(buffer: Buffer): {
     return { detectedMime: 'audio/webm' };
   }
 
-  // OGG: "OggS"
   if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'OggS') {
     return { detectedMime: 'audio/ogg' };
   }
-
-  // FLAC: "fLaC"
   if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'fLaC') {
     return { detectedMime: 'audio/flac' };
   }
-
-  // MP4 / M4A: .... "ftyp"
   if (buffer.length >= 8 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
     return { detectedMime: 'audio/mp4' };
   }
-
-  // MP3: "ID3" tag or MPEG audio frame sync (0xFF 0xE0 mask, excluding ADTS AAC)
   if (buffer.length >= 3 && buffer.subarray(0, 3).toString('ascii') === 'ID3') {
     return { detectedMime: 'audio/mp3' };
   }
-  if (
-    buffer.length >= 2 &&
-    buffer[0] === 0xff &&
-    (buffer[1] & 0xf6) === 0xf0
-  ) {
+  if (buffer.length >= 2 && buffer[0] === 0xff && (buffer[1] & 0xf6) === 0xf0) {
     return { detectedMime: 'audio/aac' };
   }
-  if (
-    buffer.length >= 2 &&
-    buffer[0] === 0xff &&
-    (buffer[1] & 0xe0) === 0xe0
-  ) {
+  if (buffer.length >= 2 && buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0) {
     return { detectedMime: 'audio/mp3' };
   }
 
   return { detectedMime: null };
+}
+
+function extensionForAudioMime(mime: string): string {
+  switch (mime) {
+    case 'audio/wav':
+      return 'wav';
+    case 'audio/mp3':
+      return 'mp3';
+    case 'audio/mp4':
+      return 'm4a';
+    case 'audio/ogg':
+      return 'ogg';
+    case 'audio/flac':
+      return 'flac';
+    case 'audio/aac':
+      return 'aac';
+    default:
+      return 'webm';
+  }
 }
 
 app.post('/api/gemini/transcribe-audio', async (req: Request, res: Response) => {
@@ -604,7 +1407,6 @@ app.post('/api/gemini/transcribe-audio', async (req: Request, res: Response) => 
     });
   }
 
-  // Strip any RFC 2397 data URL prefix (e.g. data:audio/webm;codecs=opus;base64, or data:application/octet-stream;base64,)
   const cleanBase64 = audioBase64
     .trim()
     .replace(/^data:[^,]*;base64,/i, '')
@@ -645,55 +1447,103 @@ app.post('/api/gemini/transcribe-audio', async (req: Request, res: Response) => 
     });
   }
 
-  if (!aiClient) {
-    return res.status(503).json({
-      error: 'Audio transcription is unavailable because GEMINI_API_KEY is not configured. Please set it in Settings > Secrets.',
-      code: 'AI_KEY_MISSING',
-    });
-  }
+  const failureNotes: string[] = [];
 
-  try {
-    const response = await aiClient.models.generateContent({
-      model: TRANSCRIBE_MODEL,
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType: normalizedMimeType,
-              data: cleanBase64,
-            },
-          },
-          {
-            text: 'Transcribe the spoken audio accurately into plain text. Return only the verbatim transcript without extra commentary.',
-          },
-        ],
-      },
-    });
+  // 1. Try Groq Whisper Free Tier (no credit card required)
+  if (getGroqApiKey()) {
+    try {
+      const form = new FormData();
+      const audioUint8 = new Uint8Array(audioBuffer);
+      form.append(
+        'file',
+        new Blob([audioUint8], { type: normalizedMimeType }),
+        `recording.${extensionForAudioMime(normalizedMimeType)}`
+      );
+      form.append('model', GROQ_WHISPER_MODEL);
+      form.append('response_format', 'json');
 
-    const transcript = response.text?.trim() || '';
-    if (!transcript) {
-      return res.status(422).json({
-        error: 'No clear speech was detected in the recording. Please speak closer to your microphone and try again.',
-        code: 'EMPTY_TRANSCRIPT',
-      });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 25000);
+      try {
+        const groqRes = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${getGroqApiKey()}` },
+          body: form,
+          signal: controller.signal,
+        });
+        const groqJson: any = await groqRes.json().catch(() => ({}));
+        if (!groqRes.ok) {
+          throw new Error(groqJson?.error?.message || `Groq Whisper HTTP ${groqRes.status}`);
+        }
+        const transcript = String(groqJson?.text || '').trim();
+        if (!transcript) {
+          return res.status(422).json({
+            error: 'No clear speech was detected in the recording. Please speak closer to your microphone and try again.',
+            code: 'EMPTY_TRANSCRIPT',
+          });
+        }
+        return res.json({
+          transcript,
+          aiPowered: true,
+          modelName: 'Groq Whisper Large v3 Turbo (Free Tier)',
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (err: any) {
+      failureNotes.push(`Groq Whisper unavailable: ${err?.message || 'error'}`);
     }
-
-    return res.json({
-      transcript,
-      aiPowered: true,
-      modelName: TRANSCRIBE_MODEL,
-    });
-  } catch (error) {
-    console.error('Error transcribing audio with Gemini:', error);
-    const mapped = mapGeminiError(error);
-    return res.status(mapped.status).json({
-      error: mapped.message,
-      code: mapped.code,
-    });
   }
+
+  // 2. Try Optional Gemini Transcribe if available
+  const geminiClient = getGeminiClient();
+  if (geminiClient) {
+    try {
+      const response = await withTimeout(
+        geminiClient.models.generateContent({
+          model: TRANSCRIBE_MODEL,
+          contents: {
+            parts: [
+              { inlineData: { mimeType: normalizedMimeType, data: cleanBase64 } },
+              {
+                text: 'Transcribe the spoken audio accurately into plain text. Return only the verbatim transcript without extra commentary.',
+              },
+            ],
+          },
+        }),
+        25000,
+        'Audio transcription'
+      );
+
+      const transcript = response.text?.trim() || '';
+      if (!transcript) {
+        return res.status(422).json({
+          error: 'No clear speech was detected in the recording. Please speak closer to your microphone and try again.',
+          code: 'EMPTY_TRANSCRIPT',
+        });
+      }
+
+      return res.json({
+        transcript,
+        aiPowered: true,
+        modelName: TRANSCRIBE_MODEL,
+      });
+    } catch (err) {
+      failureNotes.push(recordGeminiFailure(err));
+    }
+  } else if (getGeminiApiKey() && geminiBlockedMessage) {
+    failureNotes.push(geminiBlockedMessage);
+  }
+
+  return res.status(422).json({
+    error:
+      'Audio file transcription requires a free GROQ_API_KEY (Whisper) in Settings > Secrets, or paste the call text directly into the input box.',
+    code: 'TRANSCRIPTION_UNAVAILABLE',
+    details: failureNotes[0],
+  });
 });
 
-// FinShield Secure Pay: Server-side UPI Risk Database & AI Payment Protection
+// FinShield Secure Pay: Server-side UPI Risk Database & AI + Rule-Based Payment Protection
 app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) => {
   const {
     upiId,
@@ -728,13 +1578,6 @@ app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) 
     });
   }
 
-  if (!aiClient) {
-    return res.status(503).json({
-      error: 'AI payment risk analysis is unavailable because GEMINI_API_KEY is not configured. Please set it in Settings > Secrets.',
-      code: 'AI_KEY_MISSING',
-    });
-  }
-
   const cleanUpiId = deterministic.cleanUpiId;
   const cleanRecipientName =
     typeof recipientName === 'string' ? recipientName.trim().slice(0, 100) : '';
@@ -743,92 +1586,138 @@ app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) 
   const cleanMode = typeof qrMode === 'string' ? qrMode.trim().slice(0, 20) : '';
   const numericAmount = Number(amount);
 
-  try {
-    const systemInstruction = `You are FinShield Secure Pay AI, a cautious financial payment risk analyst for Indian UPI payments.
-Your job is to inspect the deterministic findings and payment context, then provide:
-1. A concise 2-3 sentence summary explaining WHY the risk score applies, strictly separating verified syntax/database facts from unverified recipient identity.
-2. Any additional contextual AI risk points (0 to 25) ONLY if there are contextual scam cues beyond the deterministic findings.
-3. Concise warnings and actionable safety recommendations.
-
+  const systemInstruction = `You are FinShield Secure Pay AI, a cautious financial payment risk analyst for Indian UPI payments.
+Inspect the deterministic findings and payment context, and return ONLY valid JSON:
+{
+  "additionalContextualRiskPoints": integer (0 to 25),
+  "additionalRiskReason": string,
+  "summary": string (2-3 concise sentences separating verified syntax/database facts from unverified recipient identity),
+  "aiWarnings": [{ "category": string, "title": string, "explanation": string, "severity": "Low" | "Medium" | "High" | "Critical" }],
+  "recommendedActions": string[]
+}
 STRICT TRUTHFULNESS RULES:
 - NEVER describe an unverified UPI ID as "verified", "bank-verified", "NPCI-verified", or "guaranteed safe".
 - NEVER treat zero prior fraud reports as proof that a UPI ID is safe.
 - NEVER invent bank account ownership, NPCI directory verification, or past transaction history.`;
 
-    const response = await aiClient.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: JSON.stringify({
-        upiId: cleanUpiId,
-        pspHandle: deterministic.pspHandle,
-        inStaticNpciHandleList: deterministic.knownNpciHandleListMatch,
-        recipientName: cleanRecipientName || '(Not provided)',
-        amountInr: numericAmount,
-        transactionNote: cleanNote || '(None)',
-        qrMode: cleanMode || '(None)',
-        inputSource: qrSource || 'manual',
-        fraudDatabaseMatch: deterministic.databaseMatch,
-        deterministicScore: deterministic.deterministicScore,
-        deterministicBreakdown: deterministic.scoreBreakdown,
-      }),
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            additionalContextualRiskPoints: {
-              type: Type.INTEGER,
-              description: 'Additional contextual risk points from 0 to 25 if extra scam cues exist beyond deterministic checks; otherwise 0.',
-            },
-            additionalRiskReason: {
-              type: Type.STRING,
-              description: 'Exact reason for any additional contextual risk points, or brief note if 0.',
-            },
-            summary: {
-              type: Type.STRING,
-              description: 'Clear 2-3 sentence summary explaining why the score was assigned while stating that recipient identity is unverified if not bank-verified.',
-            },
-            aiWarnings: {
-              type: Type.ARRAY,
-              items: {
+  const contextPayload = JSON.stringify({
+    upiId: cleanUpiId,
+    pspHandle: deterministic.pspHandle,
+    inStaticNpciHandleList: deterministic.knownNpciHandleListMatch,
+    recipientName: cleanRecipientName || '(Not provided)',
+    amountInr: numericAmount,
+    transactionNote: cleanNote || '(None)',
+    qrMode: cleanMode || '(None)',
+    inputSource: qrSource || 'manual',
+    fraudDatabaseMatch: deterministic.databaseMatch,
+    deterministicScore: deterministic.deterministicScore,
+    deterministicBreakdown: deterministic.scoreBreakdown,
+  });
+
+  let parsed: any = null;
+  let aiModelUsed = '';
+  const failureNotes: string[] = [];
+
+  if (getGroqApiKey()) {
+    try {
+      const groqRes = await callGroqChat({
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: contextPayload },
+        ],
+        jsonMode: true,
+      });
+      const candidate = parseModelJson(groqRes.text);
+      if (candidate && typeof candidate.summary === 'string') {
+        parsed = candidate;
+        aiModelUsed = groqRes.modelName;
+      }
+    } catch (err: any) {
+      failureNotes.push(`Groq unavailable: ${err?.message || 'error'}`);
+    }
+  }
+
+  if (!parsed && getOpenRouterApiKey()) {
+    try {
+      const orRes = await callOpenRouterChat({
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: contextPayload },
+        ],
+        jsonMode: true,
+      });
+      const candidate = parseModelJson(orRes.text);
+      if (candidate && typeof candidate.summary === 'string') {
+        parsed = candidate;
+        aiModelUsed = orRes.modelName;
+      }
+    } catch (err: any) {
+      failureNotes.push(`OpenRouter unavailable: ${err?.message || 'error'}`);
+    }
+  }
+
+  if (!parsed) {
+    const geminiClient = getGeminiClient();
+    if (geminiClient) {
+      try {
+        const response = await withTimeout(
+          geminiClient.models.generateContent({
+            model: GEMINI_MODEL,
+            contents: contextPayload,
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: {
                 type: Type.OBJECT,
                 properties: {
-                  category: { type: Type.STRING },
-                  title: { type: Type.STRING },
-                  explanation: { type: Type.STRING },
-                  severity: {
-                    type: Type.STRING,
-                    enum: ['Low', 'Medium', 'High', 'Critical'],
+                  additionalContextualRiskPoints: { type: Type.INTEGER },
+                  additionalRiskReason: { type: Type.STRING },
+                  summary: { type: Type.STRING },
+                  aiWarnings: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        category: { type: Type.STRING },
+                        title: { type: Type.STRING },
+                        explanation: { type: Type.STRING },
+                        severity: { type: Type.STRING, enum: ['Low', 'Medium', 'High', 'Critical'] },
+                      },
+                      required: ['category', 'title', 'explanation', 'severity'],
+                    },
                   },
+                  recommendedActions: { type: Type.ARRAY, items: { type: Type.STRING } },
                 },
-                required: ['category', 'title', 'explanation', 'severity'],
+                required: [
+                  'additionalContextualRiskPoints',
+                  'additionalRiskReason',
+                  'summary',
+                  'aiWarnings',
+                  'recommendedActions',
+                ],
               },
             },
-            recommendedActions: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-          },
-          required: [
-            'additionalContextualRiskPoints',
-            'additionalRiskReason',
-            'summary',
-            'aiWarnings',
-            'recommendedActions',
-          ],
-        },
-      },
-    });
-
-    const textOutput = response.text?.trim();
-    if (!textOutput) {
-      return res.status(502).json({
-        error: 'The AI payment risk analyzer returned an empty response. Please retry.',
-        code: 'EMPTY_AI_RESPONSE',
-      });
+          }),
+          22000,
+          'AI payment risk analysis'
+        );
+        const textOutput = response.text?.trim();
+        if (textOutput) {
+          const candidate = parseModelJson(textOutput);
+          if (candidate && typeof candidate.summary === 'string') {
+            parsed = candidate;
+            aiModelUsed = 'Gemini 4 Hydrogen';
+          }
+        }
+      } catch (err) {
+        failureNotes.push(recordGeminiFailure(err));
+      }
+    } else if (getGeminiApiKey() && geminiBlockedMessage) {
+      failureNotes.push(geminiBlockedMessage);
     }
+  }
 
-    const parsed = JSON.parse(textOutput);
+  if (parsed) {
     const rawAiDelta = Number(parsed.additionalContextualRiskPoints);
     const maxPossibleAddition = Math.max(0, 100 - deterministic.deterministicScore);
     const aiDelta = Number.isFinite(rawAiDelta)
@@ -843,15 +1732,12 @@ STRICT TRUTHFULNESS RULES:
         reason:
           typeof parsed.additionalRiskReason === 'string' && parsed.additionalRiskReason.trim()
             ? parsed.additionalRiskReason.trim()
-            : 'Additional contextual fraud pattern risk identified by Gemini AI.',
+            : 'Additional contextual fraud pattern risk identified by AI assessment.',
         source: 'AI Risk Estimate',
       });
     }
 
-    const finalScore = Math.max(
-      0,
-      Math.min(100, deterministic.deterministicScore + aiDelta)
-    );
+    const finalScore = Math.max(0, Math.min(100, deterministic.deterministicScore + aiDelta));
     const { verdict, riskCategory } = classifyRiskScore(finalScore);
     const paymentBlocked = deterministic.paymentBlocked || verdict === 'High Risk';
 
@@ -868,8 +1754,6 @@ STRICT TRUTHFULNESS RULES:
         }))
       : [];
 
-    const combinedWarnings = [...deterministic.warnings, ...aiWarnings];
-
     return res.json({
       upiId: cleanUpiId,
       recipientName: cleanRecipientName || undefined,
@@ -884,11 +1768,11 @@ STRICT TRUTHFULNESS RULES:
       verifiedInformation: deterministic.verifiedInformation,
       unverifiedInformation: deterministic.unverifiedInformation,
       scoreBreakdown,
-      warnings: combinedWarnings,
+      warnings: [...deterministic.warnings, ...aiWarnings],
       aiSummary:
         typeof parsed.summary === 'string' && parsed.summary.trim()
           ? parsed.summary.trim()
-          : `Assigned risk score ${finalScore}/100 based on ${scoreBreakdown.length} deterministic and AI factors. Recipient identity remains unverified.`,
+          : `Assigned risk score ${finalScore}/100 based on ${scoreBreakdown.length} deterministic and AI factors.`,
       recommendedActions: Array.isArray(parsed.recommendedActions)
         ? parsed.recommendedActions.filter((a: unknown) => typeof a === 'string' && a.trim().length > 0)
         : [
@@ -896,21 +1780,63 @@ STRICT TRUTHFULNESS RULES:
             'Never enter your UPI PIN if someone claims you are receiving money or a refund.',
           ],
       aiPowered: true,
-      modelName: GEMINI_MODEL,
+      analysisMode: 'ai',
+      modelName: aiModelUsed,
       unreportedDisclaimer: deterministic.databaseMatch.matched
         ? 'Matched FinShield reported fraud database. Payment initiation is blocked inside FinShield.'
         : 'Unverified Recipient Notice: Zero prior reports do NOT prove safety. FinShield does not have live bank or NPCI account-holder verification.',
       analyzedAt: new Date().toISOString(),
     });
-  } catch (error) {
-    console.error('Error analyzing UPI payment with Gemini:', error);
-    const mapped = mapGeminiError(error);
-    return res.status(mapped.status).json({
-      error: mapped.message,
-      code: mapped.code,
-    });
   }
+
+  // Deterministic Rule-Based UPI Risk Fallback (never fakes AI)
+  const finalScore = deterministic.deterministicScore;
+  const { verdict, riskCategory } = classifyRiskScore(finalScore);
+  const paymentBlocked = deterministic.paymentBlocked || verdict === 'High Risk';
+
+  const ruleSummary = deterministic.databaseMatch.matched
+    ? `Rule-Based Analysis blocked this payment (${finalScore}/100): "${cleanUpiId}" matched ${deterministic.databaseMatch.reportCount} reported fraud record(s) in FinShield's database.`
+    : `Rule-Based Analysis assigned ${finalScore}/100 (${verdict}) using VPA syntax, handle list lookup (${deterministic.knownNpciHandleListMatch ? 'known PSP handle' : 'unrecognized PSP handle'}), keyword patterns, and transfer amount. FinShield does not have live bank or NPCI ownership verification, so recipient identity remains unverified.`;
+
+  return res.json({
+    upiId: cleanUpiId,
+    recipientName: cleanRecipientName || undefined,
+    amount: numericAmount,
+    transactionNote: cleanNote || undefined,
+    riskScore: finalScore,
+    riskCategory,
+    verdict,
+    paymentBlocked,
+    databaseMatch: deterministic.databaseMatch,
+    verifiedFacts: deterministic.verifiedInformation,
+    verifiedInformation: deterministic.verifiedInformation,
+    unverifiedInformation: deterministic.unverifiedInformation,
+    scoreBreakdown: deterministic.scoreBreakdown,
+    warnings: deterministic.warnings,
+    aiSummary: ruleSummary,
+    recommendedActions: paymentBlocked
+      ? [
+          'Do NOT initiate or approve any UPI or gateway payment to this flagged VPA.',
+          'Never enter your UPI PIN to claim a refund, cashback, or prize.',
+          'Log this recipient in FinShield Incident Center or report to 1930 / cybercrime.gov.in.',
+        ]
+      : [
+          'Confirm the bank-registered account name inside your official UPI app before entering your UPI PIN.',
+          'Use Cashfree Hosted Checkout (TEST environment) if you want server-verified sandbox order tracking.',
+        ],
+    aiPowered: false,
+    analysisMode: 'rule-based',
+    modelName: 'FinShield Deterministic Risk Engine',
+    fallbackReason:
+      failureNotes[0] ||
+      'Evaluated deterministically via FinShield Rule-Based UPI Risk Engine (no external AI required).',
+    unreportedDisclaimer: deterministic.databaseMatch.matched
+      ? 'Matched FinShield reported fraud database. Payment initiation is blocked inside FinShield.'
+      : 'Unverified Recipient Notice: Zero prior reports do NOT prove safety. FinShield does not have live bank or NPCI account-holder verification.',
+    analyzedAt: new Date().toISOString(),
+  });
 });
+
 
 // Simulated payment execution disabled — real Cashfree Sandbox orders & server verification required
 app.post('/api/secure-pay/demo-execute', (_req: Request, res: Response) => {
@@ -1210,7 +2136,7 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
   }
 
   if (verdict === 'High Risk' || deterministicCheck.paymentBlocked) {
-    return res.status(403).json({
+    return res.status(422).json({
       error:
         'Blocked by FinShield Secure Pay: High-Risk or reported fraudulent UPI IDs cannot initiate Cashfree orders.',
       code: 'HIGH_RISK_BLOCKED',
@@ -1252,7 +2178,7 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
 
   const creds = getCashfreeCredentials();
   if (!creds) {
-    return res.status(503).json({
+    return res.status(500).json({
       error:
         'Cashfree Sandbox credentials (CASHFREE_APP_ID and CASHFREE_SECRET_KEY) are not configured on the server. Add them in Settings > Secrets to open Cashfree Test Checkout.',
       code: 'CASHFREE_NOT_CONFIGURED',
@@ -1311,7 +2237,13 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
     if (!cfRes.ok || !cfData?.payment_session_id) {
       console.error('Cashfree create order error:', cfRes.status, cfData?.message || cfData?.code);
       const isAuthFailure = cfRes.status === 401 || cfRes.status === 403;
-      return res.status(cfRes.status >= 400 && cfRes.status < 500 ? cfRes.status : 502).json({
+      const safeCfStatus =
+        cfRes.status === 403
+          ? 401
+          : cfRes.status >= 400 && cfRes.status < 500
+            ? cfRes.status
+            : 500;
+      return res.status(safeCfStatus).json({
         error: isAuthFailure
           ? 'Cashfree Sandbox authentication failed. Ensure CASHFREE_APP_ID and CASHFREE_SECRET_KEY in Settings > Secrets are valid Cashfree TEST/Sandbox credentials.'
           : cfData?.message ||
@@ -1350,6 +2282,7 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
       orderId: storedRecord.orderId,
       cfOrderId: storedRecord.cfOrderId || '',
       paymentSessionId: String(cfData.payment_session_id),
+      payment_session_id: String(cfData.payment_session_id),
       orderStatus: storedRecord.cashfreeOrderStatus,
       amount: numericAmount,
       currency: 'INR',
@@ -1357,7 +2290,7 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     console.error('Cashfree create order network error:', err);
-    return res.status(502).json({
+    return res.status(500).json({
       error: 'Unable to reach Cashfree Sandbox API right now. Please retry in a moment.',
       code: 'CASHFREE_NETWORK_ERROR',
     });
@@ -1376,7 +2309,7 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
 
   const creds = getCashfreeCredentials();
   if (!creds) {
-    return res.status(503).json({
+    return res.status(500).json({
       error:
         'Cashfree Sandbox credentials (CASHFREE_APP_ID and CASHFREE_SECRET_KEY) are not configured on the server.',
       code: 'CASHFREE_NOT_CONFIGURED',
@@ -1404,7 +2337,7 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
 
     const orderData: any = await orderRes.json().catch(() => ({}));
     if (!orderRes.ok) {
-      return res.status(orderRes.status === 404 ? 404 : 502).json({
+      return res.status(orderRes.status === 404 ? 404 : 500).json({
         error:
           orderData?.message ||
           `Unable to verify Cashfree order "${orderId}" directly with Cashfree.`,
@@ -1472,7 +2405,7 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
     });
   } catch (err: any) {
     console.error('Cashfree verify order network error:', err);
-    return res.status(502).json({
+    return res.status(500).json({
       error: 'Network error while verifying order status with Cashfree Sandbox.',
       code: 'CASHFREE_NETWORK_ERROR',
     });
@@ -1483,7 +2416,7 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
 app.post('/api/cashfree/webhook', (req: Request, res: Response) => {
   const creds = getCashfreeCredentials();
   if (!creds) {
-    return res.status(503).json({
+    return res.status(500).json({
       error: 'Cashfree webhook secret is not configured on the server.',
       code: 'CASHFREE_NOT_CONFIGURED',
     });
@@ -1589,6 +2522,310 @@ app.post('/api/cashfree/webhook', (req: Request, res: Response) => {
   });
 });
 
+// =============================================================================
+// Incident Center Persistent Server Store (/api/incidents)
+// =============================================================================
+const INCIDENTS_DB_FILE = path.join(CASHFREE_DB_DIR, 'incidents.json');
+
+const DEFAULT_SERVER_INCIDENTS = [
+  {
+    id: 'inc-9901',
+    caseNumber: 'CASE-2026-0811',
+    title: 'Bank KYC Deactivation Smishing Campaign',
+    source: 'Message Scanner',
+    riskLevel: 'Critical',
+    riskScore: 94,
+    status: 'Under Review',
+    summary:
+      'SMS claiming immediate HDFC NetBanking suspension unless user clicks deceptive non-bank link to submit Aadhaar and OTP.',
+    rawDataSnippet:
+      'Urgent: Your HDFC bank account #9821 will be blocked today due to expired KYC. Update immediately at http://hdfc-kyc-portal.xyz',
+    detectedIndicators: ['Urgency & Coercion', 'Bank Impersonation', 'High-Risk .xyz TLD'],
+    recommendedActions: [
+      'Report sender ID to national phishing registry',
+      'Request domain registrar takedown for hdfc-kyc-portal.xyz',
+      'Alert internal retail banking fraud team',
+    ],
+    notes: [
+      {
+        id: 'note-1',
+        text: 'Multiple regional customers reported receiving identical SMS from unassigned shortcode.',
+        createdAt: '2026-10-16T14:20:00Z',
+        author: 'Security Analyst R. Menon',
+      },
+    ],
+    createdAt: '2026-10-16T14:10:00Z',
+    updatedAt: '2026-10-16T15:30:00Z',
+  },
+  {
+    id: 'inc-9902',
+    caseNumber: 'CASE-2026-0812',
+    title: 'High-Velocity Nocturnal Mule Transfers',
+    source: 'Transaction CSV',
+    riskLevel: 'High',
+    riskScore: 82,
+    status: 'New',
+    summary:
+      'Batch CSV detected 4 consecutive UPI collect debits of ₹99,990 each executed within 6 minutes at 02:14 AM.',
+    rawDataSnippet:
+      'TXN-90412 through TXN-90414: Rapid sequence to recipient MULE-9912 during off-hours window.',
+    detectedIndicators: ['Velocity Anomaly (< 2 min gap)', 'Threshold Structuring (₹99,990)', 'Off-Hours Window'],
+    recommendedActions: [
+      'Temporarily restrict outgoing transfers on sender account ACC-8839',
+      'Cross-reference recipient VPA against cybercrime mule database',
+    ],
+    notes: [],
+    createdAt: '2026-10-16T18:45:00Z',
+    updatedAt: '2026-10-16T18:45:00Z',
+  },
+  {
+    id: 'inc-9903',
+    caseNumber: 'CASE-2026-0813',
+    title: 'Fake Cashback Portal Phishing URL',
+    source: 'URL Scanner',
+    riskLevel: 'Critical',
+    riskScore: 91,
+    status: 'Resolved',
+    summary:
+      'Deceptive URL masquerading as official Google Pay reward scratch card page to harvest UPI VPAs and PINs.',
+    rawDataSnippet: 'http://gpay-scratch-reward99.buzz/claim-cashback.html',
+    detectedIndicators: [
+      'Insecure HTTP Protocol',
+      'Disposable .buzz TLD',
+      'Brand Impersonation (GPAY)',
+      'Deceptive Keywords (cashback, claim)',
+    ],
+    recommendedActions: [
+      'Submitted automated abuse report to hosting provider',
+      'Blacklisted on local proxy filtering rules',
+    ],
+    notes: [
+      {
+        id: 'note-2',
+        text: 'Host taken down by upstream registrar after automated abuse notice.',
+        createdAt: '2026-10-16T22:00:00Z',
+        author: 'Threat Intel Bot',
+      },
+    ],
+    createdAt: '2026-10-16T19:10:00Z',
+    updatedAt: '2026-10-16T22:00:00Z',
+  },
+  {
+    id: 'inc-9904',
+    caseNumber: 'CASE-2026-0814',
+    title: 'Marketplace Used Furniture QR Code Reversal',
+    source: 'UPI Assistant',
+    riskLevel: 'High',
+    riskScore: 78,
+    status: 'False Positive',
+    summary:
+      'User queried an unverified QR payment for an online sale; determined to be a legitimate P2P vendor receipt upon secondary audit.',
+    rawDataSnippet: 'Buyer requested QR scan for delivery fee settlement on standard store payment gateway.',
+    detectedIndicators: ['Unusual Merchant Description'],
+    recommendedActions: ['Marked as false positive after merchant registration check.'],
+    notes: [
+      {
+        id: 'note-3',
+        text: 'Customer verified store receipt with local physical outlet.',
+        createdAt: '2026-10-17T00:15:00Z',
+        author: 'Lead Auditor S. Rao',
+      },
+    ],
+    createdAt: '2026-10-16T23:30:00Z',
+    updatedAt: '2026-10-17T00:15:00Z',
+  },
+];
+
+function readIncidentsDb(): any[] {
+  try {
+    if (!fs.existsSync(INCIDENTS_DB_FILE)) {
+      persistIncidentsDb(DEFAULT_SERVER_INCIDENTS);
+      return [...DEFAULT_SERVER_INCIDENTS];
+    }
+    const raw = fs.readFileSync(INCIDENTS_DB_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [...DEFAULT_SERVER_INCIDENTS];
+  } catch (err) {
+    console.error('Failed to read incidents DB:', err);
+    return [...DEFAULT_SERVER_INCIDENTS];
+  }
+}
+
+function persistIncidentsDb(list: any[]): void {
+  try {
+    if (!fs.existsSync(CASHFREE_DB_DIR)) {
+      fs.mkdirSync(CASHFREE_DB_DIR, { recursive: true });
+    }
+    const tmpFile = `${INCIDENTS_DB_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(list, null, 2), 'utf8');
+    fs.renameSync(tmpFile, INCIDENTS_DB_FILE);
+  } catch (err) {
+    console.error('Failed to persist incidents DB:', err);
+  }
+}
+
+const VALID_INCIDENT_SOURCES = new Set([
+  'Message Scanner',
+  'Transaction CSV',
+  'URL Scanner',
+  'UPI Assistant',
+  'Screenshot OCR',
+  'Manual Report',
+  'FinShield Secure Pay',
+]);
+
+const VALID_RISK_LEVELS = new Set(['Low', 'Medium', 'High', 'Critical']);
+const VALID_INCIDENT_STATUSES = new Set(['New', 'Under Review', 'Resolved', 'False Positive']);
+
+app.get('/api/incidents', (_req: Request, res: Response) => {
+  const incidents = readIncidentsDb();
+  return res.json({ incidents });
+});
+
+app.post('/api/incidents', (req: Request, res: Response) => {
+  const body = req.body ?? {};
+  const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
+  const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 2000) : '';
+  const rawDataSnippet =
+    typeof body.rawDataSnippet === 'string' ? body.rawDataSnippet.trim().slice(0, 5000) : '';
+  const source = VALID_INCIDENT_SOURCES.has(body.source) ? body.source : 'Manual Report';
+  const riskLevel = VALID_RISK_LEVELS.has(body.riskLevel) ? body.riskLevel : 'Medium';
+  const numericScore = Number(body.riskScore);
+  const riskScore = Number.isFinite(numericScore)
+    ? Math.max(0, Math.min(100, Math.round(numericScore)))
+    : 50;
+  const status = VALID_INCIDENT_STATUSES.has(body.status) ? body.status : 'New';
+
+  if (!title || !summary) {
+    return res.status(400).json({
+      error: 'Incident title and summary are required.',
+      code: 'INVALID_INCIDENT_INPUT',
+    });
+  }
+
+  const current = readIncidentsDb();
+  const nowIso = new Date().toISOString();
+  const caseIdSuffix = 815 + current.length;
+  const newIncident = {
+    id: `inc-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+    caseNumber: `CASE-2026-${caseIdSuffix}`,
+    title,
+    source,
+    riskLevel,
+    riskScore,
+    status,
+    summary,
+    rawDataSnippet: rawDataSnippet || summary,
+    detectedIndicators: Array.isArray(body.detectedIndicators)
+      ? body.detectedIndicators.filter((i: unknown) => typeof i === 'string' && i.trim().length > 0).slice(0, 20)
+      : [],
+    recommendedActions: Array.isArray(body.recommendedActions)
+      ? body.recommendedActions.filter((a: unknown) => typeof a === 'string' && a.trim().length > 0).slice(0, 20)
+      : [],
+    notes: [],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  const updated = [newIncident, ...current];
+  persistIncidentsDb(updated);
+  return res.status(201).json({ incident: newIncident });
+});
+
+app.patch('/api/incidents/:id/status', (req: Request, res: Response) => {
+  const id = String(req.params.id || '').trim();
+  const status = req.body?.status;
+  if (!VALID_INCIDENT_STATUSES.has(status)) {
+    return res.status(400).json({
+      error: 'Invalid incident status value.',
+      code: 'INVALID_STATUS',
+    });
+  }
+
+  const current = readIncidentsDb();
+  const idx = current.findIndex((inc) => inc.id === id);
+  if (idx === -1) {
+    return res.status(404).json({
+      error: 'Incident not found.',
+      code: 'INCIDENT_NOT_FOUND',
+    });
+  }
+
+  current[idx].status = status;
+  current[idx].updatedAt = new Date().toISOString();
+  persistIncidentsDb(current);
+  return res.json({ incident: current[idx] });
+});
+
+app.post('/api/incidents/:id/notes', (req: Request, res: Response) => {
+  const id = String(req.params.id || '').trim();
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 1500) : '';
+  const author =
+    typeof req.body?.author === 'string' && req.body.author.trim()
+      ? req.body.author.trim().slice(0, 80)
+      : 'Analyst User';
+
+  if (!text) {
+    return res.status(400).json({
+      error: 'Note text is required.',
+      code: 'INVALID_NOTE',
+    });
+  }
+
+  const current = readIncidentsDb();
+  const idx = current.findIndex((inc) => inc.id === id);
+  if (idx === -1) {
+    return res.status(404).json({
+      error: 'Incident not found.',
+      code: 'INCIDENT_NOT_FOUND',
+    });
+  }
+
+  const note = {
+    id: `note-${Date.now()}`,
+    text,
+    createdAt: new Date().toISOString(),
+    author,
+  };
+
+  if (!Array.isArray(current[idx].notes)) {
+    current[idx].notes = [];
+  }
+  current[idx].notes.push(note);
+  current[idx].updatedAt = new Date().toISOString();
+  persistIncidentsDb(current);
+  return res.json({ incident: current[idx] });
+});
+
+// Prevent unmatched /api/* routes from falling through to Vite/SPA HTML (HTTP 200)
+app.use('/api', (req: Request, res: Response) => {
+  return res.status(404).json({
+    error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+    code: 'API_ROUTE_NOT_FOUND',
+  });
+});
+
+// Ensure Express body-parser / middleware errors under /api always return JSON (never HTML)
+app.use('/api', (err: any, _req: Request, res: Response, _next: express.NextFunction) => {
+  const rawStatus = Number(err?.status || err?.statusCode);
+  const safeStatus =
+    Number.isFinite(rawStatus) &&
+    rawStatus >= 400 &&
+    rawStatus < 600 &&
+    rawStatus !== 403 &&
+    rawStatus !== 502 &&
+    rawStatus !== 503 &&
+    rawStatus !== 504
+      ? rawStatus
+      : rawStatus === 403
+        ? 401
+        : 500;
+  return res.status(safeStatus).json({
+    error: err?.message || 'Unable to process API request payload.',
+    code: err?.type === 'entity.too.large' ? 'PAYLOAD_TOO_LARGE' : 'API_ERROR',
+  });
+});
+
 // Vite Middleware for Development / Static serve in Production
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
@@ -1602,6 +2839,12 @@ async function startServer() {
   } else {
     app.use(express.static(path.resolve(__dirname, 'dist')));
     app.get('*', (req: Request, res: Response) => {
+      if (req.path.startsWith('/api')) {
+        return res.status(404).json({
+          error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+          code: 'API_ROUTE_NOT_FOUND',
+        });
+      }
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
   }

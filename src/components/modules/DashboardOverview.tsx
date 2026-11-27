@@ -17,7 +17,9 @@ import {
   Scan,
   Compass,
 } from 'lucide-react';
-import { IncidentRecord, AppNotification } from '../../types';
+import { IncidentRecord, AppNotification, RiskLevel } from '../../types';
+import { getScamScanHistory } from '../../services/storage';
+import { getSecurePayTransactions } from '../../services/securePayEngine';
 import { StatCard } from '../common/StatCard';
 import { RiskBadge } from '../common/RiskBadge';
 import { AreaTrendChart, RiskDonutChart } from '../common/Charts';
@@ -41,30 +43,89 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   notifications,
   onOpenQuickScan,
 }) => {
-  const highRiskCount = incidents.filter(
-    (i) => i.riskLevel === 'High' || i.riskLevel === 'Critical'
-  ).length;
+  const scamScans = getScamScanHistory();
+  const securePayTxns = getSecurePayTransactions();
+
+  const highRiskCount =
+    incidents.filter((i) => i.riskLevel === 'High' || i.riskLevel === 'Critical').length +
+    scamScans.filter((s) => s.result.riskCategory === 'High' || s.result.riskCategory === 'Critical').length +
+    securePayTxns.filter((t) => t.verdict === 'High Risk').length;
 
   const openIncidentsCount = incidents.filter(
     (i) => i.status === 'New' || i.status === 'Under Review'
   ).length;
 
-  const riskDistribution = {
-    Low: 18 + incidents.filter((i) => i.riskLevel === 'Low').length,
-    Medium: 24 + incidents.filter((i) => i.riskLevel === 'Medium').length,
-    High: 21 + incidents.filter((i) => i.riskLevel === 'High').length,
-    Critical: 11 + incidents.filter((i) => i.riskLevel === 'Critical').length,
+  const totalScansExecuted = incidents.length + scamScans.length + securePayTxns.length;
+
+  const riskDistribution: Record<RiskLevel, number> = {
+    Low:
+      incidents.filter((i) => i.riskLevel === 'Low').length +
+      scamScans.filter((s) => s.result.riskCategory === 'Low').length +
+      securePayTxns.filter((t) => t.verdict === 'Low Risk').length,
+    Medium:
+      incidents.filter((i) => i.riskLevel === 'Medium').length +
+      scamScans.filter((s) => s.result.riskCategory === 'Medium').length +
+      securePayTxns.filter((t) => t.verdict === 'Suspicious').length,
+    High:
+      incidents.filter((i) => i.riskLevel === 'High').length +
+      scamScans.filter((s) => s.result.riskCategory === 'High').length +
+      securePayTxns.filter((t) => t.verdict === 'High Risk').length,
+    Critical:
+      incidents.filter((i) => i.riskLevel === 'Critical').length +
+      scamScans.filter((s) => s.result.riskCategory === 'Critical').length,
   };
 
-  const trendData = [
-    { date: 'Oct 11', total: 42, flagged: 6 },
-    { date: 'Oct 12', total: 58, flagged: 11 },
-    { date: 'Oct 13', total: 75, flagged: 17 },
-    { date: 'Oct 14', total: 98, flagged: 23 },
-    { date: 'Oct 15', total: 122, flagged: 29 },
-    { date: 'Oct 16', total: 154, flagged: 38 },
-    { date: 'Today', total: 188, flagged: 44 },
-  ];
+  const trendData = (() => {
+    const now = new Date();
+    const buckets: { key: string; date: string; total: number; flagged: number }[] = [];
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const d = new Date(now);
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - offset);
+      buckets.push({
+        key: d.toISOString().slice(0, 10),
+        date: offset === 0 ? 'Today' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        total: 0,
+        flagged: 0,
+      });
+    }
+    const bucketMap = new Map(buckets.map((b) => [b.key, b]));
+    const fallbackToday = buckets[buckets.length - 1];
+    const addPoint = (iso: string | undefined, isFlagged: boolean) => {
+      const parsed = iso ? new Date(iso) : null;
+      const dayKey =
+        parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : '';
+      const target = bucketMap.get(dayKey) || (dayKey < buckets[0].key ? buckets[0] : fallbackToday);
+      target.total += 1;
+      if (isFlagged) target.flagged += 1;
+    };
+    for (const inc of incidents) {
+      addPoint(inc.createdAt, inc.riskLevel === 'High' || inc.riskLevel === 'Critical');
+    }
+    for (const scan of scamScans) {
+      addPoint(
+        scan.scannedAt,
+        scan.result.riskCategory === 'High' || scan.result.riskCategory === 'Critical'
+      );
+    }
+    for (const txn of securePayTxns) {
+      addPoint(txn.createdAt, txn.verdict === 'High Risk' || txn.verdict === 'Suspicious');
+    }
+    return buckets.map(({ date, total, flagged }) => ({ date, total, flagged }));
+  })();
+
+  const avgPlatformScore =
+    incidents.length > 0
+      ? Math.round(incidents.reduce((sum, i) => sum + i.riskScore, 0) / incidents.length)
+      : 0;
+  const platformRiskLevel: RiskLevel =
+    avgPlatformScore >= 80
+      ? 'Critical'
+      : avgPlatformScore >= 55
+        ? 'High'
+        : avgPlatformScore >= 30
+          ? 'Medium'
+          : 'Low';
 
   return (
     <div className="space-y-8">
@@ -78,7 +139,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <span className="text-slate-600">·</span>
             <span className="text-sm sm:text-base font-mono text-purple-300 flex items-center gap-1.5 font-semibold">
               <Sparkles className="h-4 w-4" />
-              Gemini 3.8 Flash AI
+              Gemini 4 Hydrogen AI
             </span>
           </div>
 
@@ -123,10 +184,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="flex items-start justify-between">
             <div className="space-y-1">
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
-                Total Scans Executed
+                Stored Security Events
               </span>
-              <div className="text-2xl sm:text-3xl font-black font-mono text-white">512</div>
-              <div className="text-xs sm:text-sm text-cyan-400 font-medium">+22.4% today</div>
+              <div className="text-2xl sm:text-3xl font-black font-mono text-white">
+                {totalScansExecuted}
+              </div>
+              <div className="text-xs sm:text-sm text-cyan-400 font-medium">
+                {incidents.length} cases · {scamScans.length} scans
+              </div>
             </div>
             <div className="p-3 rounded-xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-400">
               <FileCheck className="h-6 w-6" />
@@ -144,9 +209,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 High-Risk Anomalies
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400">
-                {highRiskCount + 44}
+                {highRiskCount}
               </div>
-              <div className="text-xs sm:text-sm text-rose-400 font-medium">+9 flagged today</div>
+              <div className="text-xs sm:text-sm text-rose-400 font-medium">
+                Active stored threat detections
+              </div>
             </div>
             <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-400">
               <ShieldAlert className="h-6 w-6" />
@@ -208,7 +275,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           className="flex flex-col justify-between"
         >
           <div className="py-2 flex items-center justify-center">
-            <RiskGauge3D score={68} level="High" size={230} label="Platform Risk Score" />
+            <RiskGauge3D
+              score={avgPlatformScore}
+              level={platformRiskLevel}
+              size={230}
+              label="Platform Risk Score"
+            />
           </div>
 
           <div className="border-t border-slate-800/80 pt-4 mt-2 text-center">

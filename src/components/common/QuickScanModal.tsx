@@ -63,6 +63,9 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
             timestamp: new Date().toISOString(),
             sourceText: inputValue,
           });
+        } else {
+          setResult(null);
+          setErrorMsg(urlOutcome.error || 'Please enter a valid http:// or https:// URL.');
         }
       }
     } catch (e: any) {
@@ -183,8 +186,21 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
         {/* Quick result */}
         {result && (
           <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-4 space-y-3 animate-in fade-in duration-150">
-            <div className="flex items-center justify-between">
-              <RiskBadge level={result.riskCategory} score={result.riskScore} size="md" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <RiskBadge level={result.riskCategory} score={result.riskScore} size="md" />
+                <span
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-mono font-semibold ${
+                    result.aiPowered
+                      ? 'border-purple-500/40 bg-purple-950/60 text-purple-200'
+                      : 'border-cyan-500/40 bg-cyan-950/50 text-cyan-200'
+                  }`}
+                >
+                  {result.aiPowered
+                    ? `AI Model${result.modelName ? `: ${result.modelName}` : ''}`
+                    : `Rule-Based Analysis`}
+                </span>
+              </div>
               <span className="text-xs sm:text-sm font-mono font-bold text-cyan-300">
                 {result.scamTypeDetected}
               </span>

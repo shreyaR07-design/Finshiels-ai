@@ -30,7 +30,7 @@ const DEFAULT_MESSAGES: CopilotMessage[] = [
     content:
       "Hello! I am your FinShield AI Financial Safety Copilot. I help you evaluate suspicious payment requests, understand deceptive tactics, and guide you on immediate cyber response steps.\n\n*Important Notice: I am an educational security assistant, not a financial authority or bank representative. Never share confidential PINs or OTPs.* How can I assist your security today?",
     timestamp: 'Just now',
-    aiPowered: true,
+    aiPowered: false,
   },
 ];
 
@@ -62,6 +62,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
 
   const [input, setInput] = useState('');
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -76,31 +77,49 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
   // If initialPrompt was provided on mount, trigger response
   useEffect(() => {
     if (initialPrompt && messages.length === 2 && messages[1].id === 'init-user') {
-      handleInitialQuery(messages[1].content);
+      void handleInitialQuery(messages[1].content);
     }
   }, [initialPrompt]);
 
-  const handleInitialQuery = async (queryText: string) => {
+  const sendHistoryToCopilot = async (conversation: CopilotMessage[]) => {
+    setApiError(null);
     setLoading(true);
     try {
-      const res = await sendCopilotMessage([
-        { role: 'user', content: queryText },
-      ]);
+      const apiPayload = conversation
+        .filter((m) => m.id !== 'msg-1' && (m.role === 'user' || m.role === 'assistant'))
+        .map((m) => ({ role: m.role, content: m.content }));
+
+      const res = await sendCopilotMessage(apiPayload);
       setMessages((prev) => [
         ...prev,
         {
-          id: `msg-${Date.now()}`,
+          id: `assistant-${Date.now()}`,
           role: 'assistant',
           content: res.reply,
           timestamp: 'Just now',
           aiPowered: res.aiPowered,
         },
       ]);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      console.error('Copilot send error:', err);
+      setApiError(
+        err?.message ||
+          'AI Safety Copilot could not reach the Gemini backend. Check API configuration or retry.'
+      );
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleInitialQuery = async (queryText: string) => {
+    await sendHistoryToCopilot([
+      {
+        id: 'init-user',
+        role: 'user',
+        content: queryText,
+        timestamp: 'Just now',
+      },
+    ]);
   };
 
   const handleSend = async () => {
@@ -120,40 +139,12 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
     ];
 
     setMessages(newMessages);
-    setLoading(true);
+    await sendHistoryToCopilot(newMessages);
+  };
 
-    try {
-      const apiPayload = newMessages
-        .filter((m) => m.role === 'user' || m.role === 'assistant')
-        .map((m) => ({ role: m.role, content: m.content }));
-
-      const res = await sendCopilotMessage(apiPayload);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `assistant-${Date.now()}`,
-          role: 'assistant',
-          content: res.reply,
-          timestamp: 'Just now',
-          aiPowered: res.aiPowered,
-        },
-      ]);
-    } catch (err) {
-      console.error('Copilot send error:', err);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `assistant-${Date.now()}`,
-          role: 'assistant',
-          content:
-            "I apologize, but I could not reach the neural safety model. Essential rule: NEVER disclose passwords or OTPs to callers claiming to be law enforcement or bank managers.",
-          timestamp: 'Just now',
-          aiPowered: false,
-        },
-      ]);
-    } finally {
-      setLoading(false);
-    }
+  const handleRetryLast = async () => {
+    if (loading) return;
+    await sendHistoryToCopilot(messages);
   };
 
   const handleSelectSuggested = (q: string) => {
@@ -242,7 +233,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                       {isAssistant && m.aiPowered && (
                         <span className="text-purple-300 flex items-center gap-1 font-semibold">
                           <Sparkles className="h-3.5 w-3.5 text-purple-400" />
-                          Gemini 3.8 Flash
+                          Gemini 4 Hydrogen
                         </span>
                       )}
                     </div>
@@ -266,6 +257,35 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
             )}
             <div ref={messagesEndRef} />
           </div>
+
+          {apiError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/40 bg-rose-950/35 px-4 py-3 text-xs sm:text-sm text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                <span>{apiError}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleRetryLast()}
+                  disabled={loading}
+                  className="rounded-lg border border-rose-400/50 bg-rose-900/40 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-800/60 cursor-pointer"
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setApiError(null)}
+                  className="text-xs text-rose-300 hover:text-white cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
 
           {voiceError && (
             <div

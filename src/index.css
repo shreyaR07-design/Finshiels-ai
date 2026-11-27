@@ -110,3 +110,35 @@
 .animate-cyber-pulse {
   animation: cyber-pulse 3s ease-in-out infinite;
 }
+
+.finshield-print-dossier {
+  display: none;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .finshield-print-dossier,
+  .finshield-print-dossier * {
+    visibility: visible !important;
+  }
+
+  .finshield-print-dossier {
+    display: block !important;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: #ffffff;
+    color: #0f172a;
+    padding: 24px;
+    overflow: visible;
+  }
+}

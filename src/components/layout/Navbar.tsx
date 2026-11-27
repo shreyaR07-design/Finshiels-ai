@@ -19,7 +19,14 @@ interface NavbarProps {
   onToggleSidebar: () => void;
   notifications: AppNotification[];
   onMarkNotificationsRead: () => void;
-  aiStatus: { aiAvailable: boolean; model: string };
+  aiStatus: {
+    aiAvailable: boolean;
+    provider?: string;
+    model: string;
+    ruleBasedReady?: boolean;
+    localOcrReady?: boolean;
+    reason?: string;
+  };
   openQuickScanModal: () => void;
 }
 
@@ -102,11 +109,39 @@ export const Navbar: React.FC<NavbarProps> = ({
           </kbd>
         </button>
 
-        {/* AI Engine Status Badge */}
-        <div className="hidden lg:flex items-center gap-2 rounded-full border border-purple-500/40 bg-purple-950/60 px-3.5 py-1.5 text-xs sm:text-sm text-purple-200 shadow-sm font-semibold">
-          <Sparkles className="h-4 w-4 text-purple-400" />
+        {/* Engine Status Badge */}
+        <div
+          title={
+            aiStatus.aiAvailable
+              ? `Connected to ${aiStatus.model}`
+              : aiStatus.ruleBasedReady !== false
+                ? aiStatus.reason ||
+                  'Standalone Rule-Based Engines + Local Tesseract OCR active (no paid AI required; optionally configure free GROQ_API_KEY)'
+                : aiStatus.reason || 'FinShield backend initializing'
+          }
+          className={`hidden lg:flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs sm:text-sm shadow-sm font-semibold ${
+            aiStatus.aiAvailable
+              ? 'border-purple-500/40 bg-purple-950/60 text-purple-200'
+              : aiStatus.ruleBasedReady !== false
+                ? 'border-cyan-500/40 bg-cyan-950/50 text-cyan-200'
+                : 'border-amber-500/40 bg-amber-950/40 text-amber-200'
+          }`}
+        >
+          <Sparkles
+            className={`h-4 w-4 ${
+              aiStatus.aiAvailable
+                ? 'text-purple-400'
+                : aiStatus.ruleBasedReady !== false
+                  ? 'text-cyan-400'
+                  : 'text-amber-400'
+            }`}
+          />
           <span className="font-mono text-xs sm:text-sm font-semibold">
-            {aiStatus.aiAvailable ? 'Gemini 4 Hydrogen' : 'AI Offline'}
+            {aiStatus.aiAvailable
+              ? aiStatus.model
+              : aiStatus.ruleBasedReady !== false
+                ? 'Rule-Based + OCR'
+                : 'Backend Offline'}
           </span>
         </div>
 
@@ -219,8 +254,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="text-purple-300">Hackathon Sandbox</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Defense AI:</span>
-                  <span className="text-cyan-300">Gemini 4 Hydrogen</span>
+                  <span>Defense Engine:</span>
+                  <span className="text-cyan-300 text-right">{aiStatus.model || 'Rule-Based + Local OCR'}</span>
                 </div>
               </div>
 

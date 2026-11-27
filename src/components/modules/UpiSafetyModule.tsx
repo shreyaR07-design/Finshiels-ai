@@ -217,6 +217,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                   setScenarioInput(e.target.value);
                   setSelectedScenarioId('');
                   setSafetyCheck(null);
+                  setSavedSuccess(false);
                 }}
                 placeholder="Describe what the buyer/seller asked you to do in your UPI app..."
                 className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-4 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-sans leading-relaxed shadow-inner"
@@ -291,6 +292,45 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {safetyCheck.ruleViolations.length > 0 && (
+                  <div className="space-y-2.5 pt-3 border-t border-slate-800">
+                    <h5 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-rose-300 flex items-center gap-2">
+                      <Shield className="h-4 w-4 text-rose-400" />
+                      <span>Violated UPI Security Rules ({safetyCheck.ruleViolations.length})</span>
+                    </h5>
+                    <ul className="space-y-2">
+                      {safetyCheck.ruleViolations.map((violation, idx) => (
+                        <li
+                          key={idx}
+                          className="rounded-xl border border-rose-500/35 bg-rose-950/25 px-3.5 py-2.5 text-xs sm:text-sm text-rose-200"
+                        >
+                          {violation}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {safetyCheck.verificationSteps.length > 0 && (
+                  <div className="space-y-2.5 pt-3 border-t border-slate-800">
+                    <h5 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                      <span>Mandatory Safety &amp; Verification Steps</span>
+                    </h5>
+                    <ul className="space-y-2">
+                      {safetyCheck.verificationSteps.map((step, idx) => (
+                        <li
+                          key={idx}
+                          className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 text-xs sm:text-sm text-slate-200"
+                        >
+                          <span className="font-mono text-xs font-bold text-cyan-400 mt-0.5">{idx + 1}.</span>
+                          <span>{step}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
           </div>

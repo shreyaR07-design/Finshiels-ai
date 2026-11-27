@@ -1,46 +1,88 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldAlert,
   Search,
-  Filter,
   Download,
   PlusCircle,
-  FileText,
-  Clock,
   CheckCircle2,
-  AlertCircle,
   X,
-  MessageSquare,
   Printer,
   ChevronRight,
   Database,
-  ArrowRight,
-  ShieldCheck,
+  AlertCircle,
 } from 'lucide-react';
 import { IncidentRecord, RiskLevel } from '../../types';
 import { RiskBadge } from '../common/RiskBadge';
-import { updateIncidentStatus, addIncidentNote } from '../../services/storage';
+import {
+  addIncidentNote,
+  getStoredIncidents,
+  replaceStoredIncidents,
+  saveIncident,
+  updateIncidentStatus,
+} from '../../services/storage';
+import { addServerIncidentNote, updateServerIncidentStatus } from '../../services/api';
 import { HolographicPanel } from '../3d/HolographicPanel';
 import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
-import { RiskGauge3D } from '../3d/RiskGauge3D';
 
 interface IncidentCenterModuleProps {
   incidents: IncidentRecord[];
   onRefreshIncidents: () => void;
-  onOpenCreateModal: () => void;
+  onCreateIncident?: (
+    incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
+  ) => Promise<void> | void;
+  onOpenCreateModal?: () => void;
 }
+
+const SOURCE_OPTIONS: IncidentRecord['source'][] = [
+  'Manual Report',
+  'Message Scanner',
+  'Transaction CSV',
+  'URL Scanner',
+  'UPI Assistant',
+  'Screenshot OCR',
+  'FinShield Secure Pay',
+];
 
 export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
   incidents,
   onRefreshIncidents,
-  onOpenCreateModal,
+  onCreateIncident,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [riskFilter, setRiskFilter] = useState<string>('ALL');
   const [selectedIncident, setSelectedIncident] = useState<IncidentRecord | null>(null);
   const [newNoteText, setNewNoteText] = useState('');
+  const [updatingAction, setUpdatingAction] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [printingIncident, setPrintingIncident] = useState<IncidentRecord | null>(null);
+
+  // Manual Incident Entry modal state
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [manualTitle, setManualTitle] = useState('');
+  const [manualSource, setManualSource] = useState<IncidentRecord['source']>('Manual Report');
+  const [manualRiskLevel, setManualRiskLevel] = useState<RiskLevel>('High');
+  const [manualRiskScore, setManualRiskScore] = useState<number>(75);
+  const [manualSummary, setManualSummary] = useState('');
+  const [manualRawSnippet, setManualRawSnippet] = useState('');
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [manualSubmitting, setManualSubmitting] = useState(false);
+
+  useEffect(() => {
+    const clearPrint = () => setPrintingIncident(null);
+    window.addEventListener('afterprint', clearPrint);
+    return () => window.removeEventListener('afterprint', clearPrint);
+  }, []);
+
+  // Keep selectedIncident synced when incidents list refreshes
+  useEffect(() => {
+    if (!selectedIncident) return;
+    const latest = incidents.find((item) => item.id === selectedIncident.id);
+    if (latest) {
+      setSelectedIncident(latest);
+    }
+  }, [incidents, selectedIncident?.id]);
 
   // Filtering
   const filteredIncidents = incidents.filter((inc) => {
@@ -56,22 +98,59 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
     return matchQuery && matchStatus && matchRisk;
   });
 
-  const handleStatusChange = (newStatus: IncidentRecord['status']) => {
-    if (!selectedIncident) return;
-    const updated = updateIncidentStatus(selectedIncident.id, newStatus);
-    if (updated) {
+  const syncUpdatedRecordToLocal = (updatedRecord: IncidentRecord) => {
+    const current = getStoredIncidents();
+    const exists = current.some((inc) => inc.id === updatedRecord.id);
+    const next = exists
+      ? current.map((inc) => (inc.id === updatedRecord.id ? updatedRecord : inc))
+      : [updatedRecord, ...current];
+    replaceStoredIncidents(next);
+  };
+
+  const handleStatusChange = async (newStatus: IncidentRecord['status']) => {
+    if (!selectedIncident || updatingAction) return;
+    setUpdatingAction(true);
+    setActionError(null);
+    try {
+      const updated = await updateServerIncidentStatus(selectedIncident.id, newStatus);
+      syncUpdatedRecordToLocal(updated);
       setSelectedIncident(updated);
       onRefreshIncidents();
+    } catch {
+      const localUpdated = updateIncidentStatus(selectedIncident.id, newStatus);
+      if (localUpdated) {
+        setSelectedIncident(localUpdated);
+        onRefreshIncidents();
+      } else {
+        setActionError('Unable to update case status right now.');
+      }
+    } finally {
+      setUpdatingAction(false);
     }
   };
 
-  const handleAddNote = () => {
-    if (!selectedIncident || !newNoteText.trim()) return;
-    const updated = addIncidentNote(selectedIncident.id, newNoteText);
-    if (updated) {
+  const handleAddNote = async () => {
+    if (!selectedIncident || !newNoteText.trim() || updatingAction) return;
+    const noteText = newNoteText.trim();
+    setUpdatingAction(true);
+    setActionError(null);
+    try {
+      const updated = await addServerIncidentNote(selectedIncident.id, noteText);
+      syncUpdatedRecordToLocal(updated);
       setSelectedIncident(updated);
       setNewNoteText('');
       onRefreshIncidents();
+    } catch {
+      const localUpdated = addIncidentNote(selectedIncident.id, noteText);
+      if (localUpdated) {
+        setSelectedIncident(localUpdated);
+        setNewNoteText('');
+        onRefreshIncidents();
+      } else {
+        setActionError('Unable to append investigation note.');
+      }
+    } finally {
+      setUpdatingAction(false);
     }
   };
 
@@ -86,51 +165,61 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handlePrintReport = (inc: IncidentRecord) => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
+    setPrintingIncident(inc);
+    setTimeout(() => {
+      window.print();
+    }, 60);
+  };
 
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>FinShield Incident Report - ${inc.caseNumber}</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 30px; color: #1e293b; }
-            h1 { font-size: 22px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
-            .badge { display: inline-block; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; background: #fee2e2; color: #991b1b; }
-            .section { margin-top: 18px; }
-            .section-title { font-weight: bold; font-size: 14px; text-transform: uppercase; color: #64748b; margin-bottom: 6px; }
-            pre { background: #f1f5f9; padding: 12px; border-radius: 6px; font-size: 13px; font-family: monospace; }
-          </style>
-        </head>
-        <body>
-          <h1>FinShield AI Incident Case Dossier: ${inc.caseNumber}</h1>
-          <p><strong>Title:</strong> ${inc.title}</p>
-          <p><strong>Source Module:</strong> ${inc.source} | <strong>Risk Level:</strong> <span class="badge">${inc.riskLevel} (${inc.riskScore}/100)</span> | <strong>Status:</strong> ${inc.status}</p>
-          <div class="section">
-            <div class="section-title">Summary</div>
-            <p>${inc.summary}</p>
-          </div>
-          <div class="section">
-            <div class="section-title">Raw Evidentiary Payload</div>
-            <pre>${inc.rawDataSnippet}</pre>
-          </div>
-          <div class="section">
-            <div class="section-title">Recommended Countermeasures</div>
-            <ul>
-              ${inc.recommendedActions.map((a) => `<li>${a}</li>`).join('')}
-            </ul>
-          </div>
-          <footer style="margin-top: 40px; font-size: 12px; color: #94a3b8; border-top: 1px solid #cbd5e1; padding-top: 10px;">
-            Generated by FinShield AI Security Platform • National Cyber Helpline: 1930
-          </footer>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
-    printWindow.print();
+  const handleManualSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualTitle.trim() || !manualSummary.trim()) {
+      setManualError('Please provide both an incident title and a concise threat summary.');
+      return;
+    }
+
+    setManualError(null);
+    setManualSubmitting(true);
+    const clampedScore = Math.max(0, Math.min(100, Math.round(Number(manualRiskScore) || 0)));
+
+    const payload: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'> = {
+      title: manualTitle.trim(),
+      source: manualSource,
+      riskLevel: manualRiskLevel,
+      riskScore: clampedScore,
+      status: 'New',
+      summary: manualSummary.trim(),
+      rawDataSnippet: manualRawSnippet.trim() || manualSummary.trim(),
+      detectedIndicators: [`Manually Logged (${manualSource})`, `Severity: ${manualRiskLevel}`],
+      recommendedActions: [
+        'Preserve screenshot, SMS headers, or UTR confirmation evidence.',
+        'If monetary transfer occurred, contact National Cyber Helpline 1930 immediately.',
+      ],
+    };
+
+    try {
+      if (onCreateIncident) {
+        await onCreateIncident(payload);
+      } else {
+        saveIncident(payload);
+        onRefreshIncidents();
+      }
+      setManualTitle('');
+      setManualSummary('');
+      setManualRawSnippet('');
+      setManualRiskLevel('High');
+      setManualRiskScore(75);
+      setManualSource('Manual Report');
+      setManualModalOpen(false);
+    } catch (err: any) {
+      setManualError(err?.message || 'Unable to save manual incident report.');
+    } finally {
+      setManualSubmitting(false);
+    }
   };
 
   const newCount = incidents.filter((i) => i.status === 'New').length;
@@ -165,7 +254,10 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
             variant="primary"
             size="md"
             icon={<PlusCircle className="h-4 w-4" />}
-            onClick={onOpenCreateModal}
+            onClick={() => {
+              setManualError(null);
+              setManualModalOpen(true);
+            }}
           >
             Manual Incident Entry
           </ThreeDButton>
@@ -264,14 +356,17 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 No matching incident dossiers found.
               </div>
               <p className="text-xs sm:text-sm text-slate-400 max-w-sm mx-auto">
-                Run a scam analysis or transaction audit to log a new incident case into the persistent store.
+                Run a scam analysis or log a manual incident report to persist a case in the repository.
               </p>
             </div>
           ) : (
             filteredIncidents.map((inc) => (
               <div
                 key={inc.id}
-                onClick={() => setSelectedIncident(inc)}
+                onClick={() => {
+                  setActionError(null);
+                  setSelectedIncident(inc);
+                }}
                 className="py-4 px-2 hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
               >
                 <div className="space-y-1.5 flex-1">
@@ -316,6 +411,146 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
         </div>
       </HolographicPanel>
 
+      {/* Manual Incident Entry Modal */}
+      {manualModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <form
+            onSubmit={handleManualSubmit}
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-cyan-500/40 bg-[#0c1427] p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <PlusCircle className="h-5 w-5 text-cyan-400" />
+                <h3 className="text-lg font-bold text-white">Manual Incident Case Entry</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManualModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
+                  Incident Title *
+                </label>
+                <input
+                  type="text"
+                  value={manualTitle}
+                  onChange={(e) => setManualTitle(e.target.value)}
+                  placeholder="e.g., Suspicious Courier Customs Payment Demand"
+                  className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
+                    Source Module
+                  </label>
+                  <select
+                    value={manualSource}
+                    onChange={(e) => setManualSource(e.target.value as IncidentRecord['source'])}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+                  >
+                    {SOURCE_OPTIONS.map((src) => (
+                      <option key={src} value={src}>
+                        {src}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
+                    Risk Level
+                  </label>
+                  <select
+                    value={manualRiskLevel}
+                    onChange={(e) => setManualRiskLevel(e.target.value as RiskLevel)}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+                  >
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
+                    Risk Score (0-100)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={manualRiskScore}
+                    onChange={(e) => setManualRiskScore(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
+                  Summary &amp; Context *
+                </label>
+                <textarea
+                  rows={3}
+                  value={manualSummary}
+                  onChange={(e) => setManualSummary(e.target.value)}
+                  placeholder="Describe the scam vector, caller claim, domain, or VPA involved..."
+                  className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-3 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
+                  Raw Evidence / SMS / VPA / URL Snippet
+                </label>
+                <textarea
+                  rows={2}
+                  value={manualRawSnippet}
+                  onChange={(e) => setManualRawSnippet(e.target.value)}
+                  placeholder="Optional raw payload text or transaction reference..."
+                  className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-3 text-xs sm:text-sm font-mono text-cyan-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                />
+              </div>
+
+              {manualError && (
+                <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/35 px-3.5 py-2.5 text-xs sm:text-sm text-rose-200 flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                  <span>{manualError}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setManualModalOpen(false)}
+                className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <ThreeDButton
+                variant="primary"
+                size="md"
+                type="submit"
+                disabled={manualSubmitting}
+                loading={manualSubmitting}
+              >
+                Create Incident Case
+              </ThreeDButton>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Incident Detail Modal */}
       {selectedIncident && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
@@ -346,6 +581,12 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               </button>
             </div>
 
+            {actionError && (
+              <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/35 px-3.5 py-2.5 text-xs sm:text-sm text-rose-200">
+                {actionError}
+              </div>
+            )}
+
             {/* Status change selector */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#060a14] p-4">
               <span className="text-sm font-semibold text-slate-300">Case Investigation Status:</span>
@@ -353,8 +594,9 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 {(['New', 'Under Review', 'Resolved', 'False Positive'] as const).map((st) => (
                   <button
                     key={st}
-                    onClick={() => handleStatusChange(st)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                    disabled={updatingAction}
+                    onClick={() => void handleStatusChange(st)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 ${
                       selectedIncident.status === st
                         ? 'bg-cyan-500 text-slate-950 font-bold shadow-md'
                         : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
@@ -446,10 +688,21 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                     type="text"
                     value={newNoteText}
                     onChange={(e) => setNewNoteText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleAddNote();
+                      }
+                    }}
                     placeholder="Append internal investigation note..."
                     className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
-                  <ThreeDButton variant="secondary" size="sm" onClick={handleAddNote}>
+                  <ThreeDButton
+                    variant="secondary"
+                    size="sm"
+                    disabled={updatingAction || !newNoteText.trim()}
+                    onClick={() => void handleAddNote()}
+                  >
                     Append Note
                   </ThreeDButton>
                 </div>
@@ -459,6 +712,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
             {/* Modal Actions */}
             <div className="flex items-center justify-between pt-4 border-t border-slate-800">
               <button
+                type="button"
                 onClick={() => handlePrintReport(selectedIncident)}
                 className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
               >
@@ -475,6 +729,44 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               </ThreeDButton>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Print-Only Safe Dossier Container (Rendered cleanly inside iframe without window.open) */}
+      {printingIncident && (
+        <div className="finshield-print-dossier space-y-4">
+          <h1 className="text-xl font-bold border-b-2 border-slate-900 pb-2">
+            FinShield AI Incident Case Dossier: {printingIncident.caseNumber}
+          </h1>
+          <p>
+            <strong>Title:</strong> {printingIncident.title}
+          </p>
+          <p>
+            <strong>Source Module:</strong> {printingIncident.source} |{' '}
+            <strong>Risk Level:</strong> {printingIncident.riskLevel} ({printingIncident.riskScore}/100) |{' '}
+            <strong>Status:</strong> {printingIncident.status}
+          </p>
+          <div>
+            <h2 className="text-xs font-bold uppercase text-slate-600 mb-1">Summary</h2>
+            <p>{printingIncident.summary}</p>
+          </div>
+          <div>
+            <h2 className="text-xs font-bold uppercase text-slate-600 mb-1">Raw Evidentiary Payload</h2>
+            <pre className="bg-slate-100 p-3 rounded text-xs whitespace-pre-wrap">
+              {printingIncident.rawDataSnippet}
+            </pre>
+          </div>
+          <div>
+            <h2 className="text-xs font-bold uppercase text-slate-600 mb-1">Recommended Countermeasures</h2>
+            <ul className="list-disc pl-5 text-sm">
+              {printingIncident.recommendedActions.map((act, idx) => (
+                <li key={idx}>{act}</li>
+              ))}
+            </ul>
+          </div>
+          <p className="text-xs text-slate-500 border-t border-slate-300 pt-2 mt-6">
+            Generated by FinShield AI Security Platform · National Cyber Helpline: 1930
+          </p>
         </div>
       )}
     </div>

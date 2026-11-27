@@ -14,14 +14,20 @@ import { AdminIntelligenceModule } from './components/modules/AdminIntelligenceM
 import { QuickScanModal } from './components/common/QuickScanModal';
 import { ToastProvider } from './components/common/Toast';
 import {
+  addNotification,
   getStoredIncidents,
   saveIncident,
+  replaceStoredIncidents,
   getStoredNotifications,
   markAllNotificationsRead,
 } from './services/storage';
-import { checkServerHealth } from './services/api';
+import {
+  checkServerHealth,
+  createServerIncident,
+  fetchServerIncidents,
+} from './services/api';
 import { IncidentRecord, AppNotification } from './types';
-import { Shield, Sparkles, AlertTriangle, ExternalLink } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { ImmersiveScene } from './components/3d/ImmersiveScene';
 
 export default function App() {
@@ -29,17 +35,49 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [aiStatus, setAiStatus] = useState<{ aiAvailable: boolean; model: string }>({
+  const [aiStatus, setAiStatus] = useState<{
+    aiAvailable: boolean;
+    provider?: string;
+    model: string;
+    ruleBasedReady?: boolean;
+    localOcrReady?: boolean;
+    reason?: string;
+  }>({
     aiAvailable: false,
-    model: 'initializing',
+    model: 'Rule-Based + Local OCR',
+    ruleBasedReady: true,
+    localOcrReady: true,
   });
   const [copilotContextText, setCopilotContextText] = useState<string | undefined>(undefined);
   const [quickScanOpen, setQuickScanOpen] = useState<boolean>(false);
 
-  // Ingest storage and system status
+  // Ingest storage, server incidents, and live AI health status
   useEffect(() => {
-    setIncidents(getStoredIncidents());
+    const localIncidents = getStoredIncidents();
+    setIncidents(localIncidents);
     setNotifications(getStoredNotifications());
+
+    fetchServerIncidents()
+      .then((serverList) => {
+        if (Array.isArray(serverList) && serverList.length > 0) {
+          const mergedMap = new Map<string, IncidentRecord>();
+          for (const item of serverList) {
+            mergedMap.set(item.id, item);
+          }
+          for (const item of localIncidents) {
+            if (!mergedMap.has(item.id)) {
+              mergedMap.set(item.id, item);
+            }
+          }
+          const merged = Array.from(mergedMap.values()).sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          replaceStoredIncidents(merged);
+          setIncidents(merged);
+        }
+      })
+      .catch(() => undefined);
+
     checkServerHealth().then((status) => {
       setAiStatus(status);
     });
@@ -52,12 +90,29 @@ export default function App() {
     }
   }, []);
 
-  const handleSaveIncident = (
+  const handleSaveIncident = async (
     data: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
   ) => {
-    const created = saveIncident(data);
-    setIncidents(getStoredIncidents());
-    setNotifications(getStoredNotifications());
+    try {
+      const created = await createServerIncident(data);
+      const current = getStoredIncidents().filter((inc) => inc.id !== created.id);
+      const next = [created, ...current];
+      replaceStoredIncidents(next);
+      if (data.riskLevel === 'High' || data.riskLevel === 'Critical') {
+        addNotification({
+          title: `New ${data.riskLevel} Incident Flagged`,
+          message: `${data.title} (${created.caseNumber}) recorded in case repository.`,
+          level: data.riskLevel,
+          linkModule: 'incidents',
+        });
+      }
+      setIncidents(next);
+      setNotifications(getStoredNotifications());
+    } catch {
+      saveIncident(data);
+      setIncidents(getStoredIncidents());
+      setNotifications(getStoredNotifications());
+    }
   };
 
   const handleRefreshIncidents = () => {
@@ -146,7 +201,7 @@ export default function App() {
                 <IncidentCenterModule
                   incidents={incidents}
                   onRefreshIncidents={handleRefreshIncidents}
-                  onOpenCreateModal={() => setQuickScanOpen(true)}
+                  onCreateIncident={handleSaveIncident}
                 />
               )}
 

@@ -104,6 +104,7 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
               onClick={() => {
                 setUrlInput(sample.url);
                 setResult(null);
+                setErrorMessage(null);
                 setSavedSuccess(false);
               }}
               className="rounded-xl border border-slate-800 bg-[#0c1427]/90 px-3.5 py-2 text-xs sm:text-sm text-slate-200 hover:border-cyan-500/50 hover:bg-[#112040] hover:text-white transition-all text-left cursor-pointer font-medium"
@@ -131,6 +132,12 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
                 onChange={(e) => {
                   setUrlInput(e.target.value);
                   setResult(null);
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !scanning) {
+                    handleScan();
+                  }
                 }}
                 placeholder="https://example.com/login?token=..."
                 className="w-full rounded-xl border border-slate-700 bg-[#050a17] pl-12 pr-4 py-3 text-sm sm:text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-mono"

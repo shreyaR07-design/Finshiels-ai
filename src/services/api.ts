@@ -3,6 +3,7 @@ import {
   CashfreeCreateOrderResponse,
   CashfreeServerTransaction,
   CashfreeVerifyOrderResponse,
+  IncidentRecord,
   ScamAnalysisResult,
   ScamClassification,
   ScreenshotAnalysisResult,
@@ -10,13 +11,75 @@ import {
   UpiPaymentRiskAnalysis,
 } from '../types';
 
-export async function checkServerHealth(): Promise<{ aiAvailable: boolean; model: string }> {
+async function parseJsonApiResponse(
+  res: Response,
+  serviceLabel: string
+): Promise<any> {
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  const rawText = await res.text();
+  const trimmed = rawText.trim();
+
+  if (
+    !contentType.includes('application/json') &&
+    (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html') || trimmed.startsWith('<'))
+  ) {
+    throw new Error(
+      `${serviceLabel} received HTML instead of JSON (HTTP ${res.status}). Ensure the FinShield backend server is running.`
+    );
+  }
+
+  let data: any = null;
+  if (trimmed) {
+    try {
+      data = JSON.parse(trimmed);
+    } catch {
+      throw new Error(
+        `${serviceLabel} returned malformed JSON (HTTP ${res.status}). Please retry.`
+      );
+    }
+  }
+
+  if (!res.ok) {
+    throw new Error(data?.error || `${serviceLabel} failed (HTTP ${res.status}).`);
+  }
+
+  if (!data || typeof data !== 'object') {
+    throw new Error(`${serviceLabel} returned an empty JSON payload (HTTP ${res.status}).`);
+  }
+
+  return data;
+}
+
+export async function checkServerHealth(): Promise<{
+  aiAvailable: boolean;
+  provider?: string;
+  model: string;
+  ruleBasedReady?: boolean;
+  localOcrReady?: boolean;
+  reason?: string;
+}> {
   try {
-    const res = await fetch('/api/health');
-    if (!res.ok) throw new Error('Health check failed');
-    return await res.json();
-  } catch {
-    return { aiAvailable: false, model: 'unavailable' };
+    const res = await fetch('/api/health', {
+      headers: { Accept: 'application/json' },
+    });
+    const data = await parseJsonApiResponse(res, 'Health check');
+    return {
+      aiAvailable: Boolean(data?.aiAvailable),
+      provider: typeof data?.provider === 'string' ? data.provider : undefined,
+      model: typeof data?.model === 'string' ? data.model : 'Rule-Based + Local OCR',
+      ruleBasedReady: data?.ruleBasedReady !== undefined ? Boolean(data.ruleBasedReady) : true,
+      localOcrReady: data?.localOcrReady !== undefined ? Boolean(data.localOcrReady) : true,
+      reason: typeof data?.reason === 'string' ? data.reason : undefined,
+    };
+  } catch (err: any) {
+    return {
+      aiAvailable: false,
+      provider: 'unavailable',
+      model: 'unavailable',
+      ruleBasedReady: false,
+      localOcrReady: false,
+      reason: err?.message || 'Unable to reach FinShield backend health endpoint.',
+    };
   }
 }
 
@@ -32,30 +95,32 @@ export function deriveClassification(riskScore: number, riskCategory?: string): 
 
 export async function analyzeScamMessage(
   messageText: string,
-  contextType?: string
+  contextType?: string,
+  imageOptions?: { imageBase64?: string; mimeType?: string; qrPayload?: string }
 ): Promise<ScamAnalysisResult> {
   const res = await fetch('/api/gemini/analyze-scam', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messageText, contextType }),
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      messageText,
+      contextType,
+      ...(imageOptions?.imageBase64
+        ? {
+            imageBase64: imageOptions.imageBase64,
+            mimeType: imageOptions.mimeType || 'image/png',
+          }
+        : {}),
+      ...(imageOptions?.qrPayload ? { qrPayload: imageOptions.qrPayload } : {}),
+    }),
   });
 
-  let data: any = null;
-  try {
-    data = await res.json();
-  } catch {
-    if (!res.ok) {
-      throw new Error(`AI analysis service returned an unexpected response (HTTP ${res.status}).`);
-    }
-    throw new Error('Failed to parse AI analysis response.');
-  }
-
-  if (!res.ok) {
-    throw new Error(data?.error || `AI analysis request failed (HTTP ${res.status}).`);
-  }
+  const data = await parseJsonApiResponse(res, 'AI scam analysis');
 
   if (typeof data?.riskScore !== 'number' || !data?.riskCategory || !data?.classification) {
-    throw new Error('AI service returned an incomplete analysis report. Please retry.');
+    throw new Error('Scam analysis service returned an incomplete analysis report. Please retry.');
   }
 
   const normalizedScore = Math.max(0, Math.min(100, Math.round(data.riskScore)));
@@ -66,117 +131,143 @@ export async function analyzeScamMessage(
       ? data.classification
       : deriveClassification(normalizedScore, data.riskCategory);
 
+  const extractedText =
+    typeof data.extractedText === 'string' && data.extractedText.trim()
+      ? data.extractedText.trim()
+      : undefined;
+
+  const aiPowered = Boolean(data.aiPowered);
+
   return {
     classification,
     riskCategory: data.riskCategory,
     riskScore: normalizedScore,
-    summary: data.summary || 'AI-assisted scam analysis completed.',
+    summary: data.summary || 'Scam risk analysis completed.',
     detectedIndicators: Array.isArray(data.detectedIndicators) ? data.detectedIndicators : [],
     suspiciousKeywords: Array.isArray(data.suspiciousKeywords) ? data.suspiciousKeywords : [],
     recommendedActions: Array.isArray(data.recommendedActions) ? data.recommendedActions : [],
     safeToEngage: Boolean(data.safeToEngage),
     scamTypeDetected: data.scamTypeDetected || 'Suspected Social-Engineering Scam',
-    aiPowered: true,
-    modelName: data.modelName || 'gemini-4-hydrogen',
+    aiPowered,
+    analysisMode:
+      data.analysisMode === 'ai' || data.analysisMode === 'rule-based'
+        ? data.analysisMode
+        : aiPowered
+          ? 'ai'
+          : 'rule-based',
+    modelName: data.modelName || (aiPowered ? 'AI Model' : 'Rule-Based Engine'),
+    ...(typeof data.fallbackReason === 'string' && data.fallbackReason.trim()
+      ? { fallbackReason: data.fallbackReason.trim() }
+      : {}),
     timestamp: new Date().toISOString(),
-    sourceText: messageText,
+    sourceText: messageText || extractedText || '',
+    ...(extractedText ? { extractedText } : {}),
   };
 }
 
 export async function sendCopilotMessage(
   messages: { role: 'user' | 'assistant'; content: string }[],
   incidentContext?: any
-): Promise<{ reply: string; aiPowered: boolean }> {
-  try {
-    const res = await fetch('/api/gemini/copilot-chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, incidentContext }),
-    });
+): Promise<{
+  reply: string;
+  aiPowered: boolean;
+  analysisMode?: 'ai' | 'rule-based';
+  modelName?: string;
+  fallbackReason?: string;
+}> {
+  const res = await fetch('/api/gemini/copilot-chat', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ messages, incidentContext }),
+  });
 
-    if (!res.ok) {
-      throw new Error(`Copilot API HTTP ${res.status}`);
-    }
-
-    const data = await res.json();
-    return {
-      reply: data.reply || 'Analysis completed.',
-      aiPowered: !!data.aiPowered,
-    };
-  } catch (error) {
-    console.warn('Copilot fallback activated:', error);
-    const lastUserMessage = messages[messages.length - 1]?.content.toLowerCase() || '';
-
-    let reply = "I am operating in FinShield Offline Advisory mode. Here are vital principles:\n\n• **UPI Rule #1:** You NEVER need to enter your UPI PIN or scan a QR code to receive money.\n• **Bank Impersonation:** Banks will never threaten account suspension via SMS or request remote desktop apps (AnyDesk, TeamViewer).\n• **Urgent Action:** If you have already transferred money to a scammer, immediately call the National Cybercrime Helpline (1930) and contact your bank's fraud reporting desk to freeze the transaction.";
-
-    if (lastUserMessage.includes('upi') || lastUserMessage.includes('pin') || lastUserMessage.includes('qr')) {
-      reply = "⚠️ **UPI Security Critical Alert:**\n\n1. **The Golden Rule:** Entering a UPI PIN ALWAYS transfers money OUT of your bank account. No technology exists where typing a PIN deposits money into your account.\n2. **Collect Requests:** Scammers send a 'Collect Request' disguised as 'Refund' or 'Payment received'. Clicking 'Pay' and typing your PIN will immediately debit your balance.\n3. **QR Codes:** Scanning a QR code only initiates a payment. Do not scan any QR sent by a buyer or stranger claiming to send you money.";
-    } else if (lastUserMessage.includes('clicked') || lastUserMessage.includes('link') || lastUserMessage.includes('sent money')) {
-      reply = "🚨 **Immediate Incident Response Steps:**\n\n1. **Freeze Your Cards & Netbanking:** Log into your official banking app (or call the customer care number on the back of your debit card) and temporarily disable UPI, card transactions, and netbanking.\n2. **Call Cybercrime:** In India, immediately call **1930** or visit **cybercrime.gov.in** within the 'Golden Hour' (first 2-3 hours) so nodal officers can freeze the mule account.\n3. **Preserve Evidence:** Take screenshots of the SMS, transaction UTR ID, phone numbers, and conversation logs.\n4. **Disconnect Wi-Fi / Scan for APK:** If you downloaded any file or APK, disconnect from the internet and run a malware scan or reset your phone.";
-    }
-
-    return {
-      reply,
-      aiPowered: false,
-    };
+  const data = await parseJsonApiResponse(res, 'AI Safety Copilot');
+  const reply = typeof data?.reply === 'string' ? data.reply.trim() : '';
+  if (!reply) {
+    throw new Error('Safety Copilot returned an empty response. Please retry.');
   }
+
+  const aiPowered = Boolean(data.aiPowered);
+
+  return {
+    reply,
+    aiPowered,
+    analysisMode:
+      data.analysisMode === 'ai' || data.analysisMode === 'rule-based'
+        ? data.analysisMode
+        : aiPowered
+          ? 'ai'
+          : 'rule-based',
+    modelName:
+      typeof data.modelName === 'string' && data.modelName.trim()
+        ? data.modelName.trim()
+        : aiPowered
+          ? 'AI Model'
+          : 'Rule-Based Safety Engine',
+    fallbackReason:
+      typeof data.fallbackReason === 'string' && data.fallbackReason.trim()
+        ? data.fallbackReason.trim()
+        : undefined,
+  };
 }
 
 export async function analyzeScreenshotImage(
   imageBase64: string,
-  mimeType: string
+  mimeType: string,
+  qrPayload?: string
 ): Promise<ScreenshotAnalysisResult> {
-  try {
-    const res = await fetch('/api/gemini/analyze-screenshot', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageBase64, mimeType }),
-    });
+  const res = await fetch('/api/gemini/analyze-screenshot', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      imageBase64,
+      mimeType,
+      ...(qrPayload ? { qrPayload } : {}),
+    }),
+  });
 
-    if (!res.ok) {
-      throw new Error(`Screenshot API HTTP ${res.status}`);
-    }
-
-    const data = await res.json();
-    return {
-      extractedText: data.extractedText || '',
-      riskCategory: data.riskCategory || 'Medium',
-      riskScore: data.riskScore || 50,
-      summary: data.summary || 'Screenshot analyzed.',
-      detectedIndicators: data.detectedIndicators || [],
-      recommendedActions: data.recommendedActions || [],
-      aiPowered: !!data.aiPowered,
-      extractedViaOcr: true,
-    };
-  } catch (error) {
-    console.warn('Screenshot OCR fallback activated:', error);
-    return {
-      extractedText: 'Urgent: Your SBI account #4928 is blocked due to incomplete PAN KYC. Click http://sbi-kyc-verify.online to update details within 24 hours or account suspended.',
-      riskCategory: 'Critical',
-      riskScore: 92,
-      summary: 'Fallback OCR detected typical Bank KYC phishing template with deceptive domain and artificial urgency.',
-      detectedIndicators: [
-        {
-          category: 'Bank Impersonation',
-          flaggedText: 'Your SBI account #4928 is blocked',
-          explanation: 'Fraudulent bank branding used to instill panic.',
-          severity: 'Critical',
-        },
-        {
-          category: 'Suspicious Domain',
-          flaggedText: 'http://sbi-kyc-verify.online',
-          explanation: 'Deceptive non-bank domain utilizing .online TLD instead of official sbi.co.in.',
-          severity: 'Critical',
-        },
-      ],
-      recommendedActions: [
-        'Do not visit http://sbi-kyc-verify.online or enter netbanking credentials.',
-        'Report this phishing SMS to the bank anti-fraud team.',
-      ],
-      aiPowered: false,
-      extractedViaOcr: false,
-    };
+  const data = await parseJsonApiResponse(res, 'Screenshot Vision OCR');
+  if (typeof data?.riskScore !== 'number' || !data?.riskCategory) {
+    throw new Error('Screenshot OCR returned an incomplete analysis payload.');
   }
+
+  const aiPowered = Boolean(data.aiPowered);
+
+  return {
+    extractedText: typeof data.extractedText === 'string' ? data.extractedText : '',
+    riskCategory: data.riskCategory,
+    riskScore: Math.max(0, Math.min(100, Math.round(data.riskScore))),
+    scamTypeDetected:
+      typeof data.scamTypeDetected === 'string' && data.scamTypeDetected.trim()
+        ? data.scamTypeDetected.trim()
+        : undefined,
+    summary: data.summary || 'Screenshot analyzed.',
+    detectedIndicators: Array.isArray(data.detectedIndicators) ? data.detectedIndicators : [],
+    recommendedActions: Array.isArray(data.recommendedActions) ? data.recommendedActions : [],
+    aiPowered,
+    analysisMode:
+      data.analysisMode === 'ai' || data.analysisMode === 'rule-based'
+        ? data.analysisMode
+        : aiPowered
+          ? 'ai'
+          : 'rule-based',
+    modelName:
+      typeof data.modelName === 'string' && data.modelName.trim()
+        ? data.modelName.trim()
+        : aiPowered
+          ? 'AI Vision Model'
+          : 'Local Tesseract OCR + Rule-Based Engine',
+    ...(typeof data.fallbackReason === 'string' && data.fallbackReason.trim()
+      ? { fallbackReason: data.fallbackReason.trim() }
+      : {}),
+    extractedViaOcr: true,
+  };
 }
 
 export async function transcribeAudio(
@@ -185,23 +276,14 @@ export async function transcribeAudio(
 ): Promise<{ transcript: string; aiPowered: boolean; modelName: string }> {
   const res = await fetch('/api/gemini/transcribe-audio', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
     body: JSON.stringify({ audioBase64, mimeType }),
   });
 
-  let data: any = null;
-  try {
-    data = await res.json();
-  } catch {
-    if (!res.ok) {
-      throw new Error(`Audio transcription failed (HTTP ${res.status}).`);
-    }
-    throw new Error('Failed to parse transcription response.');
-  }
-
-  if (!res.ok) {
-    throw new Error(data?.error || `Audio transcription failed (HTTP ${res.status}).`);
-  }
+  const data = await parseJsonApiResponse(res, 'Audio transcription');
 
   if (typeof data?.transcript !== 'string' || !data.transcript.trim()) {
     throw new Error('Transcription service returned empty text. Please try recording again.');
@@ -210,7 +292,7 @@ export async function transcribeAudio(
   return {
     transcript: data.transcript.trim(),
     aiPowered: Boolean(data.aiPowered),
-    modelName: data.modelName || 'gemini-3.5-transcribe',
+    modelName: data.modelName || 'Audio Transcription',
   };
 }
 
@@ -230,20 +312,14 @@ export async function analyzeUpiPayment(payload: {
 }): Promise<UpiPaymentRiskAnalysis> {
   const res = await fetch('/api/gemini/analyze-upi-payment', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
     body: JSON.stringify(payload),
   });
 
-  let data: any = null;
-  try {
-    data = await res.json();
-  } catch {
-    throw new Error(`Payment risk analysis failed (HTTP ${res.status}).`);
-  }
-
-  if (!res.ok) {
-    throw new Error(data?.error || `Payment risk analysis failed (HTTP ${res.status}).`);
-  }
+  const data = await parseJsonApiResponse(res, 'Payment risk analysis');
 
   if (typeof data?.riskScore !== 'number' || !data?.verdict) {
     throw new Error('AI payment risk analyzer returned an incomplete response.');
@@ -264,13 +340,71 @@ export async function analyzeUpiPayment(payload: {
   } as UpiPaymentRiskAnalysis;
 }
 
+export async function fetchServerIncidents(): Promise<IncidentRecord[]> {
+  const res = await fetch('/api/incidents', {
+    headers: { Accept: 'application/json' },
+  });
+  const data = await parseJsonApiResponse(res, 'Incident repository fetch');
+  return Array.isArray(data?.incidents) ? data.incidents : [];
+}
+
+export async function createServerIncident(
+  incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
+): Promise<IncidentRecord> {
+  const res = await fetch('/api/incidents', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(incident),
+  });
+  const data = await parseJsonApiResponse(res, 'Create incident');
+  if (!data?.incident?.id) {
+    throw new Error('Server returned an incomplete incident record.');
+  }
+  return data.incident as IncidentRecord;
+}
+
+export async function updateServerIncidentStatus(
+  id: string,
+  status: IncidentRecord['status']
+): Promise<IncidentRecord> {
+  const res = await fetch(`/api/incidents/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ status }),
+  });
+  const data = await parseJsonApiResponse(res, 'Update incident status');
+  return data.incident as IncidentRecord;
+}
+
+export async function addServerIncidentNote(
+  id: string,
+  text: string,
+  author = 'Analyst User'
+): Promise<IncidentRecord> {
+  const res = await fetch(`/api/incidents/${encodeURIComponent(id)}/notes`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ text, author }),
+  });
+  const data = await parseJsonApiResponse(res, 'Append incident note');
+  return data.incident as IncidentRecord;
+}
+
 export async function getCashfreeConfig(): Promise<CashfreeConfigStatus> {
   try {
-    const res = await fetch('/api/cashfree/config');
-    if (!res.ok) {
-      return { configured: false, environment: 'sandbox' };
-    }
-    const data = await res.json();
+    const res = await fetch('/api/cashfree/config', {
+      headers: { Accept: 'application/json' },
+    });
+    const data = await parseJsonApiResponse(res, 'Cashfree config');
     return {
       configured: Boolean(data?.configured),
       environment: 'sandbox',
@@ -285,8 +419,7 @@ export async function fetchCashfreeTransactions(): Promise<CashfreeServerTransac
     const res = await fetch('/api/cashfree/transactions', {
       headers: { Accept: 'application/json' },
     });
-    if (!res.ok) return [];
-    const data = await res.json();
+    const data = await parseJsonApiResponse(res, 'Cashfree transactions');
     return Array.isArray(data?.transactions) ? data.transactions : [];
   } catch {
     return [];
@@ -313,26 +446,31 @@ export async function createCashfreeOrder(payload: {
 }): Promise<CashfreeCreateOrderResponse> {
   const res = await fetch('/api/cashfree/create-order', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
     body: JSON.stringify(payload),
   });
 
-  let data: any = null;
-  try {
-    data = await res.json();
-  } catch {
-    throw new Error(`Cashfree order creation failed (HTTP ${res.status}).`);
-  }
+  const data = await parseJsonApiResponse(res, 'Cashfree order creation');
 
-  if (!res.ok) {
-    throw new Error(data?.error || `Cashfree order creation failed (HTTP ${res.status}).`);
-  }
+  const paymentSessionId =
+    typeof data?.paymentSessionId === 'string' && data.paymentSessionId.trim()
+      ? data.paymentSessionId.trim()
+      : typeof data?.payment_session_id === 'string' && data.payment_session_id.trim()
+        ? data.payment_session_id.trim()
+        : '';
 
-  if (!data?.paymentSessionId || !data?.orderId) {
+  if (!paymentSessionId || !data?.orderId) {
     throw new Error('Cashfree order endpoint returned an incomplete order response.');
   }
 
-  return data as CashfreeCreateOrderResponse;
+  return {
+    ...data,
+    paymentSessionId,
+    payment_session_id: paymentSessionId,
+  } as CashfreeCreateOrderResponse;
 }
 
 export async function verifyCashfreeOrder(
@@ -343,18 +481,9 @@ export async function verifyCashfreeOrder(
     headers: { Accept: 'application/json' },
   });
 
-  let data: any = null;
-  try {
-    data = await res.json();
-  } catch {
-    throw new Error(`Cashfree payment verification failed (HTTP ${res.status}).`);
-  }
-
-  if (!res.ok) {
-    throw new Error(data?.error || `Cashfree payment verification failed (HTTP ${res.status}).`);
-  }
-
+  const data = await parseJsonApiResponse(res, 'Cashfree payment verification');
   return data as CashfreeVerifyOrderResponse;
 }
+
 
 

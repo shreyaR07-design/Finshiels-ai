@@ -370,3 +370,84 @@ export function clearScamScanHistory(): void {
     console.error('Failed to clear scam scan history from localStorage', e);
   }
 }
+
+const RULE_SENSITIVITY_KEY = 'finshield_rule_sensitivity_v1';
+const ANALYST_FEEDBACK_KEY = 'finshield_analyst_feedback_v1';
+
+export type StoredRuleSensitivity = 'Relaxed' | 'Standard' | 'Strict';
+
+export interface StoredAnalystFeedback {
+  id: string;
+  rule: string;
+  type: 'True Positive' | 'False Positive';
+  comment: string;
+  timestamp: string;
+}
+
+export function getStoredRuleSensitivity(): StoredRuleSensitivity {
+  try {
+    const raw = localStorage.getItem(RULE_SENSITIVITY_KEY);
+    if (raw === 'Relaxed' || raw === 'Standard' || raw === 'Strict') {
+      return raw;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'Standard';
+}
+
+export function saveRuleSensitivity(level: StoredRuleSensitivity): void {
+  try {
+    localStorage.setItem(RULE_SENSITIVITY_KEY, level);
+  } catch (e) {
+    console.error('Failed to save rule sensitivity', e);
+  }
+}
+
+const DEFAULT_ANALYST_FEEDBACK: StoredAnalystFeedback[] = [
+  {
+    id: 'fb-1',
+    rule: 'UPI Reverse PIN Detection Rule',
+    type: 'True Positive',
+    comment: 'Intercepted 12 marketplace QR scan traps successfully.',
+    timestamp: 'Baseline Record',
+  },
+  {
+    id: 'fb-2',
+    rule: 'Z-Score Amount Outlier (> 2.5σ)',
+    type: 'False Positive',
+    comment: 'Flagged festive bonus payroll; adjust threshold for end-of-month corporate accounts.',
+    timestamp: 'Baseline Record',
+  },
+];
+
+export function getStoredAnalystFeedback(): StoredAnalystFeedback[] {
+  try {
+    const raw = localStorage.getItem(ANALYST_FEEDBACK_KEY);
+    if (!raw) {
+      localStorage.setItem(ANALYST_FEEDBACK_KEY, JSON.stringify(DEFAULT_ANALYST_FEEDBACK));
+      return DEFAULT_ANALYST_FEEDBACK;
+    }
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : DEFAULT_ANALYST_FEEDBACK;
+  } catch {
+    return DEFAULT_ANALYST_FEEDBACK;
+  }
+}
+
+export function saveAnalystFeedback(items: StoredAnalystFeedback[]): void {
+  try {
+    localStorage.setItem(ANALYST_FEEDBACK_KEY, JSON.stringify(items));
+  } catch (e) {
+    console.error('Failed to save analyst feedback', e);
+  }
+}
+
+export function replaceStoredIncidents(incidents: IncidentRecord[]): void {
+  try {
+    localStorage.setItem(INCIDENTS_KEY, JSON.stringify(incidents));
+  } catch (e) {
+    console.error('Failed to replace incidents cache', e);
+  }
+}
+

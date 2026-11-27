@@ -44,6 +44,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
   const [sortField, setSortField] = useState<'amount' | 'riskScore' | 'timestamp'>('riskScore');
   const [sortAsc, setSortAsc] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [showAllRecords, setShowAllRecords] = useState(false);
 
   // Initialize with synthetic demo dataset
   useEffect(() => {
@@ -64,18 +65,29 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      const text = event.target?.result as string;
+      const text = typeof event.target?.result === 'string' ? event.target.result : '';
       const { summary: resSummary, validation: resValidation } = parseAndAnalyzeCsv(
         text,
         file.name
       );
       setSummary(resSummary);
       setValidation(resValidation);
+      setShowAllRecords(false);
       setSavedSuccess(false);
+    };
+    reader.onerror = () => {
+      setSummary(null);
+      setValidation({
+        valid: false,
+        errors: ['Failed to read the selected CSV file. Please verify file permissions and encoding.'],
+        warnings: [],
+        parsedRowsCount: 0,
+      });
     };
     reader.readAsText(file);
   };
@@ -90,6 +102,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleExportSummary = () => {
@@ -104,6 +117,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleSaveBatchIncident = () => {
@@ -478,7 +492,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 text-xs sm:text-sm">
-                  {filteredRecords.slice(0, 15).map((txn) => (
+                  {(showAllRecords ? filteredRecords : filteredRecords.slice(0, 15)).map((txn) => (
                     <tr
                       key={txn.id}
                       className={`hover:bg-slate-800/40 transition-colors ${
@@ -530,6 +544,20 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                 </tbody>
               </table>
             </div>
+            {filteredRecords.length > 15 && (
+              <div className="flex items-center justify-between pt-4 border-t border-slate-800 mt-4 text-xs sm:text-sm text-slate-400">
+                <span>
+                  Showing {showAllRecords ? filteredRecords.length : 15} of {filteredRecords.length} matching records
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAllRecords((prev) => !prev)}
+                  className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-cyan-300 hover:border-cyan-500/50 hover:text-white transition-colors cursor-pointer"
+                >
+                  {showAllRecords ? 'Show Top 15' : `Show All (${filteredRecords.length})`}
+                </button>
+              </div>
+            )}
           </HolographicPanel>
         </>
       )}
