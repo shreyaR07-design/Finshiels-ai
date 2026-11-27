@@ -1,0 +1,6 @@
+{
+  "name": "FinShield AI",
+  "description": "Functional, premium AI-powered financial fraud prevention and scam detection platform for digital payments, suspicious messages, and cyber safety.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

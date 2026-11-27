@@ -1,0 +1,482 @@
+import React, { useState } from 'react';
+import {
+  ShieldAlert,
+  Search,
+  Filter,
+  Download,
+  PlusCircle,
+  FileText,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  X,
+  MessageSquare,
+  Printer,
+  ChevronRight,
+  Database,
+  ArrowRight,
+  ShieldCheck,
+} from 'lucide-react';
+import { IncidentRecord, RiskLevel } from '../../types';
+import { RiskBadge } from '../common/RiskBadge';
+import { updateIncidentStatus, addIncidentNote } from '../../services/storage';
+import { HolographicPanel } from '../3d/HolographicPanel';
+import { DepthCard } from '../3d/DepthCard';
+import { ThreeDButton } from '../3d/ThreeDButton';
+import { RiskGauge3D } from '../3d/RiskGauge3D';
+
+interface IncidentCenterModuleProps {
+  incidents: IncidentRecord[];
+  onRefreshIncidents: () => void;
+  onOpenCreateModal: () => void;
+}
+
+export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
+  incidents,
+  onRefreshIncidents,
+  onOpenCreateModal,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [riskFilter, setRiskFilter] = useState<string>('ALL');
+  const [selectedIncident, setSelectedIncident] = useState<IncidentRecord | null>(null);
+  const [newNoteText, setNewNoteText] = useState('');
+
+  // Filtering
+  const filteredIncidents = incidents.filter((inc) => {
+    const matchQuery =
+      inc.caseNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      inc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      inc.summary.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      inc.source.toLowerCase().includes(searchQuery.toLowerCase());
+
+    const matchStatus = statusFilter === 'ALL' || inc.status === statusFilter;
+    const matchRisk = riskFilter === 'ALL' || inc.riskLevel.toUpperCase() === riskFilter.toUpperCase();
+
+    return matchQuery && matchStatus && matchRisk;
+  });
+
+  const handleStatusChange = (newStatus: IncidentRecord['status']) => {
+    if (!selectedIncident) return;
+    const updated = updateIncidentStatus(selectedIncident.id, newStatus);
+    if (updated) {
+      setSelectedIncident(updated);
+      onRefreshIncidents();
+    }
+  };
+
+  const handleAddNote = () => {
+    if (!selectedIncident || !newNoteText.trim()) return;
+    const updated = addIncidentNote(selectedIncident.id, newNoteText);
+    if (updated) {
+      setSelectedIncident(updated);
+      setNewNoteText('');
+      onRefreshIncidents();
+    }
+  };
+
+  const handleExportJson = () => {
+    const blob = new Blob([JSON.stringify(incidents, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `finshield_incidents_export_${Date.now()}.json`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handlePrintReport = (inc: IncidentRecord) => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>FinShield Incident Report - ${inc.caseNumber}</title>
+          <style>
+            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 30px; color: #1e293b; }
+            h1 { font-size: 22px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
+            .badge { display: inline-block; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; background: #fee2e2; color: #991b1b; }
+            .section { margin-top: 18px; }
+            .section-title { font-weight: bold; font-size: 14px; text-transform: uppercase; color: #64748b; margin-bottom: 6px; }
+            pre { background: #f1f5f9; padding: 12px; border-radius: 6px; font-size: 13px; font-family: monospace; }
+          </style>
+        </head>
+        <body>
+          <h1>FinShield AI Incident Case Dossier: ${inc.caseNumber}</h1>
+          <p><strong>Title:</strong> ${inc.title}</p>
+          <p><strong>Source Module:</strong> ${inc.source} | <strong>Risk Level:</strong> <span class="badge">${inc.riskLevel} (${inc.riskScore}/100)</span> | <strong>Status:</strong> ${inc.status}</p>
+          <div class="section">
+            <div class="section-title">Summary</div>
+            <p>${inc.summary}</p>
+          </div>
+          <div class="section">
+            <div class="section-title">Raw Evidentiary Payload</div>
+            <pre>${inc.rawDataSnippet}</pre>
+          </div>
+          <div class="section">
+            <div class="section-title">Recommended Countermeasures</div>
+            <ul>
+              ${inc.recommendedActions.map((a) => `<li>${a}</li>`).join('')}
+            </ul>
+          </div>
+          <footer style="margin-top: 40px; font-size: 12px; color: #94a3b8; border-top: 1px solid #cbd5e1; padding-top: 10px;">
+            Generated by FinShield AI Security Platform • National Cyber Helpline: 1930
+          </footer>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.print();
+  };
+
+  const newCount = incidents.filter((i) => i.status === 'New').length;
+  const underReviewCount = incidents.filter((i) => i.status === 'Under Review').length;
+  const resolvedCount = incidents.filter((i) => i.status === 'Resolved').length;
+
+  return (
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-3">
+            <ShieldAlert className="h-7 w-7 text-cyan-400" />
+            <span>Incident Reporting & Cyber Threat Repository</span>
+          </h2>
+          <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
+            Persistent case management, evidentiary payload logging, and automated cybercrime dossier generation.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <ThreeDButton
+            variant="secondary"
+            size="md"
+            icon={<Download className="h-4 w-4" />}
+            onClick={handleExportJson}
+          >
+            Export All Cases
+          </ThreeDButton>
+
+          <ThreeDButton
+            variant="primary"
+            size="md"
+            icon={<PlusCircle className="h-4 w-4" />}
+            onClick={onOpenCreateModal}
+          >
+            Manual Incident Entry
+          </ThreeDButton>
+        </div>
+      </div>
+
+      {/* Triage Overview DepthCards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <DepthCard glow="rose">
+          <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
+            New Unassigned Threats
+          </span>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400 mt-1">
+            {newCount}
+          </div>
+          <div className="text-xs sm:text-sm text-rose-400 font-medium mt-1">
+            Requires immediate analyst triage
+          </div>
+        </DepthCard>
+
+        <DepthCard glow="amber">
+          <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
+            Active Under Investigation
+          </span>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-amber-400 mt-1">
+            {underReviewCount}
+          </div>
+          <div className="text-xs sm:text-sm text-amber-400 font-medium mt-1">
+            In review or settlement hold
+          </div>
+        </DepthCard>
+
+        <DepthCard glow="emerald">
+          <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
+            Resolved & Remediated
+          </span>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400 mt-1">
+            {resolvedCount}
+          </div>
+          <div className="text-xs sm:text-sm text-emerald-400 font-medium mt-1">
+            Bank account freezes confirmed
+          </div>
+        </DepthCard>
+      </div>
+
+      {/* Filter and Case Stream Holographic Panel */}
+      <HolographicPanel
+        title="Incident Dossier Repository"
+        subtitle={`Showing ${filteredIncidents.length} of ${incidents.length} logged incidents`}
+        icon={<Database className="h-5 w-5 text-cyan-400" />}
+        glow="cyan"
+        headerAction={
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search case, token, source..."
+                className="rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-1.5 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="New">New</option>
+              <option value="Under Review">Under Review</option>
+              <option value="Resolved">Resolved</option>
+              <option value="False Positive">False Positive</option>
+            </select>
+
+            <select
+              value={riskFilter}
+              onChange={(e) => setRiskFilter(e.target.value)}
+              className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+            >
+              <option value="ALL">All Risk Levels</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          </div>
+        }
+      >
+        <div className="divide-y divide-slate-800/80">
+          {filteredIncidents.length === 0 ? (
+            <div className="py-12 text-center space-y-3">
+              <ShieldAlert className="h-10 w-10 text-slate-600 mx-auto" />
+              <div className="text-base font-bold text-slate-300">
+                No matching incident dossiers found.
+              </div>
+              <p className="text-xs sm:text-sm text-slate-400 max-w-sm mx-auto">
+                Run a scam analysis or transaction audit to log a new incident case into the persistent store.
+              </p>
+            </div>
+          ) : (
+            filteredIncidents.map((inc) => (
+              <div
+                key={inc.id}
+                onClick={() => setSelectedIncident(inc)}
+                className="py-4 px-2 hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1.5 flex-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="font-mono text-sm font-bold text-cyan-300">
+                      {inc.caseNumber}
+                    </span>
+                    <span className="rounded-lg bg-slate-800 px-2.5 py-0.5 text-xs font-mono text-slate-300 border border-slate-700">
+                      {inc.source}
+                    </span>
+                    <RiskBadge level={inc.riskLevel} score={inc.riskScore} size="sm" />
+                    <span
+                      className={`rounded-lg px-2.5 py-0.5 text-xs font-semibold ${
+                        inc.status === 'New'
+                          ? 'bg-rose-950/80 text-rose-300 border border-rose-500/40'
+                          : inc.status === 'Under Review'
+                          ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40'
+                          : inc.status === 'Resolved'
+                          ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40'
+                          : 'bg-slate-800 text-slate-400 border border-slate-700'
+                      }`}
+                    >
+                      {inc.status}
+                    </span>
+                  </div>
+
+                  <h4 className="text-base sm:text-lg font-bold text-white">{inc.title}</h4>
+                  <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 leading-relaxed">
+                    {inc.summary}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0 text-slate-400">
+                  <span className="text-xs font-mono text-slate-400">
+                    {new Date(inc.createdAt).toLocaleDateString()}
+                  </span>
+                  <ChevronRight className="h-5 w-5 text-cyan-400" />
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </HolographicPanel>
+
+      {/* Incident Detail Modal */}
+      {selectedIncident && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-cyan-500/40 bg-[#0c1427] p-6 shadow-2xl space-y-6">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between pb-4 border-b border-slate-800">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-base font-bold text-cyan-400">
+                    {selectedIncident.caseNumber}
+                  </span>
+                  <RiskBadge
+                    level={selectedIncident.riskLevel}
+                    score={selectedIncident.riskScore}
+                    size="md"
+                  />
+                </div>
+                <h3 className="text-xl font-bold text-white tracking-tight">
+                  {selectedIncident.title}
+                </h3>
+              </div>
+
+              <button
+                onClick={() => setSelectedIncident(null)}
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            {/* Status change selector */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#060a14] p-4">
+              <span className="text-sm font-semibold text-slate-300">Case Investigation Status:</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {(['New', 'Under Review', 'Resolved', 'False Positive'] as const).map((st) => (
+                  <button
+                    key={st}
+                    onClick={() => handleStatusChange(st)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                      selectedIncident.status === st
+                        ? 'bg-cyan-500 text-slate-950 font-bold shadow-md'
+                        : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Case Details */}
+            <div className="space-y-4 text-sm sm:text-base text-slate-200">
+              <div>
+                <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
+                  Incident Summary
+                </h5>
+                <p className="bg-slate-900/80 p-4 rounded-xl border border-slate-800 leading-relaxed text-slate-200">
+                  {selectedIncident.summary}
+                </p>
+              </div>
+
+              <div>
+                <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
+                  Raw Ingested Evidence
+                </h5>
+                <pre className="bg-[#050a17] p-4 rounded-xl border border-slate-800 font-mono text-xs sm:text-sm text-cyan-300 whitespace-pre-wrap max-h-40 overflow-y-auto">
+                  {selectedIncident.rawDataSnippet}
+                </pre>
+              </div>
+
+              {selectedIncident.detectedIndicators.length > 0 && (
+                <div>
+                  <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
+                    Flagged Security Indicators
+                  </h5>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedIncident.detectedIndicators.map((ind, i) => (
+                      <span
+                        key={i}
+                        className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-3 py-1 text-xs font-mono text-rose-300"
+                      >
+                        {ind}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
+                  Mandatory Action Directives
+                </h5>
+                <ul className="space-y-2">
+                  {selectedIncident.recommendedActions.map((act, i) => (
+                    <li
+                      key={i}
+                      className="flex items-start gap-2.5 bg-slate-900/60 p-3 rounded-xl border border-slate-800 text-xs sm:text-sm text-slate-200"
+                    >
+                      <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" />
+                      <span>{act}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Analyst Notes */}
+              <div>
+                <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
+                  Analyst Investigation Log ({selectedIncident.notes?.length || 0})
+                </h5>
+                <div className="space-y-2 mb-3 max-h-36 overflow-y-auto">
+                  {selectedIncident.notes?.map((n) => (
+                    <div
+                      key={n.id}
+                      className="rounded-lg bg-[#050a17] p-3 text-xs border border-slate-800 space-y-1"
+                    >
+                      <div className="flex items-center justify-between text-slate-400 font-mono text-[11px]">
+                        <span>{n.author}</span>
+                        <span>{new Date(n.createdAt).toLocaleTimeString()}</span>
+                      </div>
+                      <p className="text-slate-200 text-xs sm:text-sm">{n.text}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newNoteText}
+                    onChange={(e) => setNewNoteText(e.target.value)}
+                    placeholder="Append internal investigation note..."
+                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  />
+                  <ThreeDButton variant="secondary" size="sm" onClick={handleAddNote}>
+                    Append Note
+                  </ThreeDButton>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between pt-4 border-t border-slate-800">
+              <button
+                onClick={() => handlePrintReport(selectedIncident)}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
+              >
+                <Printer className="h-4 w-4" />
+                <span>Print Case Report</span>
+              </button>
+
+              <ThreeDButton
+                variant="primary"
+                size="md"
+                onClick={() => setSelectedIncident(null)}
+              >
+                Close Case Dossier
+              </ThreeDButton>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

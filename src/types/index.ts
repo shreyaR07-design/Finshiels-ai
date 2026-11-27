@@ -1,0 +1,377 @@
+export type RiskLevel = 'Low' | 'Medium' | 'High' | 'Critical';
+
+export type ScamClassification = 'Safe' | 'Suspicious' | 'High Risk';
+
+export type ScamIndicatorCategory =
+  | 'Suspicious Words'
+  | 'Urgency Tactics'
+  | 'Fake Rewards'
+  | 'Impersonation'
+  | 'Payment Requests';
+
+export interface ScamIndicator {
+  category: ScamIndicatorCategory | string;
+  flaggedText: string;
+  explanation: string;
+  severity: RiskLevel;
+}
+
+export interface ScamAnalysisResult {
+  classification: ScamClassification;
+  riskCategory: RiskLevel;
+  riskScore: number;
+  summary: string;
+  detectedIndicators: ScamIndicator[];
+  suspiciousKeywords?: string[];
+  recommendedActions: string[];
+  safeToEngage: boolean;
+  scamTypeDetected: string;
+  aiPowered?: boolean;
+  modelName?: string;
+  timestamp: string;
+  sourceText?: string;
+}
+
+export interface ScamScanHistoryEntry {
+  id: string;
+  channel: string;
+  messageText: string;
+  result: ScamAnalysisResult;
+  scannedAt: string;
+}
+
+export interface TransactionRecord {
+  id: string;
+  timestamp: string;
+  accountId: string;
+  recipientId: string;
+  amount: number;
+  currency: string;
+  type: 'P2P_TRANSFER' | 'CARD_PURCHASE' | 'UPI_COLLECT' | 'CRYPTO_EXCHANGE' | 'ATM_WITHDRAWAL' | 'ONLINE_GATEWAY';
+  status: 'COMPLETED' | 'FLAGGED' | 'BLOCKED' | 'PENDING';
+  riskScore: number;
+  riskLevel: RiskLevel;
+  riskFactors: string[];
+  flagged: boolean;
+  deviceCity?: string;
+}
+
+export interface TransactionAnalysisSummary {
+  datasetName: string;
+  totalTransactions: number;
+  flaggedCount: number;
+  totalFlaggedAmount: number;
+  totalVolume: number;
+  avgRiskScore: number;
+  riskDistribution: {
+    Low: number;
+    Medium: number;
+    High: number;
+    Critical: number;
+  };
+  anomaliesDetected: {
+    type: string;
+    count: number;
+    description: string;
+  }[];
+  records: TransactionRecord[];
+}
+
+export interface UrlIndicator {
+  name: string;
+  detail: string;
+  level: 'safe' | 'warning' | 'danger';
+}
+
+export interface UrlScanResult {
+  url: string;
+  domain: string;
+  isHttps: boolean;
+  hasIpHost: boolean;
+  suspiciousTld: boolean;
+  brandImpersonation?: string;
+  riskScore: number;
+  riskCategory: RiskLevel;
+  indicators: UrlIndicator[];
+  recommendedActions: string[];
+  scannedAt: string;
+  safeToVisit: boolean;
+}
+
+export interface UpiSafetyCheck {
+  riskCategory: RiskLevel;
+  riskScore: number;
+  isCollectRequestScam: boolean;
+  signalsFound: {
+    title: string;
+    detail: string;
+    criticality: RiskLevel;
+  }[];
+  verificationSteps: string[];
+  ruleViolations: string[];
+  guidance: string;
+}
+
+export interface UpiScenario {
+  id: string;
+  title: string;
+  category: string;
+  promptText: string;
+  attackerTechnique: string;
+  warningSigns: string[];
+  explanation: string;
+  safeAction: string;
+}
+
+export interface ScreenshotAnalysisResult {
+  extractedText: string;
+  riskCategory: RiskLevel;
+  riskScore: number;
+  summary: string;
+  detectedIndicators: ScamIndicator[];
+  recommendedActions: string[];
+  aiPowered?: boolean;
+  extractedViaOcr: boolean;
+  scamTypeDetected?: string;
+}
+
+export interface CopilotMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+  aiPowered?: boolean;
+}
+
+export interface IncidentNote {
+  id: string;
+  text: string;
+  createdAt: string;
+  author: string;
+}
+
+export interface IncidentRecord {
+  id: string;
+  caseNumber: string;
+  title: string;
+  source: 'Message Scanner' | 'Transaction CSV' | 'URL Scanner' | 'UPI Assistant' | 'Screenshot OCR' | 'Manual Report' | 'FinShield Secure Pay';
+  riskLevel: RiskLevel;
+  riskScore: number;
+  status: 'New' | 'Under Review' | 'Resolved' | 'False Positive';
+  summary: string;
+  rawDataSnippet: string;
+  detectedIndicators: string[];
+  recommendedActions: string[];
+  notes: IncidentNote[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SimulatorOption {
+  id: string;
+  label: string;
+  isCorrect: boolean;
+  feedback: string;
+  riskImpact: 'Safe' | 'Compromised' | 'High Risk';
+}
+
+export interface SimulatorScenario {
+  id: string;
+  title: string;
+  category: 'UPI Fraud' | 'Phishing Message' | 'Impersonation Call' | 'Investment Ponzi' | 'Fake Delivery Link';
+  difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
+  scenarioText: string;
+  senderInfo: string;
+  metadata: {
+    channel: string;
+    claimedEntity: string;
+    urgencyTime: string;
+  };
+  options: SimulatorOption[];
+  lessonOutcome: string;
+  keyRule: string;
+}
+
+export interface ModelBenchmark {
+  evaluated: boolean;
+  datasetName: string;
+  sampleSize: number;
+  evaluatedAt: string;
+  precision: number;
+  recall: number;
+  f1Score: number;
+  falsePositiveRate: number;
+  confusionMatrix: {
+    truePositives: number;
+    falsePositives: number;
+    trueNegatives: number;
+    falseNegatives: number;
+  };
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  level: RiskLevel | 'Info';
+  timestamp: string;
+  read: boolean;
+  linkModule?: string;
+}
+
+export type SecurePayRiskVerdict = 'Low Risk' | 'Suspicious' | 'High Risk';
+
+export type SecurePayTransactionStatus = 'Successful' | 'Failed' | 'Pending';
+
+export interface UpiQrParsedDetails {
+  rawUri: string;
+  upiId: string;
+  recipientName?: string;
+  amount?: string;
+  currency?: string;
+  transactionNote?: string;
+  merchantCode?: string;
+  transactionRef?: string;
+  mode?: string;
+  source: 'qr_camera' | 'qr_image' | 'qr_uri' | 'manual';
+  isVerifiedQrFormat: boolean;
+}
+
+export interface UpiWarningItem {
+  category: string;
+  title: string;
+  explanation: string;
+  severity: RiskLevel;
+  evidenceSource: 'Fraud Database' | 'Pattern Analysis' | 'AI Risk Estimate';
+}
+
+export interface UpiFraudDatabaseEntry {
+  upiId: string;
+  reportCount: number;
+  category: string;
+  reportedReason: string;
+  lastReported: string;
+  severity: RiskLevel;
+}
+
+export interface UpiScoreBreakdownEntry {
+  factor: string;
+  points: number;
+  reason: string;
+  source: 'Baseline Uncertainty' | 'Fraud Database' | 'Pattern Analysis' | 'AI Risk Estimate';
+}
+
+export interface UpiPaymentRiskAnalysis {
+  upiId: string;
+  recipientName?: string;
+  amount: number;
+  transactionNote?: string;
+  riskScore: number;
+  riskCategory: RiskLevel;
+  verdict: SecurePayRiskVerdict;
+  paymentBlocked: boolean;
+  databaseMatch: {
+    matched: boolean;
+    matchType?: 'exact' | 'keyword_pattern';
+    reportCount?: number;
+    reportedReason?: string;
+    lastReported?: string;
+  };
+  verifiedFacts: string[];
+  verifiedInformation: string[];
+  unverifiedInformation: string[];
+  scoreBreakdown: UpiScoreBreakdownEntry[];
+  warnings: UpiWarningItem[];
+  aiSummary: string;
+  recommendedActions: string[];
+  aiPowered: boolean;
+  modelName?: string;
+  unreportedDisclaimer: string;
+  analyzedAt: string;
+}
+
+export interface SecurePayTransactionRecord {
+  id: string;
+  utrOrTxnId: string;
+  upiId: string;
+  recipientName?: string;
+  amount: number;
+  currency: string;
+  transactionNote?: string;
+  status: SecurePayTransactionStatus;
+  providerMode:
+    | 'UPI App Intent (External)'
+    | 'Demo Sandbox Provider'
+    | 'Manual UTR Record'
+    | 'Cashfree Test Gateway';
+  riskScore: number;
+  verdict: SecurePayRiskVerdict;
+  providerMessage: string;
+  isDemo: boolean;
+  cashfreeOrderId?: string;
+  cfOrderId?: string;
+  cfPaymentId?: string;
+  paymentMethod?: string;
+  backendVerified?: boolean;
+  webhookVerified?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CashfreeConfigStatus {
+  configured: boolean;
+  environment: 'sandbox';
+}
+
+export interface CashfreeCreateOrderResponse {
+  orderId: string;
+  cfOrderId: string;
+  paymentSessionId: string;
+  orderStatus: string;
+  amount: number;
+  currency: 'INR';
+  environment: 'sandbox';
+}
+
+export interface CashfreeVerifyOrderResponse {
+  orderId: string;
+  cfOrderId: string;
+  upiId?: string;
+  recipientName?: string;
+  transactionNote?: string;
+  status: SecurePayTransactionStatus;
+  cashfreeOrderStatus: string;
+  cfPaymentId?: string;
+  paymentMethod?: string;
+  paymentMessage: string;
+  amount: number;
+  currency: string;
+  serverVerified?: boolean;
+  webhookVerified: boolean;
+  webhookEventType?: string;
+  verifiedAt: string;
+  environment: 'sandbox';
+}
+
+export interface CashfreeServerTransaction {
+  orderId: string;
+  cfOrderId?: string;
+  amount: number;
+  currency: 'INR';
+  upiId: string;
+  recipientName?: string;
+  transactionNote?: string;
+  status: SecurePayTransactionStatus;
+  cashfreeOrderStatus: string;
+  cfPaymentId?: string;
+  paymentMethod?: string;
+  paymentMessage: string;
+  serverVerified: boolean;
+  webhookVerified: boolean;
+  webhookEventType?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+
+
