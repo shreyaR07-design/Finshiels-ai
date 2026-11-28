@@ -14,6 +14,19 @@ import {
 } from './src/services/securePayRiskLogic';
 import { analyzeMessageHeuristically } from './src/services/scamHeuristics';
 import { generateRuleBasedCopilotReply } from './src/services/copilotFallback';
+import { helpCenterRouter } from './src/server/helpCenterService';
+import {
+  extractSessionFromRequest,
+  requireSession,
+  verifyCsrfIfCookieAuth,
+} from './src/server/sessionAuth';
+import {
+  getPaymentRecordRowByProviderOrderId,
+  listUserCashfreePaymentRecords,
+  PaymentLifecycleStatus,
+  paymentsRouter,
+  upsertCashfreePaymentRecordInDb,
+} from './src/server/paymentService';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -949,15 +962,20 @@ app.post('/api/gemini/copilot-chat', async (req: Request, res: Response) => {
   }
 
   const systemInstruction = `You are FinShield Copilot, an expert financial fraud prevention and cybersecurity advisory assistant built into the FinShield AI platform.
-You answer general and specific questions about:
-- Financial scams, social engineering, phishing SMS/emails, deepfake/digital arrest extortion, fake job/investment traps
+You answer natural-language questions and follow-ups about:
 - UPI & QR payment safety, collect request scams, reverse-PIN tricks, and merchant verification
-- Banking cybersecurity hygiene, device APK/RAT defense, password/OTP safety, and reporting fraud (India 1930 / cybercrime.gov.in, bank chargeback desks)
-- How to use FinShield AI's 9 security modules.
+- Phishing links, smishing/vishing, malicious APKs, and remote-access tools (AnyDesk/TeamViewer)
+- Scam messages (SMS, WhatsApp, Telegram, email), fake police/digital arrest extortion, fake job/investment traps
+- Fake websites, lookalike/typosquatted domains, SSL misconceptions, and checkout safety
+- Transaction safety, unauthorized debits, card fraud, OTP fraud, call-forwarding/SIM-swap defense
+- Financial cybersecurity, account security, 2FA/password hygiene, and reporting fraud (India 1930 / cybercrime.gov.in, bank chargeback desks)
+- How to use FinShield AI's 10 security modules (including 10. Help Center).
 
-IMPORTANT COMPLIANCE RULES:
+IMPORTANT COMPLIANCE & CONVERSATION RULES:
 - Clearly remember you are an educational and advisory assistant, not a bank or law enforcement authority.
 - Never ask users to share confidential credentials (UPI PIN, OTP, CVV, NetBanking passwords).
+- Maintain conversation context across follow-up questions.
+- When a user's question is vague or unclear, ask 2-3 brief, practical clarifying questions before guessing.
 - If money was already sent or stolen, instruct them immediately to call official cybercrime helplines (1930 in India, cybercrime.gov.in, or their local agency) and freeze accounts via their official bank app.
 - Be practical, accurate, reassuring, and well-structured with clear bullet points.
 ${incidentContext ? `\nActive incident context in workspace:\n${JSON.stringify(incidentContext).slice(0, 3000)}` : ''}`;
@@ -1893,6 +1911,7 @@ type ServerHandoffStatus =
 
 interface ServerHandoffSession {
   handoffId: string;
+  ownerUserId?: string;
   upiId: string;
   effectiveVpa: string;
   inputType: 'vpa' | 'mobile';
@@ -1947,8 +1966,8 @@ function timingSafeHexEquals(aHex: string, bHex: string): boolean {
 function toPublicHandoffSession(
   session: ServerHandoffSession,
   overrideHandoffUrl?: string
-): Omit<ServerHandoffSession, 'tokenHash' | 'claimProofHash'> {
-  const { tokenHash: _th, claimProofHash: _cph, ...publicFields } = session;
+): Omit<ServerHandoffSession, 'tokenHash' | 'claimProofHash' | 'ownerUserId'> {
+  const { tokenHash: _th, claimProofHash: _cph, ownerUserId: _uid, ...publicFields } = session;
   return {
     ...publicFields,
     ...(overrideHandoffUrl ? { handoffUrl: overrideHandoffUrl } : {}),
@@ -2024,6 +2043,12 @@ function resolvePublicBaseOrigin(req: Request): string {
 }
 
 app.post('/api/secure-pay/handoff', (req: Request, res: Response) => {
+  if (!verifyCsrfIfCookieAuth(req)) {
+    return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
+  }
+  const activeSession = requireSession(req, res);
+  if (!activeSession) return;
+
   const body = req.body ?? {};
   const sensitiveField = findProhibitedSensitiveField(body);
   if (sensitiveField) {
@@ -2102,6 +2127,7 @@ app.post('/api/secure-pay/handoff', (req: Request, res: Response) => {
 
   const session: ServerHandoffSession = {
     handoffId,
+    ownerUserId: activeSession.userId,
     upiId: deterministicCheck.cleanUpiId,
     effectiveVpa: deterministicCheck.effectiveVpa,
     inputType: deterministicCheck.inputType,
@@ -2236,6 +2262,23 @@ app.get('/api/secure-pay/handoff/:id', (req: Request, res: Response) => {
     persistHandoffDb();
     return res.status(410).json({ error: 'Mobile handoff session has expired. Create a new handoff.', code: 'HANDOFF_EXPIRED' });
   }
+
+  const reqSession = extractSessionFromRequest(req);
+  const headerClaim =
+    typeof req.headers['x-handoff-claim'] === 'string' ? req.headers['x-handoff-claim'].trim() : '';
+  const hasOwnerSession =
+    Boolean(session.ownerUserId) && Boolean(reqSession && reqSession.userId === session.ownerUserId);
+  const hasValidClaim =
+    Boolean(headerClaim && session.claimProofHash) &&
+    timingSafeHexEquals(sha256Hex(headerClaim), session.claimProofHash!);
+
+  if (session.ownerUserId && !hasOwnerSession && !hasValidClaim) {
+    return res.status(403).json({
+      error: 'Access denied: only the originating session or claimed mobile device can inspect this handoff.',
+      code: 'FORBIDDEN',
+    });
+  }
+
   return res.json({ session: toPublicHandoffSession(session) });
 });
 
@@ -2323,6 +2366,7 @@ type ServerDirectIntentStatus =
 
 interface ServerDirectIntentSession {
   intentId: string;
+  ownerUserId?: string;
   upiId: string;
   effectiveVpa: string;
   inputType: 'vpa' | 'mobile';
@@ -2341,6 +2385,13 @@ interface ServerDirectIntentSession {
   createdAt: string;
   updatedAt: string;
   expiresAt: string;
+}
+
+function toPublicDirectIntent(
+  intent: ServerDirectIntentSession
+): Omit<ServerDirectIntentSession, 'ownerUserId'> {
+  const { ownerUserId: _uid, ...publicFields } = intent;
+  return publicFields;
 }
 
 const VALID_DIRECT_INTENT_STATUSES = new Set<ServerDirectIntentStatus>([
@@ -2394,6 +2445,12 @@ function persistDirectIntentsDb(): void {
 loadDirectIntentsDb();
 
 app.post('/api/secure-pay/intents', (req: Request, res: Response) => {
+  if (!verifyCsrfIfCookieAuth(req)) {
+    return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
+  }
+  const activeSession = requireSession(req, res);
+  if (!activeSession) return;
+
   const body = req.body ?? {};
   const sensitiveField = findProhibitedSensitiveField(body);
   if (sensitiveField) {
@@ -2490,6 +2547,7 @@ app.post('/api/secure-pay/intents', (req: Request, res: Response) => {
 
   const intent: ServerDirectIntentSession = {
     intentId,
+    ownerUserId: activeSession.userId,
     upiId: deterministicCheck.cleanUpiId,
     effectiveVpa: deterministicCheck.effectiveVpa,
     inputType: deterministicCheck.inputType,
@@ -2521,10 +2579,13 @@ app.post('/api/secure-pay/intents', (req: Request, res: Response) => {
   directIntentSessionsStore.set(intentId, intent);
   persistDirectIntentsDb();
 
-  return res.status(201).json({ intent });
+  return res.status(201).json({ intent: toPublicDirectIntent(intent) });
 });
 
 app.get('/api/secure-pay/intents/:id', (req: Request, res: Response) => {
+  const activeSession = requireSession(req, res);
+  if (!activeSession) return;
+
   const intentId = String(req.params.id || '').trim();
   if (!/^INT_[A-F0-9]{12}$/.test(intentId)) {
     return res.status(400).json({ error: 'Invalid Direct UPI intent ID format.', code: 'INVALID_INTENT_ID' });
@@ -2538,10 +2599,22 @@ app.get('/api/secure-pay/intents/:id', (req: Request, res: Response) => {
     persistDirectIntentsDb();
     return res.status(410).json({ error: 'Direct UPI intent session has expired.', code: 'INTENT_EXPIRED' });
   }
-  return res.json({ intent });
+  if (intent.ownerUserId && intent.ownerUserId !== activeSession.userId) {
+    return res.status(403).json({
+      error: 'Access denied: you can only inspect your own UPI intent sessions.',
+      code: 'FORBIDDEN',
+    });
+  }
+  return res.json({ intent: toPublicDirectIntent(intent) });
 });
 
 app.patch('/api/secure-pay/intents/:id', (req: Request, res: Response) => {
+  if (!verifyCsrfIfCookieAuth(req)) {
+    return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
+  }
+  const activeSession = requireSession(req, res);
+  if (!activeSession) return;
+
   const sensitiveField = findProhibitedSensitiveField(req.body);
   if (sensitiveField) {
     return res.status(400).json({
@@ -2557,6 +2630,12 @@ app.patch('/api/secure-pay/intents/:id', (req: Request, res: Response) => {
   const intent = directIntentSessionsStore.get(intentId);
   if (!intent || Date.parse(intent.expiresAt) <= Date.now()) {
     return res.status(404).json({ error: 'Direct UPI intent session not found or expired.', code: 'INTENT_NOT_FOUND' });
+  }
+  if (intent.ownerUserId && intent.ownerUserId !== activeSession.userId) {
+    return res.status(403).json({
+      error: 'Access denied: you can only update your own UPI intent sessions.',
+      code: 'FORBIDDEN',
+    });
   }
 
   const { status, selectedApp, utrRef, statusMessage } = req.body ?? {};
@@ -2597,7 +2676,7 @@ app.patch('/api/secure-pay/intents/:id', (req: Request, res: Response) => {
   directIntentSessionsStore.set(intentId, updated);
   persistDirectIntentsDb();
 
-  return res.json({ intent: updated });
+  return res.json({ intent: toPublicDirectIntent(updated) });
 });
 
 // =============================================================================
@@ -2609,16 +2688,25 @@ const CASHFREE_API_VERSION = '2025-01-01';
 const CASHFREE_DB_DIR = path.resolve(__dirname, 'data');
 const CASHFREE_DB_FILE = path.join(CASHFREE_DB_DIR, 'cashfree-transactions.json');
 
-type CashfreeMappedStatus = 'Successful' | 'Failed' | 'Pending' | 'Cancelled';
+type CashfreeMappedStatus =
+  | 'Successful'
+  | 'Failed'
+  | 'Pending Verification'
+  | 'Awaiting Payment'
+  | 'Cancelled';
 
 interface CashfreeStoredOrder {
   orderId: string;
+  userId?: string;
+  paymentRecordId?: string;
   cfOrderId?: string;
   amount: number;
   currency: 'INR';
   upiId: string;
   recipientName?: string;
   transactionNote?: string;
+  riskScore?: number;
+  riskClassification?: 'Low Risk' | 'Suspicious' | 'High Risk';
   status: CashfreeMappedStatus;
   cashfreeOrderStatus: string;
   cfPaymentId?: string;
@@ -2698,9 +2786,11 @@ function findProhibitedSensitiveField(payload: unknown): string | null {
 }
 
 function getCashfreeEnvironment(): 'sandbox' | 'production' {
-  return process.env.CASHFREE_ENV?.trim().toLowerCase() === 'production'
-    ? 'production'
-    : 'sandbox';
+  const raw =
+    process.env.CASHFREE_ENVIRONMENT?.trim() ||
+    process.env.CASHFREE_ENV?.trim() ||
+    '';
+  return raw.toLowerCase() === 'production' ? 'production' : 'sandbox';
 }
 
 function getCashfreeApiBase(env: 'sandbox' | 'production'): string {
@@ -2860,7 +2950,7 @@ function mapCashfreeOrderAndPaymentsStatus(
   }
 
   return {
-    status: 'Pending',
+    status: list.length > 0 ? 'Pending Verification' : 'Awaiting Payment',
     cashfreeOrderStatus: orderStatus,
     cfPaymentId,
     paymentMethod: paymentGroup,
@@ -2878,24 +2968,58 @@ app.get('/api/cashfree/config', (_req: Request, res: Response) => {
     configured: Boolean(creds),
     environment,
     missingVars: getCashfreeMissingEnvVars(),
+    webhookSecretConfigured: Boolean(
+      process.env.CASHFREE_WEBHOOK_SECRET?.trim() || creds?.secretKey
+    ),
   });
 });
 
-// Server-verified Cashfree transactions from persistent DB (only returns verified transactions)
-app.get('/api/cashfree/transactions', (_req: Request, res: Response) => {
-  const verifiedRecords = Array.from(cashfreeOrdersStore.values())
-    .filter((entry) => entry.serverVerified || entry.webhookVerified)
-    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-    .slice(0, 30);
+// Server-verified Cashfree transactions from SQLite DB (scoped strictly to current user/session)
+app.get('/api/cashfree/transactions', (req: Request, res: Response) => {
+  const activeSession = requireSession(req, res);
+  if (!activeSession) return;
+
+  const records = listUserCashfreePaymentRecords(activeSession.userId).map((rec) => ({
+    orderId: rec.providerOrderId || rec.id,
+    cfOrderId: rec.cfOrderId,
+    amount: rec.amount,
+    currency: 'INR' as const,
+    upiId: rec.recipientUpiId,
+    recipientName: rec.recipientName,
+    transactionNote: rec.paymentNote,
+    status: rec.paymentStatus,
+    cashfreeOrderStatus:
+      rec.paymentStatus === 'Successful'
+        ? 'PAID'
+        : rec.paymentStatus === 'Failed'
+          ? 'FAILED'
+          : rec.paymentStatus === 'Cancelled'
+            ? 'CANCELLED'
+            : 'ACTIVE',
+    cfPaymentId: rec.cfPaymentId,
+    paymentMethod: rec.providerPaymentMethod,
+    paymentMessage: rec.statusMessage || `Cashfree status: ${rec.paymentStatus}`,
+    serverVerified: rec.serverVerified,
+    webhookVerified: rec.webhookVerified,
+    webhookEventType: rec.webhookEventType,
+    createdAt: rec.createdAt,
+    updatedAt: rec.updatedAt,
+  }));
 
   return res.json({
-    transactions: verifiedRecords,
+    transactions: records,
     environment: getCashfreeEnvironment(),
   });
 });
 
-// Create Cashfree Payment Order (Sandbox / TEST environment)
+// Create Cashfree Payment Order (Sandbox / Production based on server env)
 app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
+  if (!verifyCsrfIfCookieAuth(req)) {
+    return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
+  }
+  const activeSession = requireSession(req, res);
+  if (!activeSession) return;
+
   const body = req.body ?? {};
 
   const sensitiveField = findProhibitedSensitiveField(body);
@@ -2908,12 +3032,14 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
   }
 
   const {
+    paymentRecordId,
     upiId,
     preferredPspHandle,
     recipientName,
     amount,
     transactionNote,
     verdict,
+    riskScore,
     confirmedByUser,
     suspiciousReviewConfirmed,
     customerName,
@@ -3057,23 +3183,56 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
     }
 
     const nowIso = new Date().toISOString();
+    const resolvedOrderId = String(cfData.order_id || orderId);
+    const resolvedCfOrderId = cfData.cf_order_id ? String(cfData.cf_order_id) : undefined;
+    const resolvedScore = Number.isFinite(Number(riskScore))
+      ? Math.max(0, Math.min(100, Math.round(Number(riskScore))))
+      : deterministicCheck.deterministicScore;
+    const resolvedClassification =
+      verdict === 'Suspicious' ? 'Suspicious' : 'Low Risk';
+    const cleanRecipName =
+      typeof recipientName === 'string' && recipientName.trim()
+        ? recipientName.trim().slice(0, 100)
+        : undefined;
+    const cleanPayNote =
+      typeof transactionNote === 'string' && transactionNote.trim()
+        ? transactionNote.trim().slice(0, 140)
+        : undefined;
+
+    const dbRecord = upsertCashfreePaymentRecordInDb({
+      paymentRecordId: typeof paymentRecordId === 'string' ? paymentRecordId.trim() : undefined,
+      userId: activeSession.userId,
+      providerOrderId: resolvedOrderId,
+      cfOrderId: resolvedCfOrderId,
+      recipientUpiId: deterministicCheck.effectiveVpa,
+      recipientName: cleanRecipName,
+      amount: numericAmount,
+      paymentNote: cleanPayNote,
+      riskScore: resolvedScore,
+      riskClassification: resolvedClassification,
+      paymentStatus: 'Awaiting Payment',
+      statusMessage:
+        'Cashfree order created on server. Awaiting hosted checkout completion and server-side verification.',
+      serverVerified: false,
+      webhookVerified: false,
+    });
+
     const storedRecord: CashfreeStoredOrder = {
-      orderId: String(cfData.order_id || orderId),
-      cfOrderId: cfData.cf_order_id ? String(cfData.cf_order_id) : undefined,
+      orderId: resolvedOrderId,
+      userId: activeSession.userId,
+      paymentRecordId: dbRecord?.id,
+      cfOrderId: resolvedCfOrderId,
       amount: numericAmount,
       currency: 'INR',
       upiId: deterministicCheck.cleanUpiId,
-      recipientName:
-        typeof recipientName === 'string' && recipientName.trim()
-          ? recipientName.trim().slice(0, 100)
-          : undefined,
-      transactionNote:
-        typeof transactionNote === 'string' && transactionNote.trim()
-          ? transactionNote.trim().slice(0, 140)
-          : undefined,
-      status: 'Pending',
+      recipientName: cleanRecipName,
+      transactionNote: cleanPayNote,
+      riskScore: resolvedScore,
+      riskClassification: resolvedClassification,
+      status: 'Awaiting Payment',
       cashfreeOrderStatus: String(cfData.order_status || 'ACTIVE'),
-      paymentMessage: 'Cashfree order created. Awaiting payment completion and server-side verification.',
+      paymentMessage:
+        'Cashfree order created. Awaiting hosted checkout completion and server-side verification.',
       serverVerified: false,
       webhookVerified: false,
       createdAt: nowIso,
@@ -3083,6 +3242,7 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
     persistCashfreeDb();
 
     return res.json({
+      paymentRecordId: dbRecord?.id,
       orderId: storedRecord.orderId,
       cfOrderId: storedRecord.cfOrderId || '',
       paymentSessionId: String(cfData.payment_session_id),
@@ -3101,8 +3261,11 @@ app.post('/api/cashfree/create-order', async (req: Request, res: Response) => {
   }
 });
 
-// Verify payment status directly with Cashfree Sandbox backend API
+// Verify payment status directly with Cashfree backend API (scoped to owning session)
 app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Response) => {
+  const activeSession = requireSession(req, res);
+  if (!activeSession) return;
+
   const orderId = String(req.params.orderId || '').trim();
   if (!/^[A-Za-z0-9_-]{6,64}$/.test(orderId)) {
     return res.status(400).json({
@@ -3111,11 +3274,21 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
     });
   }
 
+  const existingDbRow = getPaymentRecordRowByProviderOrderId(orderId);
+  const existing = cashfreeOrdersStore.get(orderId);
+  const ownerId = existingDbRow?.user_id || existing?.userId;
+  if (ownerId && ownerId !== activeSession.userId) {
+    return res.status(403).json({
+      error: 'Access denied: you can only verify your own Cashfree orders.',
+      code: 'FORBIDDEN',
+    });
+  }
+
   const creds = getCashfreeCredentials();
   if (!creds) {
     return res.status(500).json({
       error:
-        'Cashfree Sandbox credentials (CASHFREE_APP_ID and CASHFREE_SECRET_KEY) are not configured on the server.',
+        'Cashfree credentials (CASHFREE_APP_ID and CASHFREE_SECRET_KEY) are not configured on the server.',
       code: 'CASHFREE_NOT_CONFIGURED',
     });
   }
@@ -3153,45 +3326,84 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
     const paymentsList = Array.isArray(paymentsJson) ? paymentsJson : [];
 
     const mapped = mapCashfreeOrderAndPaymentsStatus(orderData.order_status, paymentsList);
-    const existing = cashfreeOrdersStore.get(orderId);
 
     // Preserve verified webhook terminal status if Cashfree API has not yet propagated it
     const finalStatus: CashfreeMappedStatus =
       mapped.status === 'Successful' ||
-      (existing?.webhookVerified && existing.status === 'Successful')
+      (existing?.webhookVerified && existing.status === 'Successful') ||
+      (existingDbRow?.webhook_verified === 1 && existingDbRow.payment_status === 'Successful')
         ? 'Successful'
         : mapped.status === 'Cancelled' ||
-            (existing?.webhookVerified && existing.status === 'Cancelled')
+            (existing?.webhookVerified && existing.status === 'Cancelled') ||
+            (existingDbRow?.webhook_verified === 1 && existingDbRow.payment_status === 'Cancelled')
           ? 'Cancelled'
           : mapped.status === 'Failed' ||
-              (existing?.webhookVerified && existing.status === 'Failed')
+              (existing?.webhookVerified && existing.status === 'Failed') ||
+              (existingDbRow?.webhook_verified === 1 && existingDbRow.payment_status === 'Failed')
             ? 'Failed'
-            : 'Pending';
+            : mapped.status;
 
     const nowIso = new Date().toISOString();
+    const resolvedUpi =
+      existingDbRow?.recipient_upi_id || existing?.upiId || 'cashfree-checkout@upi';
+    const resolvedName =
+      existingDbRow?.recipient_name || existing?.recipientName || undefined;
+    const resolvedNote =
+      existingDbRow?.payment_note || existing?.transactionNote || undefined;
+    const resolvedScore = existingDbRow?.risk_score ?? existing?.riskScore ?? 10;
+    const resolvedClass =
+      existingDbRow?.risk_classification === 'Suspicious' ||
+      existing?.riskClassification === 'Suspicious'
+        ? 'Suspicious'
+        : 'Low Risk';
+
+    const dbUpdated = upsertCashfreePaymentRecordInDb({
+      userId: activeSession.userId,
+      providerOrderId: String(orderData.order_id || orderId),
+      cfOrderId: orderData.cf_order_id ? String(orderData.cf_order_id) : existing?.cfOrderId,
+      cfPaymentId: mapped.cfPaymentId || existing?.cfPaymentId,
+      providerPaymentMethod: mapped.paymentMethod || existing?.paymentMethod,
+      recipientUpiId: resolvedUpi,
+      recipientName: resolvedName,
+      amount: Number(orderData.order_amount ?? existing?.amount ?? existingDbRow?.amount ?? 0),
+      paymentNote: resolvedNote,
+      riskScore: resolvedScore,
+      riskClassification: resolvedClass,
+      paymentStatus: finalStatus as PaymentLifecycleStatus,
+      statusMessage: mapped.paymentMessage,
+      serverVerified: true,
+      webhookVerified: Boolean(existing?.webhookVerified || existingDbRow?.webhook_verified),
+      webhookEventType: existing?.webhookEventType || existingDbRow?.webhook_event_type || undefined,
+    });
+
     const updatedRecord: CashfreeStoredOrder = {
       orderId: String(orderData.order_id || orderId),
+      userId: activeSession.userId,
+      paymentRecordId: dbUpdated?.id || existing?.paymentRecordId,
       cfOrderId: orderData.cf_order_id ? String(orderData.cf_order_id) : existing?.cfOrderId,
       amount: Number(orderData.order_amount ?? existing?.amount ?? 0),
       currency: 'INR',
-      upiId: existing?.upiId || 'cashfree-checkout@upi',
-      recipientName: existing?.recipientName,
-      transactionNote: existing?.transactionNote,
+      upiId: resolvedUpi,
+      recipientName: resolvedName,
+      transactionNote: resolvedNote,
+      riskScore: resolvedScore,
+      riskClassification: resolvedClass,
       status: finalStatus,
       cashfreeOrderStatus: mapped.cashfreeOrderStatus,
       cfPaymentId: mapped.cfPaymentId || existing?.cfPaymentId,
       paymentMethod: mapped.paymentMethod || existing?.paymentMethod,
       paymentMessage: mapped.paymentMessage,
       serverVerified: true,
-      webhookVerified: Boolean(existing?.webhookVerified),
-      webhookEventType: existing?.webhookEventType,
-      createdAt: existing?.createdAt || nowIso,
+      webhookVerified: Boolean(existing?.webhookVerified || existingDbRow?.webhook_verified),
+      webhookEventType: existing?.webhookEventType || existingDbRow?.webhook_event_type || undefined,
+      createdAt: existing?.createdAt || dbUpdated?.createdAt || nowIso,
       updatedAt: nowIso,
     };
     cashfreeOrdersStore.set(orderId, updatedRecord);
     persistCashfreeDb();
 
     return res.json({
+      paymentRecordId: dbUpdated?.id,
       orderId: updatedRecord.orderId,
       cfOrderId: updatedRecord.cfOrderId || '',
       upiId: updatedRecord.upiId,
@@ -3213,7 +3425,7 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
   } catch (err: any) {
     console.error('Cashfree verify order network error:', err);
     return res.status(500).json({
-      error: 'Network error while verifying order status with Cashfree Sandbox.',
+      error: 'Network error while verifying order status with Cashfree.',
       code: 'CASHFREE_NETWORK_ERROR',
     });
   }
@@ -3222,7 +3434,8 @@ app.get('/api/cashfree/verify-order/:orderId', async (req: Request, res: Respons
 // Cashfree Webhook Receiver with HMAC-SHA256 Signature Verification
 app.post('/api/cashfree/webhook', (req: Request, res: Response) => {
   const creds = getCashfreeCredentials();
-  if (!creds) {
+  const webhookSecret = process.env.CASHFREE_WEBHOOK_SECRET?.trim() || creds?.secretKey || '';
+  if (!webhookSecret) {
     return res.status(500).json({
       error: 'Cashfree webhook secret is not configured on the server.',
       code: 'CASHFREE_NOT_CONFIGURED',
@@ -3247,7 +3460,7 @@ app.post('/api/cashfree/webhook', (req: Request, res: Response) => {
   }
 
   const expectedSignature = crypto
-    .createHmac('sha256', creds.secretKey)
+    .createHmac('sha256', webhookSecret)
     .update(`${timestampHeader}${rawBody}`)
     .digest('base64');
 
@@ -3272,7 +3485,7 @@ app.post('/api/cashfree/webhook', (req: Request, res: Response) => {
 
   if (orderId && /^[A-Za-z0-9_-]{6,64}$/.test(orderId)) {
     const paymentStatus = String(paymentInfo?.payment_status || '').toUpperCase();
-    let mappedStatus: CashfreeMappedStatus = 'Pending';
+    let mappedStatus: CashfreeMappedStatus = 'Pending Verification';
 
     if (eventType === 'PAYMENT_SUCCESS_WEBHOOK' || paymentStatus === 'SUCCESS') {
       mappedStatus = 'Successful';
@@ -3290,15 +3503,55 @@ app.post('/api/cashfree/webhook', (req: Request, res: Response) => {
     }
 
     const existing = cashfreeOrdersStore.get(orderId);
+    const existingDbRow = getPaymentRecordRowByProviderOrderId(orderId);
     const nowIso = new Date().toISOString();
+    const webhookMsg =
+      typeof paymentInfo?.payment_message === 'string' && paymentInfo.payment_message.trim()
+        ? paymentInfo.payment_message.trim()
+        : `Verified Cashfree webhook (${eventType || paymentStatus}).`;
+    const resolvedPaymentGroup = paymentInfo?.payment_group
+      ? String(paymentInfo.payment_group).toUpperCase()
+      : existing?.paymentMethod || existingDbRow?.provider_payment_method || undefined;
+    const resolvedCfPaymentId = paymentInfo?.cf_payment_id
+      ? String(paymentInfo.cf_payment_id)
+      : existing?.cfPaymentId || existingDbRow?.cf_payment_id || undefined;
+    const resolvedAmount = Number(
+      orderInfo?.order_amount ?? paymentInfo?.payment_amount ?? existing?.amount ?? existingDbRow?.amount ?? 0
+    );
+
+    upsertCashfreePaymentRecordInDb({
+      userId: existingDbRow?.user_id || existing?.userId,
+      providerOrderId: orderId,
+      cfOrderId: existing?.cfOrderId || existingDbRow?.cf_order_id || undefined,
+      cfPaymentId: resolvedCfPaymentId,
+      providerPaymentMethod: resolvedPaymentGroup,
+      recipientUpiId: existingDbRow?.recipient_upi_id || existing?.upiId || 'cashfree-checkout@upi',
+      recipientName: existingDbRow?.recipient_name || existing?.recipientName || undefined,
+      amount: resolvedAmount,
+      paymentNote: existingDbRow?.payment_note || existing?.transactionNote || undefined,
+      riskScore: existingDbRow?.risk_score ?? existing?.riskScore ?? 10,
+      riskClassification:
+        existingDbRow?.risk_classification === 'Suspicious' ||
+        existing?.riskClassification === 'Suspicious'
+          ? 'Suspicious'
+          : 'Low Risk',
+      paymentStatus: mappedStatus as PaymentLifecycleStatus,
+      statusMessage: webhookMsg,
+      serverVerified: mappedStatus === 'Successful' || Boolean(existing?.serverVerified || existingDbRow?.server_verified),
+      webhookVerified: true,
+      webhookEventType: eventType || undefined,
+    });
+
     cashfreeOrdersStore.set(orderId, {
       orderId,
+      userId: existing?.userId || existingDbRow?.user_id,
+      paymentRecordId: existing?.paymentRecordId || existingDbRow?.id,
       cfOrderId: existing?.cfOrderId,
-      amount: Number(orderInfo?.order_amount ?? paymentInfo?.payment_amount ?? existing?.amount ?? 0),
+      amount: resolvedAmount,
       currency: 'INR',
-      upiId: existing?.upiId || 'cashfree-checkout@upi',
-      recipientName: existing?.recipientName,
-      transactionNote: existing?.transactionNote,
+      upiId: existing?.upiId || existingDbRow?.recipient_upi_id || 'cashfree-checkout@upi',
+      recipientName: existing?.recipientName || existingDbRow?.recipient_name || undefined,
+      transactionNote: existing?.transactionNote || existingDbRow?.payment_note || undefined,
       status: mappedStatus,
       cashfreeOrderStatus:
         mappedStatus === 'Successful'
@@ -3308,16 +3561,9 @@ app.post('/api/cashfree/webhook', (req: Request, res: Response) => {
             : mappedStatus === 'Failed'
               ? paymentStatus || 'FAILED'
               : existing?.cashfreeOrderStatus || 'ACTIVE',
-      cfPaymentId: paymentInfo?.cf_payment_id
-        ? String(paymentInfo.cf_payment_id)
-        : existing?.cfPaymentId,
-      paymentMethod: paymentInfo?.payment_group
-        ? String(paymentInfo.payment_group).toUpperCase()
-        : existing?.paymentMethod,
-      paymentMessage:
-        typeof paymentInfo?.payment_message === 'string' && paymentInfo.payment_message.trim()
-          ? paymentInfo.payment_message.trim()
-          : `Verified Cashfree webhook (${eventType || paymentStatus}).`,
+      cfPaymentId: resolvedCfPaymentId,
+      paymentMethod: resolvedPaymentGroup,
+      paymentMessage: webhookMsg,
       serverVerified: Boolean(existing?.serverVerified),
       webhookVerified: true,
       webhookEventType: eventType || undefined,
@@ -3608,6 +3854,12 @@ app.post('/api/incidents/:id/notes', (req: Request, res: Response) => {
   persistIncidentsDb(current);
   return res.json({ incident: current[idx] });
 });
+
+// Secure Payment Records REST API (SQLite + Session Access Control)
+app.use('/api/payments', paymentsRouter);
+
+// Help Center REST API (Complaints, Reviews, Support Requests)
+app.use('/api/help-center', helpCenterRouter);
 
 // Prevent unmatched /api/* routes from falling through to Vite/SPA HTML (HTTP 200)
 app.use('/api', (req: Request, res: Response) => {

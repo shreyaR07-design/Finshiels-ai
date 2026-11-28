@@ -600,23 +600,23 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     <div className="space-y-8">
       {/* Module Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-3">
-            <MessageSquareWarning className="h-7 w-7 text-cyan-400 shrink-0" />
-            <span>AI Scam & Social-Engineering Detection Workspace</span>
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
+            <MessageSquareWarning className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
+            <span>AI Scam &amp; Social-Engineering Detection Workspace</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
             Paste suspicious SMS messages, emails, WhatsApp chats, or payment requests for real-time AI threat inspection.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
           <span
             title={aiStatus?.reason || undefined}
-            className="text-xs sm:text-sm font-mono text-purple-200 bg-purple-950/60 border border-purple-500/40 px-3.5 py-1.5 rounded-xl flex items-center gap-2 shadow-sm font-semibold"
+            className="text-xs sm:text-sm font-mono text-purple-200 bg-purple-950/60 border border-purple-500/40 px-3 py-1.5 rounded-xl flex items-center gap-2 shadow-sm font-semibold"
           >
-            <Sparkles className="h-4 w-4 text-purple-400" />
-            {aiStatus?.aiAvailable ? aiStatus.model : aiStatus?.model || 'Rule-Based + Local OCR'}
+            <Sparkles className="h-4 w-4 text-purple-400 shrink-0" />
+            <span className="truncate">{aiStatus?.aiAvailable ? aiStatus.model : aiStatus?.model || 'Rule-Based + Local OCR'}</span>
           </span>
         </div>
       </div>
@@ -660,8 +660,8 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
         subtitle="Analyze SMS, email, WhatsApp correspondence, or payment demands"
         glow="cyan"
         headerAction={
-          <div className="flex items-center gap-3">
-            <label htmlFor="scam-channel-select" className="text-xs sm:text-sm font-semibold text-slate-300">
+          <div className="flex items-center gap-2.5 w-full sm:w-auto min-w-0">
+            <label htmlFor="scam-channel-select" className="text-xs sm:text-sm font-semibold text-slate-300 shrink-0">
               Channel:
             </label>
             <select
@@ -669,7 +669,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               value={contextType}
               onChange={(e) => setContextType(e.target.value as (typeof CHANNEL_OPTIONS)[number])}
               disabled={loading}
-              className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-1.5 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none disabled:opacity-60"
+              className="flex-1 min-w-0 sm:flex-initial rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none disabled:opacity-60"
             >
               {CHANNEL_OPTIONS.map((channel) => (
                 <option key={channel} value={channel}>
@@ -813,9 +813,9 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               <span>Never paste real banking passwords, PINs, OTPs, or full card CVVs.</span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-end">
-              <label className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-950/30 px-3.5 py-2 text-xs sm:text-sm font-semibold text-cyan-200 hover:bg-cyan-950/60 transition-colors cursor-pointer">
-                <Upload className="h-4 w-4 text-cyan-400" />
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto justify-stretch sm:justify-end">
+              <label className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-950/30 px-3 py-2 text-xs sm:text-sm font-semibold text-cyan-200 hover:bg-cyan-950/60 transition-colors cursor-pointer whitespace-nowrap">
+                <Upload className="h-4 w-4 text-cyan-400 shrink-0" />
                 <span>Upload Image</span>
                 <input
                   type="file"
@@ -830,9 +830,9 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 type="button"
                 onClick={() => (cameraOpen ? stopCameraStream() : void handleOpenCamera())}
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-950/30 px-3.5 py-2 text-xs sm:text-sm font-semibold text-purple-200 hover:bg-purple-950/60 transition-colors cursor-pointer disabled:opacity-40"
+                className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-950/30 px-3 py-2 text-xs sm:text-sm font-semibold text-purple-200 hover:bg-purple-950/60 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
               >
-                <Camera className="h-4 w-4 text-purple-400" />
+                <Camera className="h-4 w-4 text-purple-400 shrink-0" />
                 <span>{cameraOpen ? 'Stop Camera' : 'Camera Scan'}</span>
               </button>
 
@@ -867,7 +867,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 type="button"
                 onClick={handleClear}
                 disabled={loading || (!inputText && !attachedImage && !result && !errorMsg && !validationError)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white hover:border-slate-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-800 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:border-slate-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Trash2 className="h-4 w-4" />
                 <span>Clear</span>
@@ -879,6 +879,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 onClick={handleAnalyze}
                 disabled={loading}
                 loading={loading}
+                className="w-full sm:w-auto"
                 icon={<Sparkles className="h-5 w-5" />}
               >
                 {loading ? 'Analyzing with AI...' : attachedImage && !inputText.trim() ? 'Analyze Image' : 'Analyze Message'}
@@ -1022,7 +1023,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             subtitle={`Detected Pattern: ${result.scamTypeDetected}`}
             glow={verdictConfig.glow}
           headerAction={
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={copyToClipboard}
@@ -1049,17 +1050,17 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             <div
               className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${verdictConfig.bannerClass}`}
             >
-              <div className="flex items-center gap-3.5">
-                <div className={`rounded-xl border p-2.5 ${verdictConfig.badgeClass}`}>
+              <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                <div className={`rounded-xl border p-2.5 shrink-0 ${verdictConfig.badgeClass}`}>
                   <VerdictIcon className="h-6 w-6" />
                 </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold">
                       AI Verdict:
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-sm font-black uppercase tracking-wide ${verdictConfig.badgeClass}`}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs sm:text-sm font-black uppercase tracking-wide ${verdictConfig.badgeClass}`}
                     >
                       <VerdictIcon className="h-4 w-4" />
                       {verdictConfig.label}
@@ -1070,7 +1071,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 text-right">
+              <div className="flex items-center gap-4 text-left sm:text-right shrink-0">
                 <div>
                   <div className="text-[11px] font-mono uppercase text-slate-400">Risk Score</div>
                   <div className="text-2xl sm:text-3xl font-black font-mono text-white">
@@ -1115,19 +1116,19 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 )}
               </div>
 
-              <div className="lg:col-span-2 space-y-4 flex flex-col justify-between">
-                <div className="space-y-4">
+              <div className="lg:col-span-2 min-w-0 space-y-4 flex flex-col justify-between">
+                <div className="space-y-4 min-w-0">
                   <div>
                     <h3 className="text-lg sm:text-xl font-bold text-white mb-2">
                       Executive Threat Assessment
                     </h3>
-                    <p className="text-sm sm:text-base text-slate-200 leading-relaxed bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+                    <p className="text-sm sm:text-base text-slate-200 leading-relaxed bg-slate-900/70 p-4 rounded-xl border border-slate-800 [overflow-wrap:anywhere]">
                       {result.summary}
                     </p>
                   </div>
 
                   {/* Highlighted Inspected Message */}
-                  <div className="text-sm sm:text-base text-slate-200 leading-relaxed font-sans bg-[#050a17] p-4 rounded-xl border border-slate-800 space-y-2.5">
+                  <div className="text-sm sm:text-base text-slate-200 leading-relaxed font-sans bg-[#050a17] p-3.5 sm:p-4 rounded-xl border border-slate-800 space-y-2.5 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-mono text-cyan-400 uppercase tracking-wider font-bold">
                         {result.extractedText && !inputText.trim()
@@ -1140,7 +1141,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="font-mono text-xs sm:text-sm text-slate-200 break-words whitespace-pre-wrap bg-slate-950 p-3.5 rounded-lg border border-slate-800 leading-relaxed">
+                    <div className="font-mono text-xs sm:text-sm text-slate-200 [overflow-wrap:anywhere] whitespace-pre-wrap bg-slate-950 p-3 sm:p-3.5 rounded-lg border border-slate-800 leading-relaxed">
                       {renderHighlightedPayload(
                         result.extractedText || result.sourceText || inputText,
                         highlightPhrases,
@@ -1265,9 +1266,9 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             </div>
 
             {/* Copilot Follow-up Action */}
-            <div className="rounded-xl border border-purple-500/30 bg-purple-950/30 p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <BotMessageSquare className="h-6 w-6 text-purple-400 shrink-0" />
+            <div className="rounded-xl border border-purple-500/30 bg-purple-950/30 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="flex items-start sm:items-center gap-3">
+                <BotMessageSquare className="h-6 w-6 text-purple-400 shrink-0 mt-0.5 sm:mt-0" />
                 <div>
                   <div className="font-bold text-sm sm:text-base text-white">
                     Need personalized incident response guidance?
@@ -1281,6 +1282,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               <ThreeDButton
                 variant="ai"
                 size="md"
+                className="w-full sm:w-auto"
                 onClick={() =>
                   onNavigateToCopilot(
                     `I analyzed a suspicious ${contextType}: "${result.sourceText || inputText}". It was classified as ${result.classification} (${result.riskScore}/100 - ${result.scamTypeDetected}). What should I do now?`
@@ -1344,23 +1346,23 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                       handleSelectHistoryEntry(entry);
                     }
                   }}
-                  className={`group relative rounded-xl border p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                  className={`group relative rounded-xl border p-3.5 sm:p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-3 min-w-0 ${
                     isSelected
                       ? 'border-cyan-400/70 bg-[#0f1d3a] shadow-[0_0_20px_-6px_rgba(34,211,238,0.35)]'
                       : 'border-slate-800 bg-[#060c1d] hover:border-cyan-500/40 hover:bg-[#0b152c]'
                   }`}
                 >
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-2.5 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-xs font-bold ${entryConfig.badgeClass}`}
                       >
-                        <EntryIcon className="h-3.5 w-3.5" />
+                        <EntryIcon className="h-3.5 w-3.5 shrink-0" />
                         <span>{entryConfig.label}</span>
                         <span className="font-mono opacity-80">({entry.result.riskScore}/100)</span>
                       </span>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
                           {entry.channel}
                         </span>
@@ -1368,7 +1370,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                           type="button"
                           aria-label={`Delete scan from ${new Date(entry.scannedAt).toLocaleString()}`}
                           onClick={(e) => handleDeleteHistoryEntry(entry.id, e)}
-                          className="rounded-lg p-1 text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
+                          className="rounded-lg p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1379,12 +1381,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                       {entry.result.scamTypeDetected}
                     </div>
 
-                    <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed font-mono bg-slate-950/70 p-2 rounded-lg border border-slate-800/80">
+                    <p className="text-xs text-slate-300 line-clamp-2 [overflow-wrap:anywhere] leading-relaxed font-mono bg-slate-950/70 p-2 rounded-lg border border-slate-800/80">
                       {entry.messageText}
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px] font-mono text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-mono text-slate-400">
                     <span>{new Date(entry.scannedAt).toLocaleString()}</span>
                     <span className="inline-flex items-center gap-1 text-cyan-400 group-hover:text-cyan-300 font-semibold">
                       <span>{isSelected ? 'Viewing' : 'Open'}</span>

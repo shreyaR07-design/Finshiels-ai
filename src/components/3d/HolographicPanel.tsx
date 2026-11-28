@@ -36,44 +36,43 @@ export const HolographicPanel: React.FC<HolographicPanelProps> = ({
 
   return (
     <div
-      className={`relative rounded-2xl bg-[#081024]/85 backdrop-blur-md border ${glowBorder} transition-all duration-300 ${className}`}
-      style={{
-        transformStyle: 'preserve-3d',
-      }}
+      className={`relative w-full min-w-0 overflow-x-clip rounded-2xl bg-[#081024]/85 backdrop-blur-md border ${glowBorder} transition-all duration-300 ${className}`}
     >
       {/* Top subtle holographic specular highlight line */}
       <div className="absolute top-0 inset-x-8 h-[1px] bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent pointer-events-none" />
 
       {/* Panel Header */}
       {(title || icon || badge || headerAction) && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-slate-800/80">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-slate-800/80 min-w-0">
+          <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             {icon && (
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-400 shadow-sm">
+              <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-400 shadow-sm">
                 {icon}
               </div>
             )}
-            <div>
+            <div className="min-w-0 flex-1">
               {title && (
-                <h3 className="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                <h3 className="text-base sm:text-xl font-bold tracking-tight text-white flex flex-wrap items-center gap-2 break-words">
                   {title}
                 </h3>
               )}
               {subtitle && (
-                <p className="text-xs sm:text-sm text-slate-400 font-medium mt-0.5">{subtitle}</p>
+                <p className="text-xs sm:text-sm text-slate-400 font-medium mt-0.5 break-words">{subtitle}</p>
               )}
             </div>
           </div>
 
-          <div className="flex items-center gap-3 self-end sm:self-center">
-            {badge}
-            {headerAction}
-          </div>
+          {(badge || headerAction) && (
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto max-w-full min-w-0 justify-start sm:justify-end sm:self-center shrink-0">
+              {badge}
+              {headerAction}
+            </div>
+          )}
         </div>
       )}
 
       {/* Main Content Area */}
-      <div className="p-5 sm:p-6 text-slate-200">{children}</div>
+      <div className="p-3.5 sm:p-6 text-slate-200 min-w-0">{children}</div>
     </div>
   );
 };

@@ -17,6 +17,7 @@ interface NavbarProps {
   currentModule: string;
   onNavigate: (module: string) => void;
   onToggleSidebar: () => void;
+  mobileMenuOpen?: boolean;
   notifications: AppNotification[];
   onMarkNotificationsRead: () => void;
   aiStatus: {
@@ -34,6 +35,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentModule,
   onNavigate,
   onToggleSidebar,
+  mobileMenuOpen = false,
   notifications,
   onMarkNotificationsRead,
   aiStatus,
@@ -57,6 +59,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     incidents: 'Incident Reporting & Case Management',
     simulator: 'Interactive Scam Awareness Simulator',
     admin: 'Admin Analytics & Benchmarking Center',
+    help: 'Help Center, Complaints & Support',
   };
 
   const searchableItems = [
@@ -69,6 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { name: 'View Active Incident Cases', module: 'incidents', type: 'Case Repository' },
     { name: 'Play Scam Simulator Challenges', module: 'simulator', type: 'Training' },
     { name: 'View Model Evaluation Matrix', module: 'admin', type: 'Analytics' },
+    { name: 'Help Center: Complaints, Reviews & Support', module: 'help', type: 'Support' },
   ];
 
   const filteredSearch = searchQuery.trim()
@@ -76,29 +80,57 @@ export const Navbar: React.FC<NavbarProps> = ({
     : searchableItems;
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-slate-800/80 bg-[#060a14]/90 px-4 sm:px-6 backdrop-blur-xl">
-      <div className="flex items-center gap-3">
+    <header className="sticky top-0 z-40 flex h-14 sm:h-16 w-full items-center justify-between gap-1.5 sm:gap-2 border-b border-slate-800/80 bg-[#060a14]/90 px-2 sm:px-6 backdrop-blur-xl">
+      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
         <button
+          type="button"
           onClick={onToggleSidebar}
-          aria-label="Toggle navigation sidebar"
-          className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors lg:hidden"
+          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileMenuOpen}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800/80 bg-[#0c1427]/80 text-slate-300 hover:bg-slate-800 hover:text-white transition-colors md:hidden cursor-pointer"
         >
           <Menu className="h-5 w-5" />
         </button>
 
-        <div className="hidden sm:flex items-center gap-2.5 text-sm sm:text-base text-slate-400">
-          <span className="font-bold text-base sm:text-lg text-cyan-400">FinShield AI</span>
+        {/* Compact Mobile Brand */}
+        <button
+          type="button"
+          onClick={() => onNavigate('dashboard')}
+          className="flex items-center gap-1.5 min-[360px]:gap-2 md:hidden min-w-0 cursor-pointer"
+        >
+          <div className="flex h-7 w-7 min-[360px]:h-8 min-[360px]:w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-tr from-cyan-500 to-purple-600 shadow-sm shadow-cyan-500/20">
+            <Shield className="h-3.5 w-3.5 min-[360px]:h-4 min-[360px]:w-4 text-white" />
+          </div>
+          <span className="font-black text-[13px] min-[360px]:text-sm tracking-tight text-white truncate">
+            FinShield <span className="text-cyan-400">AI</span>
+          </span>
+        </button>
+
+        {/* Desktop Breadcrumb */}
+        <div className="hidden md:flex items-center gap-2.5 text-sm sm:text-base text-slate-400 min-w-0">
+          <span className="font-bold text-base sm:text-lg text-cyan-400 shrink-0">FinShield AI</span>
           <span>/</span>
-          <span className="font-bold text-sm sm:text-base text-slate-100">
+          <span className="font-bold text-sm sm:text-base text-slate-100 truncate">
             {moduleTitles[currentModule] || 'Cybersecurity Workspace'}
           </span>
         </div>
       </div>
 
       {/* Global Actions */}
-      <div className="flex items-center gap-3">
-        {/* Global Search Bar */}
+      <div className="flex items-center gap-1 min-[360px]:gap-1.5 sm:gap-3 shrink-0">
+        {/* Compact Search Trigger on Mobile/Tablet */}
         <button
+          type="button"
+          onClick={() => setShowSearchModal(true)}
+          aria-label="Search modules and tools"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-[#0c1427] text-cyan-400 hover:border-cyan-500/50 hover:text-white transition-all md:hidden cursor-pointer"
+        >
+          <Search className="h-4 w-4" />
+        </button>
+
+        {/* Global Search Bar on Desktop */}
+        <button
+          type="button"
           onClick={() => setShowSearchModal(true)}
           className="hidden md:flex items-center gap-2 rounded-xl border border-slate-800 bg-[#0c1427] px-3.5 py-2 text-sm text-slate-300 hover:border-cyan-500/50 hover:text-white transition-all shadow-sm cursor-pointer"
         >
@@ -146,16 +178,20 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Command Center Tag */}
-        <span className="rounded-xl bg-cyan-950/80 border border-cyan-700/60 px-3.5 py-1.5 text-xs sm:text-sm font-bold text-cyan-300">
+        <span className="hidden md:inline-flex rounded-xl bg-cyan-950/80 border border-cyan-700/60 px-3.5 py-1.5 text-xs sm:text-sm font-bold text-cyan-300">
           Command Center
         </span>
 
         {/* Notification Bell */}
         <div className="relative">
           <button
-            onClick={() => setShowNotifications(!showNotifications)}
+            type="button"
+            onClick={() => {
+              setShowNotifications(!showNotifications);
+              setShowProfileMenu(false);
+            }}
             aria-label="Toggle notifications"
-            className="relative rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+            className="relative flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
           >
             <Bell className="h-5 w-5" />
             {unreadCount > 0 && (
@@ -168,7 +204,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Notifications Dropdown */}
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-800 bg-[#0c1427] shadow-2xl p-4 backdrop-blur-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+            <div className="fixed left-2.5 right-2.5 top-[3.75rem] max-h-[calc(100dvh-4.5rem)] overflow-y-auto sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 sm:max-h-[80dvh] rounded-xl border border-slate-800 bg-[#0c1427] shadow-2xl p-4 backdrop-blur-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-sm text-white">Security Alerts</span>
@@ -223,17 +259,22 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Demo Profile Menu */}
         <div className="relative">
           <button
-            onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0c1427] px-2.5 py-1 text-xs text-slate-300 hover:border-slate-700 hover:text-white transition-all cursor-pointer"
+            type="button"
+            onClick={() => {
+              setShowProfileMenu(!showProfileMenu);
+              setShowNotifications(false);
+            }}
+            aria-label="Open analyst profile menu"
+            className="flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center sm:justify-start gap-2 rounded-lg border border-slate-800 bg-[#0c1427] sm:px-2.5 sm:py-1.5 text-xs text-slate-300 hover:border-slate-700 hover:text-white transition-all cursor-pointer"
           >
-            <div className="h-5 w-5 rounded-full bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center text-[10px] font-bold text-white">
+            <div className="h-5 w-5 rounded-full bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
               SA
             </div>
             <span className="hidden sm:inline font-medium text-[11px]">SecOps Lead</span>
           </button>
 
           {showProfileMenu && (
-            <div className="absolute right-0 mt-2 w-64 rounded-xl border border-slate-800 bg-[#0c1427] shadow-2xl p-3.5 backdrop-blur-2xl z-50 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+            <div className="fixed left-2.5 right-2.5 top-[3.75rem] max-h-[calc(100dvh-4.5rem)] overflow-y-auto sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-64 sm:max-h-[80dvh] rounded-xl border border-slate-800 bg-[#0c1427] shadow-2xl p-3.5 backdrop-blur-2xl z-50 space-y-3 animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center gap-3 pb-2 border-b border-slate-800">
                 <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center font-bold text-white text-xs">
                   SA
@@ -261,6 +302,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               <div className="pt-2 border-t border-slate-800">
                 <button
+                  type="button"
                   onClick={() => {
                     localStorage.clear();
                     window.location.reload();
@@ -276,37 +318,40 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Quick Scan CTA */}
         <button
+          type="button"
           onClick={openQuickScanModal}
-          className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 transition-all cursor-pointer"
+          className="flex h-9 sm:h-auto items-center gap-1 sm:gap-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 px-2 min-[360px]:px-2.5 sm:px-3.5 py-1.5 text-[11px] min-[360px]:text-xs font-semibold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 transition-all cursor-pointer shrink-0"
         >
-          <Shield className="h-3.5 w-3.5" />
-          <span>Quick Scan</span>
+          <Shield className="h-3.5 w-3.5 shrink-0 hidden min-[360px]:inline" />
+          <span className="sm:hidden">Scan</span>
+          <span className="hidden sm:inline">Quick Scan</span>
         </button>
       </div>
 
       {/* Global Search Modal */}
       {showSearchModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-[#0c1427] shadow-2xl overflow-hidden">
-            <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-3">
-              <Search className="h-4 w-4 text-cyan-400" />
+        <div className="fixed inset-0 z-50 flex items-start justify-center pt-3 sm:pt-20 bg-black/70 backdrop-blur-sm p-3 sm:p-4">
+          <div className="w-full max-w-lg max-h-[calc(100dvh-1.5rem)] flex flex-col rounded-xl border border-slate-700 bg-[#0c1427] shadow-2xl overflow-hidden">
+            <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-3 shrink-0">
+              <Search className="h-4 w-4 text-cyan-400 shrink-0" />
               <input
                 type="text"
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Jump to tool, analysis, incident, or copilot..."
-                className="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none"
+                className="w-full min-w-0 bg-transparent text-base sm:text-sm text-white placeholder-slate-500 focus:outline-none"
               />
               <button
+                type="button"
                 onClick={() => setShowSearchModal(false)}
-                className="text-slate-400 hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-white shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="max-h-72 overflow-y-auto p-2">
+            <div className="flex-1 overflow-y-auto p-2">
               {filteredSearch.map((item, idx) => (
                 <button
                   key={idx}

@@ -5,9 +5,17 @@ import {
   CashfreeVerifyOrderResponse,
   DirectUpiIntentSession,
   DirectUpiIntentStatus,
+  HelpCenterComplaint,
+  HelpCenterReview,
+  HelpCenterReviewSummary,
+  HelpCenterSessionInfo,
+  HelpCenterSupportRequest,
   IncidentRecord,
   MobileHandoffSession,
   MobileHandoffStatus,
+  PaymentLifecycleStatus,
+  PaymentMethodType,
+  PaymentRecord,
   ScamAnalysisResult,
   ScamClassification,
   ScreenshotAnalysisResult,
@@ -415,20 +423,24 @@ export async function getCashfreeConfig(): Promise<CashfreeConfigStatus> {
       configured: Boolean(data?.configured),
       environment: data?.environment === 'production' ? 'production' : 'sandbox',
       missingVars: Array.isArray(data?.missingVars) ? data.missingVars : undefined,
+      webhookSecretConfigured: Boolean(data?.webhookSecretConfigured),
     };
   } catch {
     return {
       configured: false,
       environment: 'sandbox',
       missingVars: ['CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY'],
+      webhookSecretConfigured: false,
     };
   }
 }
 
 export async function fetchCashfreeTransactions(): Promise<CashfreeServerTransaction[]> {
   try {
+    await ensureHelpCenterSession();
     const res = await fetch('/api/cashfree/transactions', {
-      headers: { Accept: 'application/json' },
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(false),
     });
     const data = await parseJsonApiResponse(res, 'Cashfree transactions');
     return Array.isArray(data?.transactions) ? data.transactions : [];
@@ -438,12 +450,14 @@ export async function fetchCashfreeTransactions(): Promise<CashfreeServerTransac
 }
 
 export async function createCashfreeOrder(payload: {
+  paymentRecordId?: string;
   upiId: string;
   preferredPspHandle?: string;
   recipientName?: string;
   amount: number;
   transactionNote?: string;
   verdict: SecurePayRiskVerdict;
+  riskScore?: number;
   confirmedByUser: boolean;
   suspiciousReviewConfirmed?: boolean;
   customerName?: string;
@@ -456,12 +470,11 @@ export async function createCashfreeOrder(payload: {
     lastReported?: string;
   };
 }): Promise<CashfreeCreateOrderResponse> {
+  await ensureHelpCenterSession();
   const res = await fetch('/api/cashfree/create-order', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
     body: JSON.stringify(payload),
   });
 
@@ -488,13 +501,88 @@ export async function createCashfreeOrder(payload: {
 export async function verifyCashfreeOrder(
   orderId: string
 ): Promise<CashfreeVerifyOrderResponse> {
+  await ensureHelpCenterSession();
   const res = await fetch(`/api/cashfree/verify-order/${encodeURIComponent(orderId.trim())}`, {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
   });
 
   const data = await parseJsonApiResponse(res, 'Cashfree payment verification');
   return data as CashfreeVerifyOrderResponse;
+}
+
+// =============================================================================
+// SQLite-Persisted Payment Records API (/api/payments)
+// =============================================================================
+export async function fetchPaymentRecords(query?: string): Promise<PaymentRecord[]> {
+  await ensureHelpCenterSession();
+  const qs = query && query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+  const res = await fetch(`/api/payments${qs}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'Payment records fetch');
+  return Array.isArray(data?.payments) ? (data.payments as PaymentRecord[]) : [];
+}
+
+export async function createOrUpdatePaymentRecord(payload: {
+  paymentRecordId?: string;
+  upiId: string;
+  preferredPspHandle?: string;
+  recipientName?: string;
+  amount: number;
+  paymentNote?: string;
+  transactionRef?: string;
+  paymentMethod: PaymentMethodType;
+  paymentStatus: Exclude<PaymentLifecycleStatus, 'Successful'>;
+  riskScore?: number;
+  riskClassification?: SecurePayRiskVerdict;
+  utrRef?: string;
+  statusMessage?: string;
+  localDatabaseMatch?: {
+    matched: boolean;
+    reportCount?: number;
+    reportedReason?: string;
+    lastReported?: string;
+  };
+}): Promise<PaymentRecord> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/payments', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Save payment record');
+  if (!data?.payment?.id) {
+    throw new Error('Server did not confirm the saved payment record.');
+  }
+  return data.payment as PaymentRecord;
+}
+
+export async function updatePaymentRecordStatus(
+  id: string,
+  payload: {
+    paymentStatus: Exclude<PaymentLifecycleStatus, 'Successful'>;
+    paymentMethod?: PaymentMethodType;
+    utrRef?: string;
+    statusMessage?: string;
+  }
+): Promise<PaymentRecord> {
+  await ensureHelpCenterSession();
+  const res = await fetch(`/api/payments/${encodeURIComponent(id.trim())}/status`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Update payment record status');
+  if (!data?.payment?.id) {
+    throw new Error('Server did not return updated payment record.');
+  }
+  return data.payment as PaymentRecord;
 }
 
 export async function createMobileHandoffSession(payload: {
@@ -515,12 +603,11 @@ export async function createMobileHandoffSession(payload: {
     lastReported?: string;
   };
 }): Promise<MobileHandoffSession> {
+  await ensureHelpCenterSession();
   const res = await fetch('/api/secure-pay/handoff', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
     body: JSON.stringify(payload),
   });
   const data = await parseJsonApiResponse(res, 'Mobile handoff session');
@@ -530,11 +617,13 @@ export async function createMobileHandoffSession(payload: {
 export async function getMobileHandoffSession(
   handoffId: string
 ): Promise<MobileHandoffSession> {
+  await ensureHelpCenterSession();
   const res = await fetch(
     `/api/secure-pay/handoff/${encodeURIComponent(handoffId.trim())}`,
     {
       method: 'GET',
-      headers: { Accept: 'application/json' },
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(false),
     }
   );
   const data = await parseJsonApiResponse(res, 'Mobile handoff lookup');
@@ -550,6 +639,7 @@ export async function claimMobileHandoffSession(
     `/api/secure-pay/handoff/${encodeURIComponent(handoffId.trim())}/claim`,
     {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
@@ -582,6 +672,7 @@ export async function updateMobileHandoffSession(
     `/api/secure-pay/handoff/${encodeURIComponent(handoffId.trim())}`,
     {
       method: 'PATCH',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
@@ -616,12 +707,11 @@ export async function createDirectUpiIntentSession(payload: {
     lastReported?: string;
   };
 }): Promise<DirectUpiIntentSession> {
+  await ensureHelpCenterSession();
   const res = await fetch('/api/secure-pay/intents', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
     body: JSON.stringify(payload),
   });
   const data = await parseJsonApiResponse(res, 'Direct UPI intent session');
@@ -631,11 +721,13 @@ export async function createDirectUpiIntentSession(payload: {
 export async function getDirectUpiIntentSession(
   intentId: string
 ): Promise<DirectUpiIntentSession> {
+  await ensureHelpCenterSession();
   const res = await fetch(
     `/api/secure-pay/intents/${encodeURIComponent(intentId.trim())}`,
     {
       method: 'GET',
-      headers: { Accept: 'application/json' },
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(false),
     }
   );
   const data = await parseJsonApiResponse(res, 'Direct UPI intent lookup');
@@ -651,14 +743,13 @@ export async function updateDirectUpiIntentSession(
     statusMessage?: string;
   }
 ): Promise<DirectUpiIntentSession> {
+  await ensureHelpCenterSession();
   const res = await fetch(
     `/api/secure-pay/intents/${encodeURIComponent(intentId.trim())}`,
     {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(true),
       body: JSON.stringify(payload),
     }
   );
@@ -666,5 +757,215 @@ export async function updateDirectUpiIntentSession(
   return data.intent as DirectUpiIntentSession;
 }
 
+// =============================================================================
+// Help Center & Shared Session API (Complaints, Reviews, Support Requests & Payments)
+// =============================================================================
+const SESSION_STORAGE_KEY = 'finshield_session_token_v1';
 
+function readStoredSessionToken(): string | null {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      return sessionStorage.getItem(SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
 
+function writeStoredSessionToken(token: string | null): void {
+  helpCenterMemoryToken = token;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      if (token) {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, token);
+      } else {
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let helpCenterMemoryToken: string | null = readStoredSessionToken();
+let inflightSessionPromise: Promise<HelpCenterSessionInfo> | null = null;
+
+function buildHelpCenterHeaders(includeJson = true): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'X-Requested-With': 'FinShield-UI',
+  };
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (helpCenterMemoryToken) {
+    headers.Authorization = `Bearer ${helpCenterMemoryToken}`;
+  }
+  return headers;
+}
+
+export async function ensureHelpCenterSession(): Promise<HelpCenterSessionInfo> {
+  if (inflightSessionPromise) {
+    return inflightSessionPromise;
+  }
+  inflightSessionPromise = (async () => {
+    const res = await fetch('/api/help-center/session', {
+      method: 'GET',
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(false),
+    });
+    const data = await parseJsonApiResponse(res, 'FinShield session');
+    if (typeof data?.sessionToken === 'string' && data.sessionToken) {
+      writeStoredSessionToken(data.sessionToken);
+    }
+    return data.session as HelpCenterSessionInfo;
+  })().finally(() => {
+    inflightSessionPromise = null;
+  });
+  return inflightSessionPromise;
+}
+
+export const ensureFinShieldSession = ensureHelpCenterSession;
+
+export async function registerHelpCenterAccount(payload: {
+  email: string;
+  password: string;
+  displayName?: string;
+}): Promise<HelpCenterSessionInfo> {
+  const res = await fetch('/api/help-center/auth/register', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Help Center registration');
+  if (typeof data?.sessionToken === 'string' && data.sessionToken) {
+    writeStoredSessionToken(data.sessionToken);
+  }
+  return data.session as HelpCenterSessionInfo;
+}
+
+export async function loginHelpCenterAccount(payload: {
+  email: string;
+  password: string;
+}): Promise<HelpCenterSessionInfo> {
+  const res = await fetch('/api/help-center/auth/login', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Help Center sign-in');
+  if (typeof data?.sessionToken === 'string' && data.sessionToken) {
+    writeStoredSessionToken(data.sessionToken);
+  }
+  return data.session as HelpCenterSessionInfo;
+}
+
+export async function logoutHelpCenterAccount(): Promise<HelpCenterSessionInfo> {
+  const res = await fetch('/api/help-center/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+  });
+  const data = await parseJsonApiResponse(res, 'Help Center sign-out');
+  writeStoredSessionToken(typeof data?.sessionToken === 'string' ? data.sessionToken : null);
+  return data.session as HelpCenterSessionInfo;
+}
+
+export async function fetchMyComplaints(): Promise<HelpCenterComplaint[]> {
+  const res = await fetch('/api/help-center/complaints', {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'Complaints fetch');
+  return Array.isArray(data?.complaints) ? data.complaints : [];
+}
+
+export async function submitComplaint(payload: {
+  title: string;
+  category: string;
+  description: string;
+  attachment?: {
+    name: string;
+    mimeType: string;
+    dataBase64: string;
+  } | null;
+}): Promise<HelpCenterComplaint> {
+  const res = await fetch('/api/help-center/complaints', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Complaint submission');
+  if (!data?.complaint?.id || !data?.complaint?.referenceId) {
+    throw new Error('Server did not confirm the saved complaint record.');
+  }
+  return data.complaint as HelpCenterComplaint;
+}
+
+export async function fetchPublicReviews(): Promise<{
+  reviews: HelpCenterReview[];
+  summary: HelpCenterReviewSummary;
+}> {
+  const res = await fetch('/api/help-center/reviews', {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  const data = await parseJsonApiResponse(res, 'Reviews fetch');
+  return {
+    reviews: Array.isArray(data?.reviews) ? data.reviews : [],
+    summary: data?.summary || { totalCount: 0, averageRating: null },
+  };
+}
+
+export async function submitReview(payload: {
+  rating: number;
+  reviewText: string;
+  suggestions?: string;
+  authorLabel?: string;
+}): Promise<HelpCenterReview> {
+  const res = await fetch('/api/help-center/reviews', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Review submission');
+  if (!data?.review?.id) {
+    throw new Error('Server did not confirm the saved review.');
+  }
+  return data.review as HelpCenterReview;
+}
+
+export async function fetchMySupportRequests(): Promise<HelpCenterSupportRequest[]> {
+  const res = await fetch('/api/help-center/support-requests', {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'Support requests fetch');
+  return Array.isArray(data?.supportRequests) ? data.supportRequests : [];
+}
+
+export async function submitSupportRequest(payload: {
+  category: string;
+  subject: string;
+  description: string;
+  contactEmail?: string;
+}): Promise<HelpCenterSupportRequest> {
+  const res = await fetch('/api/help-center/support-requests', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Support request submission');
+  if (!data?.supportRequest?.id || !data?.supportRequest?.ticketId) {
+    throw new Error('Server did not confirm the saved support request.');
+  }
+  return data.supportRequest as HelpCenterSupportRequest;
+}

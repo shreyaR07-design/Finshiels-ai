@@ -134,32 +134,33 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       {/* Command Center Title Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-b border-slate-800/80 pb-6">
         <div>
-          <div className="flex items-center gap-3 mb-2">
-            <span className="rounded-full bg-cyan-950/80 border border-cyan-500/50 px-3.5 py-1 text-xs sm:text-sm font-mono font-bold text-cyan-300 uppercase tracking-widest">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-2">
+            <span className="rounded-full bg-cyan-950/80 border border-cyan-500/50 px-3 sm:px-3.5 py-1 text-xs sm:text-sm font-mono font-bold text-cyan-300 uppercase tracking-widest">
               DEFENSE MATRIX ACTIVE
             </span>
-            <span className="text-slate-600">·</span>
-            <span className="text-sm sm:text-base font-mono text-purple-300 flex items-center gap-1.5 font-semibold">
-              <Sparkles className="h-4 w-4" />
-              {aiStatus?.aiAvailable ? aiStatus.model : aiStatus?.model || 'Rule-Based + Local OCR'}
+            <span className="hidden sm:inline text-slate-600">·</span>
+            <span className="text-xs sm:text-base font-mono text-purple-300 flex items-center gap-1.5 font-semibold">
+              <Sparkles className="h-4 w-4 shrink-0" />
+              <span>{aiStatus?.aiAvailable ? aiStatus.model : aiStatus?.model || 'Rule-Based + Local OCR'}</span>
             </span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white flex items-center gap-3">
+          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white flex items-center gap-3">
             Financial Security Command Center
           </h1>
-          <p className="text-base sm:text-lg text-slate-300 font-normal mt-2 max-w-3xl leading-relaxed">
+          <p className="text-sm sm:text-lg text-slate-300 font-normal mt-2 max-w-3xl leading-relaxed">
             Multi-dimensional threat detection across digital payments, phishing messages, malicious URLs, and transactional fraud.
           </p>
         </div>
 
         {/* Global Action & Quick Scanner Launcher */}
-        <div className="flex items-center gap-3.5 self-start lg:self-center">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 w-full lg:w-auto self-start lg:self-center">
           <ThreeDButton
             variant="primary"
             size="md"
             icon={<Scan className="h-5 w-5" />}
             onClick={onOpenQuickScan}
+            className="w-full sm:w-auto"
           >
             Launch Instant Scanner
           </ThreeDButton>
@@ -169,6 +170,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             size="md"
             icon={<Sparkles className="h-5 w-5" />}
             onClick={() => onNavigate('copilot')}
+            className="w-full sm:w-auto"
           >
             AI Safety Copilot
           </ThreeDButton>
@@ -176,16 +178,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       </div>
 
       {/* 3D Security Core Hero Viewport */}
-      <div className="relative">
+      <div className="relative min-w-0">
         <SecurityCoreScene onNavigateToModule={onNavigate} />
       </div>
 
       {/* Primary KPI Row with 3D DepthCards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
         <DepthCard glow="cyan">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
+          <div className="flex items-start justify-between gap-2.5 min-w-0">
+            <div className="space-y-1 min-w-0 flex-1">
+              <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold block">
                 Stored Security Events
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-white">
@@ -195,19 +197,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 {incidents.length} cases · {scamScans.length} scans
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-400">
-              <FileCheck className="h-6 w-6" />
+            <div className="p-2.5 sm:p-3 rounded-xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-400 shrink-0">
+              <FileCheck className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
           </div>
           <div className="mt-3 text-xs sm:text-sm text-slate-400">
-            Messages, URLs, CSVs & Vision OCR
+            Messages, URLs, CSVs &amp; Vision OCR
           </div>
         </DepthCard>
 
         <DepthCard glow="rose">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
+          <div className="flex items-start justify-between gap-2.5 min-w-0">
+            <div className="space-y-1 min-w-0 flex-1">
+              <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold block">
                 High-Risk Anomalies
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400">
@@ -217,19 +219,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 Active stored threat detections
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-400">
-              <ShieldAlert className="h-6 w-6" />
+            <div className="p-2.5 sm:p-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-400 shrink-0">
+              <ShieldAlert className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
           </div>
           <div className="mt-3 text-xs sm:text-sm text-slate-400">
-            Critical & High Threat Score
+            Critical &amp; High Threat Score
           </div>
         </DepthCard>
 
         <DepthCard glow="amber" onClick={() => onNavigate('incidents')}>
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
+          <div className="flex items-start justify-between gap-2.5 min-w-0">
+            <div className="space-y-1 min-w-0 flex-1">
+              <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold block">
                 Active Incident Cases
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-amber-400">
@@ -237,8 +239,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               </div>
               <div className="text-xs sm:text-sm text-amber-400 font-medium">Awaiting triage</div>
             </div>
-            <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-500/30 text-amber-400">
-              <AlertTriangle className="h-6 w-6" />
+            <div className="p-2.5 sm:p-3 rounded-xl bg-amber-950/60 border border-amber-500/30 text-amber-400 shrink-0">
+              <AlertTriangle className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
           </div>
           <div className="mt-3 text-xs sm:text-sm text-cyan-400 font-semibold flex items-center gap-1">
@@ -248,16 +250,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </DepthCard>
 
         <DepthCard glow="purple">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
+          <div className="flex items-start justify-between gap-2.5 min-w-0">
+            <div className="space-y-1 min-w-0 flex-1">
+              <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold block">
                 Defense Latency
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-purple-300">195 ms</div>
               <div className="text-xs sm:text-sm text-emerald-400 font-medium">Real-time inference</div>
             </div>
-            <div className="p-3 rounded-xl bg-purple-950/60 border border-purple-500/30 text-purple-400">
-              <Clock className="h-6 w-6" />
+            <div className="p-2.5 sm:p-3 rounded-xl bg-purple-950/60 border border-purple-500/30 text-purple-400 shrink-0">
+              <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
           </div>
           <div className="mt-3 text-xs sm:text-sm text-slate-400">
@@ -298,14 +300,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           subtitle="Evaluations versus flagged fraudulent patterns over 7 days"
           icon={<TrendingUp className="h-5 w-5" />}
           glow="purple"
-          className="lg:col-span-2"
+          className="lg:col-span-2 min-w-0"
           headerAction={
-            <div className="flex items-center gap-3 text-xs sm:text-sm font-mono">
+            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-mono">
               <span className="flex items-center gap-1.5 text-slate-300">
-                <span className="h-2.5 w-2.5 rounded-full bg-cyan-400" /> Total Scanned
+                <span className="h-2.5 w-2.5 rounded-full bg-cyan-400 shrink-0" /> Total Scanned
               </span>
               <span className="flex items-center gap-1.5 text-rose-400">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Flagged
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-500 shrink-0" /> Flagged
               </span>
             </div>
           }
@@ -418,7 +420,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           subtitle="Latest flagged threats in persistent repository"
           icon={<ShieldAlert className="h-5 w-5 text-rose-400" />}
           glow="purple"
-          className="lg:col-span-2"
+          className="lg:col-span-2 min-w-0"
           headerAction={
             <button
               onClick={() => onNavigate('incidents')}
@@ -434,19 +436,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <div
                 key={inc.id}
                 onClick={() => onNavigate('incidents')}
-                className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/40 px-3 rounded-xl transition-colors cursor-pointer"
+                className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/40 px-2 sm:px-3 rounded-xl transition-colors cursor-pointer min-w-0"
               >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono text-xs sm:text-sm font-bold text-cyan-300">
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className="font-mono text-xs sm:text-sm font-bold text-cyan-300 shrink-0">
                       {inc.caseNumber}
                     </span>
-                    <span className="text-sm sm:text-base font-semibold text-white">{inc.title}</span>
+                    <span className="text-sm sm:text-base font-semibold text-white break-words">{inc.title}</span>
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-300 line-clamp-1">{inc.summary}</p>
+                  <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 sm:line-clamp-1 [overflow-wrap:anywhere]">{inc.summary}</p>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
                   <RiskBadge level={inc.riskLevel} score={inc.riskScore} size="md" />
                   <span className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-xs font-mono font-semibold text-slate-300 border border-slate-700">
                     {inc.status}

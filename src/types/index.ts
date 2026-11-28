@@ -249,7 +249,48 @@ export interface AiStatusInfo {
 
 export type SecurePayRiskVerdict = 'Low Risk' | 'Suspicious' | 'High Risk';
 
-export type SecurePayTransactionStatus = 'Successful' | 'Failed' | 'Pending' | 'Cancelled';
+export type PaymentLifecycleStatus =
+  | 'Created'
+  | 'Risk Check Completed'
+  | 'Awaiting Payment'
+  | 'Pending Verification'
+  | 'Successful'
+  | 'Failed'
+  | 'Cancelled';
+
+export type PaymentMethodType =
+  | 'UPI QR'
+  | 'Cashfree Secure Checkout'
+  | 'Mobile UPI Intent'
+  | 'Mobile Handoff'
+  | 'Manual UTR Record';
+
+export interface PaymentRecord {
+  id: string;
+  recipientUpiId: string;
+  recipientName?: string;
+  amount: number;
+  currency: 'INR';
+  paymentNote?: string;
+  transactionRef?: string;
+  riskScore: number;
+  riskClassification: SecurePayRiskVerdict;
+  paymentMethod: PaymentMethodType;
+  providerOrderId?: string;
+  cfOrderId?: string;
+  cfPaymentId?: string;
+  providerPaymentMethod?: string;
+  paymentStatus: PaymentLifecycleStatus;
+  statusMessage?: string;
+  utrRef?: string;
+  serverVerified: boolean;
+  webhookVerified: boolean;
+  webhookEventType?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SecurePayTransactionStatus = PaymentLifecycleStatus;
 
 export type MobileHandoffStatus =
   | 'awaiting_open'
@@ -421,9 +462,11 @@ export interface CashfreeConfigStatus {
   configured: boolean;
   environment: 'sandbox' | 'production';
   missingVars?: string[];
+  webhookSecretConfigured?: boolean;
 }
 
 export interface CashfreeCreateOrderResponse {
+  paymentRecordId?: string;
   orderId: string;
   cfOrderId: string;
   paymentSessionId: string;
@@ -431,16 +474,17 @@ export interface CashfreeCreateOrderResponse {
   orderStatus: string;
   amount: number;
   currency: 'INR';
-  environment: 'sandbox';
+  environment: 'sandbox' | 'production';
 }
 
 export interface CashfreeVerifyOrderResponse {
+  paymentRecordId?: string;
   orderId: string;
   cfOrderId: string;
   upiId?: string;
   recipientName?: string;
   transactionNote?: string;
-  status: SecurePayTransactionStatus;
+  status: PaymentLifecycleStatus;
   cashfreeOrderStatus: string;
   cfPaymentId?: string;
   paymentMethod?: string;
@@ -451,7 +495,7 @@ export interface CashfreeVerifyOrderResponse {
   webhookVerified: boolean;
   webhookEventType?: string;
   verifiedAt: string;
-  environment: 'sandbox';
+  environment: 'sandbox' | 'production';
 }
 
 export interface CashfreeServerTransaction {
@@ -462,7 +506,7 @@ export interface CashfreeServerTransaction {
   upiId: string;
   recipientName?: string;
   transactionNote?: string;
-  status: SecurePayTransactionStatus;
+  status: PaymentLifecycleStatus;
   cashfreeOrderStatus: string;
   cfPaymentId?: string;
   paymentMethod?: string;
@@ -474,5 +518,64 @@ export interface CashfreeServerTransaction {
   updatedAt: string;
 }
 
+export type ComplaintStatus =
+  | 'Submitted'
+  | 'Under Review'
+  | 'In Progress'
+  | 'Resolved'
+  | 'Rejected';
 
+export type SupportRequestStatus =
+  | 'Submitted'
+  | 'Under Review'
+  | 'In Progress'
+  | 'Resolved';
 
+export interface HelpCenterSessionInfo {
+  userId: string;
+  isAuthenticated: boolean;
+  email?: string;
+  displayName?: string;
+}
+
+export interface HelpCenterComplaint {
+  id: string;
+  referenceId: string;
+  title: string;
+  category: string;
+  description: string;
+  hasAttachment: boolean;
+  attachmentName?: string;
+  attachmentMime?: string;
+  attachmentSize?: number;
+  attachmentDataUrl?: string;
+  status: ComplaintStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HelpCenterReview {
+  id: string;
+  authorLabel: string;
+  rating: number;
+  reviewText: string;
+  suggestions?: string;
+  createdAt: string;
+}
+
+export interface HelpCenterReviewSummary {
+  totalCount: number;
+  averageRating: number | null;
+}
+
+export interface HelpCenterSupportRequest {
+  id: string;
+  ticketId: string;
+  category: string;
+  subject: string;
+  description: string;
+  contactEmail?: string;
+  status: SupportRequestStatus;
+  createdAt: string;
+  updatedAt: string;
+}

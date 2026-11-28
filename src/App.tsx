@@ -11,6 +11,7 @@ import { SafetyCopilotModule } from './components/modules/SafetyCopilotModule';
 import { IncidentCenterModule } from './components/modules/IncidentCenterModule';
 import { AwarenessSimulatorModule } from './components/modules/AwarenessSimulatorModule';
 import { AdminIntelligenceModule } from './components/modules/AdminIntelligenceModule';
+import { HelpCenterModule } from './components/modules/HelpCenterModule';
 import { QuickScanModal } from './components/common/QuickScanModal';
 import { ToastProvider } from './components/common/Toast';
 import {
@@ -41,6 +42,7 @@ export default function App() {
     return 'dashboard';
   });
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [aiStatus, setAiStatus] = useState<AiStatusInfo>({
@@ -51,6 +53,38 @@ export default function App() {
   });
   const [copilotContextText, setCopilotContextText] = useState<string | undefined>(undefined);
   const [quickScanOpen, setQuickScanOpen] = useState<boolean>(false);
+
+  // Lock background scroll, listen for Escape, and auto-close drawer above 768px
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const handleBreakpointChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setMobileMenuOpen(false);
+      }
+    };
+    mq.addEventListener('change', handleBreakpointChange);
+
+    if (!mobileMenuOpen) {
+      return () => {
+        mq.removeEventListener('change', handleBreakpointChange);
+      };
+    }
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      mq.removeEventListener('change', handleBreakpointChange);
+    };
+  }, [mobileMenuOpen]);
 
   // Ingest storage, server incidents, and live AI health status
   useEffect(() => {
@@ -133,27 +167,30 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <div className="min-h-screen bg-[#040711] text-slate-100 flex flex-col font-sans relative selection:bg-cyan-500/30 selection:text-cyan-200">
+      <div className="min-h-[100dvh] w-full max-w-full overflow-x-clip bg-[#040711] text-slate-100 flex flex-col font-sans relative selection:bg-cyan-500/30 selection:text-cyan-200">
         {/* Ambient 3D Cyberspace Spatial Scene */}
         <ImmersiveScene activeModule={currentModule} />
 
-        <div className="flex flex-1 relative z-10">
-          {/* Collapsible Left Sidebar */}
+        <div className="flex flex-1 w-full max-w-full relative z-10 min-w-0">
+          {/* Collapsible Desktop Sidebar + Mobile Slide-out Drawer */}
           <Sidebar
             currentModule={currentModule}
             onSelectModule={(mod) => setCurrentModule(mod)}
             collapsed={sidebarCollapsed}
             onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+            mobileOpen={mobileMenuOpen}
+            onCloseMobile={() => setMobileMenuOpen(false)}
             incidentCount={incidents.filter((i) => i.status === 'New').length}
           />
 
           {/* Main Content Area */}
-          <div className="flex-1 flex flex-col min-w-0">
+          <div className="flex-1 flex flex-col min-w-0 w-full">
             {/* Top Navbar */}
             <Navbar
               currentModule={currentModule}
               onNavigate={(mod) => setCurrentModule(mod)}
-              onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+              onToggleSidebar={() => setMobileMenuOpen((prev) => !prev)}
+              mobileMenuOpen={mobileMenuOpen}
               notifications={notifications}
               onMarkNotificationsRead={handleMarkNotificationsRead}
               aiStatus={aiStatus}
@@ -161,7 +198,7 @@ export default function App() {
             />
 
             {/* Module View Container */}
-            <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+            <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto min-w-0">
               {currentModule === 'dashboard' && (
                 <DashboardOverview
                   onNavigate={(mod) => setCurrentModule(mod)}
@@ -213,22 +250,24 @@ export default function App() {
               {currentModule === 'admin' && (
                 <AdminIntelligenceModule incidents={incidents} />
               )}
+
+              {currentModule === 'help' && <HelpCenterModule />}
             </main>
 
             {/* Platform Footer */}
-            <footer className="border-t border-slate-900 bg-[#040711]/90 px-6 py-4 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-cyan-400" />
+            <footer className="border-t border-slate-900 bg-[#040711]/90 px-4 sm:px-6 py-4 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
+              <div className="flex items-center justify-center sm:justify-start gap-2">
+                <Shield className="h-4 w-4 text-cyan-400 shrink-0" />
                 <span>
                   <strong>FinShield AI</strong> — Financial Fraud & Scam Prevention Platform.
                 </span>
               </div>
 
-              <div className="flex items-center gap-4 text-[11px]">
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px]">
                 <span>Command Center v3.0</span>
-                <span>•</span>
+                <span className="hidden sm:inline">•</span>
                 <span>1930 Cyber Helpline Integrated</span>
-                <span>•</span>
+                <span className="hidden sm:inline">•</span>
                 <span className="text-slate-400">Never input live credentials</span>
               </div>
             </footer>

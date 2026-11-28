@@ -199,25 +199,27 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-3">
-            <ScanEye className="h-7 w-7 text-cyan-400" />
-            <span>Screenshot OCR & Visual Phishing Analyzer</span>
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
+            <ScanEye className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
+            <span>Screenshot OCR &amp; Visual Phishing Analyzer</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
             Extract text from banking SMS screenshots, WhatsApp chats, and fraudulent payment confirmations.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           <span
             title={aiStatus?.reason || undefined}
-            className="text-xs sm:text-sm font-mono text-purple-300 bg-purple-950/60 border border-purple-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm flex items-center gap-2"
+            className="text-xs sm:text-sm font-mono text-purple-300 bg-purple-950/60 border border-purple-500/40 px-3 py-1.5 rounded-xl font-semibold shadow-sm flex items-center gap-2"
           >
-            <Sparkles className="h-4 w-4 text-purple-400" />
-            {aiStatus?.aiAvailable
-              ? `${aiStatus.model} + Local OCR`
-              : 'Local Tesseract OCR + Rule-Based Engine'}
+            <Sparkles className="h-4 w-4 text-purple-400 shrink-0" />
+            <span>
+              {aiStatus?.aiAvailable
+                ? `${aiStatus.model} + Local OCR`
+                : 'Local Tesseract OCR + Rule-Based Engine'}
+            </span>
           </span>
         </div>
       </div>
@@ -251,16 +253,16 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
           glow="cyan"
         >
           <div className="space-y-4">
-            <div className="relative border-2 border-dashed border-slate-700 rounded-2xl bg-[#060c1d] p-6 flex flex-col items-center justify-center text-center min-h-[260px] overflow-hidden">
+            <div className="relative border-2 border-dashed border-slate-700 rounded-2xl bg-[#060c1d] p-4 sm:p-6 flex flex-col items-center justify-center text-center min-h-[200px] sm:min-h-[260px] overflow-hidden">
               {imagePreview ? (
                 <div className="space-y-3 w-full flex flex-col items-center">
                   <img
                     src={imagePreview}
                     alt="Uploaded screenshot"
-                    className="max-h-[220px] rounded-xl object-contain shadow-md border border-slate-700"
+                    className="max-h-[200px] sm:max-h-[220px] max-w-full rounded-xl object-contain shadow-md border border-slate-700"
                   />
-                  <div className="flex flex-wrap items-center justify-center gap-2.5">
-                    <label className="inline-block px-3.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 cursor-pointer hover:bg-slate-700 hover:text-white transition-colors">
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 w-full">
+                    <label className="inline-flex min-h-[42px] items-center justify-center px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 cursor-pointer hover:bg-slate-700 hover:text-white transition-colors">
                       Upload Another Image
                       <input
                         type="file"
@@ -273,7 +275,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                       type="button"
                       disabled={loading}
                       onClick={() => void runOcrAnalysis(imagePreview, imageMime)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-purple-950/60 border border-purple-500/40 text-xs font-semibold text-purple-200 hover:bg-purple-900/60 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+                      className="inline-flex min-h-[42px] items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-950/60 border border-purple-500/40 text-xs font-semibold text-purple-200 hover:bg-purple-900/60 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
                     >
                       <Sparkles className="h-3.5 w-3.5 text-purple-400" />
                       <span>Run Vision OCR</span>
@@ -333,14 +335,14 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
               value={extractedText}
               onChange={(e) => setExtractedText(e.target.value)}
               placeholder="OCR extracted text will appear here. You can manually edit or correct any OCR misreads..."
-              className={`w-full rounded-xl border p-4 text-sm sm:text-base text-slate-100 font-sans leading-relaxed transition-all ${
+              className={`w-full rounded-xl border p-3.5 sm:p-4 text-base text-slate-100 font-sans leading-relaxed transition-all ${
                 isEditing
                   ? 'border-cyan-500 bg-[#050a17] focus:outline-none focus:ring-1 focus:ring-cyan-500'
                   : 'border-slate-800 bg-[#060c1d] cursor-default'
               }`}
             />
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
               <span className="text-xs sm:text-sm font-mono text-slate-400">
                 Payload: {extractedText.length} characters
               </span>
@@ -351,6 +353,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                 onClick={handleRunManualScan}
                 disabled={loading || !extractedText.trim()}
                 loading={loading}
+                className="w-full sm:w-auto"
                 icon={<Sparkles className="h-5 w-5" />}
               >
                 Scan Extracted Text
@@ -415,15 +418,15 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                 )}
               </div>
 
-              <div className="lg:col-span-2 space-y-4">
+              <div className="lg:col-span-2 min-w-0 space-y-4">
                 <h3 className="text-lg sm:text-xl font-bold text-white">
                   Executive Security Assessment
                 </h3>
-                <p className="text-sm sm:text-base text-slate-200 leading-relaxed bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+                <p className="text-sm sm:text-base text-slate-200 leading-relaxed bg-slate-900/70 p-4 rounded-xl border border-slate-800 [overflow-wrap:anywhere]">
                   {result.summary}
                 </p>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs sm:text-sm text-slate-300 font-mono leading-relaxed">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs sm:text-sm text-slate-300 font-mono leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
                   <span className="text-cyan-400 font-bold block mb-1">Inspected OCR Text:</span>
                   {result.extractedText}
                 </div>
@@ -445,13 +448,13 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {result.detectedIndicators.map((ind, i) => (
                     <DepthCard key={i} glow="rose">
-                      <div className="flex items-center justify-between gap-3 mb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <span className="text-xs font-mono font-bold uppercase text-rose-400 bg-rose-950/80 px-2.5 py-1 rounded-lg border border-rose-500/30">
                           {ind.category}
                         </span>
                         <RiskBadge level={ind.severity} size="sm" />
                       </div>
-                      <div className="text-sm sm:text-base font-bold text-white font-mono bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+                      <div className="text-sm sm:text-base font-bold text-white font-mono bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 [overflow-wrap:anywhere]">
                         &ldquo;{ind.flaggedText}&rdquo;
                       </div>
                       <p className="text-xs sm:text-sm text-slate-300 mt-2.5 leading-relaxed">

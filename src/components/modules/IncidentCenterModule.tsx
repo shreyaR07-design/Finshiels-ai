@@ -230,22 +230,23 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-3">
-            <ShieldAlert className="h-7 w-7 text-cyan-400" />
-            <span>Incident Reporting & Cyber Threat Repository</span>
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
+            <ShieldAlert className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
+            <span>Incident Reporting &amp; Cyber Threat Repository</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
             Persistent case management, evidentiary payload logging, and automated cybercrime dossier generation.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
           <ThreeDButton
             variant="secondary"
             size="md"
             icon={<Download className="h-4 w-4" />}
             onClick={handleExportJson}
+            className="w-full sm:w-auto"
           >
             Export All Cases
           </ThreeDButton>
@@ -258,6 +259,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               setManualError(null);
               setManualModalOpen(true);
             }}
+            className="w-full sm:w-auto"
           >
             Manual Incident Entry
           </ThreeDButton>
@@ -310,41 +312,43 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
         icon={<Database className="h-5 w-5 text-cyan-400" />}
         glow="cyan"
         headerAction={
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
+            <div className="relative w-full sm:w-auto">
+              <Search className="absolute left-3 top-3 sm:top-2.5 h-4 w-4 text-slate-400" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search case, token, source..."
-                className="rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-1.5 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full sm:w-48 min-h-[42px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="New">New</option>
-              <option value="Under Review">Under Review</option>
-              <option value="Resolved">Resolved</option>
-              <option value="False Positive">False Positive</option>
-            </select>
+            <div className="grid grid-cols-1 xs:grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="w-full sm:w-auto sm:min-w-[130px] min-w-0 min-h-[42px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="New">New</option>
+                <option value="Under Review">Under Review</option>
+                <option value="Resolved">Resolved</option>
+                <option value="False Positive">False Positive</option>
+              </select>
 
-            <select
-              value={riskFilter}
-              onChange={(e) => setRiskFilter(e.target.value)}
-              className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
-            >
-              <option value="ALL">All Risk Levels</option>
-              <option value="CRITICAL">Critical</option>
-              <option value="HIGH">High</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="LOW">Low</option>
-            </select>
+              <select
+                value={riskFilter}
+                onChange={(e) => setRiskFilter(e.target.value)}
+                className="w-full sm:w-auto sm:min-w-[130px] min-w-0 min-h-[42px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="ALL">All Risk Levels</option>
+                <option value="CRITICAL">Critical</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+              </select>
+            </div>
           </div>
         }
       >
@@ -369,8 +373,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 }}
                 className="py-4 px-2 hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
               >
-                <div className="space-y-1.5 flex-1">
-                  <div className="flex flex-wrap items-center gap-2.5">
+                <div className="space-y-1.5 flex-1 min-w-0 w-full">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-sm font-bold text-cyan-300">
                       {inc.caseNumber}
                     </span>
@@ -393,13 +397,13 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                     </span>
                   </div>
 
-                  <h4 className="text-base sm:text-lg font-bold text-white">{inc.title}</h4>
-                  <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 leading-relaxed">
+                  <h4 className="text-base sm:text-lg font-bold text-white [overflow-wrap:anywhere]">{inc.title}</h4>
+                  <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 leading-relaxed [overflow-wrap:anywhere]">
                     {inc.summary}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-4 shrink-0 text-slate-400">
+                <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto shrink-0 text-slate-400">
                   <span className="text-xs font-mono text-slate-400">
                     {new Date(inc.createdAt).toLocaleDateString()}
                   </span>
@@ -413,20 +417,21 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
       {/* Manual Incident Entry Modal */}
       {manualModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm">
           <form
             onSubmit={handleManualSubmit}
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-cyan-500/40 bg-[#0c1427] p-6 shadow-2xl space-y-4"
+            className="w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-cyan-500/40 bg-[#0c1427] p-4 sm:p-6 shadow-2xl space-y-4"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <PlusCircle className="h-5 w-5 text-cyan-400" />
-                <h3 className="text-lg font-bold text-white">Manual Incident Case Entry</h3>
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <PlusCircle className="h-5 w-5 text-cyan-400 shrink-0" />
+                <h3 className="text-base sm:text-lg font-bold text-white">Manual Incident Case Entry</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setManualModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+                aria-label="Close modal"
+                className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -529,11 +534,11 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               )}
             </div>
 
-            <div className="flex justify-end gap-3 pt-2 border-t border-slate-800">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 pt-2 border-t border-slate-800">
               <button
                 type="button"
                 onClick={() => setManualModalOpen(false)}
-                className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white cursor-pointer"
+                className="w-full sm:w-auto rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
@@ -543,6 +548,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 type="submit"
                 disabled={manualSubmitting}
                 loading={manualSubmitting}
+                className="w-full sm:w-auto"
               >
                 Create Incident Case
               </ThreeDButton>
@@ -553,13 +559,13 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
       {/* Incident Detail Modal */}
       {selectedIncident && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-cyan-500/40 bg-[#0c1427] p-6 shadow-2xl space-y-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-cyan-500/40 bg-[#0c1427] p-4 sm:p-6 shadow-2xl space-y-5 sm:space-y-6">
             {/* Modal Header */}
-            <div className="flex items-start justify-between pb-4 border-b border-slate-800">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-base font-bold text-cyan-400">
+            <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-800">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="font-mono text-sm sm:text-base font-bold text-cyan-400">
                     {selectedIncident.caseNumber}
                   </span>
                   <RiskBadge
@@ -568,14 +574,16 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                     size="md"
                   />
                 </div>
-                <h3 className="text-xl font-bold text-white tracking-tight">
+                <h3 className="text-lg sm:text-xl font-bold text-white tracking-tight [overflow-wrap:anywhere]">
                   {selectedIncident.title}
                 </h3>
               </div>
 
               <button
+                type="button"
                 onClick={() => setSelectedIncident(null)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+                aria-label="Close dossier"
+                className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="h-6 w-6" />
               </button>
@@ -614,7 +622,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
                   Incident Summary
                 </h5>
-                <p className="bg-slate-900/80 p-4 rounded-xl border border-slate-800 leading-relaxed text-slate-200">
+                <p className="bg-slate-900/80 p-3.5 sm:p-4 rounded-xl border border-slate-800 leading-relaxed text-slate-200 [overflow-wrap:anywhere]">
                   {selectedIncident.summary}
                 </p>
               </div>
@@ -623,7 +631,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
                   Raw Ingested Evidence
                 </h5>
-                <pre className="bg-[#050a17] p-4 rounded-xl border border-slate-800 font-mono text-xs sm:text-sm text-cyan-300 whitespace-pre-wrap max-h-40 overflow-y-auto">
+                <pre className="bg-[#050a17] p-3.5 sm:p-4 rounded-xl border border-slate-800 font-mono text-xs sm:text-sm text-cyan-300 whitespace-pre-wrap [overflow-wrap:anywhere] max-h-40 overflow-y-auto">
                   {selectedIncident.rawDataSnippet}
                 </pre>
               </div>
@@ -683,7 +691,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   ))}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                   <input
                     type="text"
                     value={newNoteText}
@@ -695,13 +703,14 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                       }
                     }}
                     placeholder="Append internal investigation note..."
-                    className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full sm:flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                   <ThreeDButton
                     variant="secondary"
                     size="sm"
                     disabled={updatingAction || !newNoteText.trim()}
                     onClick={() => void handleAddNote()}
+                    className="w-full sm:w-auto"
                   >
                     Append Note
                   </ThreeDButton>
@@ -710,11 +719,11 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-800">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-4 border-t border-slate-800">
               <button
                 type="button"
                 onClick={() => handlePrintReport(selectedIncident)}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
               >
                 <Printer className="h-4 w-4" />
                 <span>Print Case Report</span>
@@ -724,6 +733,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 variant="primary"
                 size="md"
                 onClick={() => setSelectedIncident(null)}
+                className="w-full sm:w-auto"
               >
                 Close Case Dossier
               </ThreeDButton>

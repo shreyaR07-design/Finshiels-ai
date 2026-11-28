@@ -39,7 +39,7 @@ export const ThreeDButton: React.FC<ThreeDButtonProps> = ({
   return (
     <button
       disabled={disabled || loading}
-      className={`relative inline-flex items-center justify-center rounded-xl transition-all duration-150 cursor-pointer select-none disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none whitespace-nowrap shrink-0 ${sizeStyles} ${variantStyles} ${className}`}
+      className={`relative inline-flex items-center justify-center rounded-xl transition-all duration-150 cursor-pointer select-none disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none whitespace-normal text-center leading-snug sm:whitespace-nowrap max-w-full ${sizeStyles} ${variantStyles} ${className}`}
       {...props}
     >
       {/* Top bevel highlight */}

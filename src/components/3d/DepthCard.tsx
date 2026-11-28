@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface DepthCardProps {
   children: React.ReactNode;
@@ -20,9 +20,29 @@ export const DepthCard: React.FC<DepthCardProps> = ({
   const [rotateY, setRotateY] = useState(0);
   const [glarePos, setGlarePos] = useState({ x: 50, y: 50, opacity: 0 });
   const [isHovered, setIsHovered] = useState(false);
+  const [canHover, setCanHover] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    setCanHover(mq.matches);
+    const handler = (e: MediaQueryListEvent) => {
+      setCanHover(e.matches);
+      if (!e.matches) {
+        setIsHovered(false);
+        setRotateX(0);
+        setRotateY(0);
+        setGlarePos({ x: 50, y: 50, opacity: 0 });
+      }
+    };
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  const enableTilt = interactive && canHover;
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!interactive || !cardRef.current) return;
+    if (!enableTilt || !cardRef.current) return;
     const rect = cardRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -45,12 +65,12 @@ export const DepthCard: React.FC<DepthCardProps> = ({
   };
 
   const handleMouseEnter = () => {
-    if (!interactive) return;
+    if (!enableTilt) return;
     setIsHovered(true);
   };
 
   const handleMouseLeave = () => {
-    if (!interactive) return;
+    if (!enableTilt) return;
     setIsHovered(false);
     setRotateX(0);
     setRotateY(0);
@@ -72,8 +92,8 @@ export const DepthCard: React.FC<DepthCardProps> = ({
 
   return (
     <div
-      style={{ perspective: 1000 }}
-      className={`inline-block w-full ${onClick ? 'cursor-pointer' : ''}`}
+      style={enableTilt ? { perspective: 1000 } : undefined}
+      className={`block w-full min-w-0 ${onClick ? 'cursor-pointer' : ''}`}
       onClick={onClick}
     >
       <div
@@ -81,15 +101,19 @@ export const DepthCard: React.FC<DepthCardProps> = ({
         onMouseMove={handleMouseMove}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        style={{
-          transform: `rotateX(${rotateX}deg) rotateY(${rotateY}deg) ${isHovered ? 'translateZ(6px)' : 'translateZ(0)'}`,
-          transformStyle: 'preserve-3d',
-          transition: isHovered ? 'transform 0.08s ease-out' : 'transform 0.5s ease-out',
-        }}
-        className={`relative overflow-hidden rounded-2xl bg-[#09122a]/90 backdrop-blur-md border ${glowBorder} p-5 sm:p-6 text-slate-100 ${className}`}
+        style={
+          enableTilt
+            ? {
+                transform: `rotateX(${rotateX}deg) rotateY(${rotateY}deg) ${isHovered ? 'translateZ(6px)' : 'translateZ(0)'}`,
+                transformStyle: 'preserve-3d',
+                transition: isHovered ? 'transform 0.08s ease-out' : 'transform 0.5s ease-out',
+              }
+            : undefined
+        }
+        className={`relative overflow-hidden rounded-2xl bg-[#09122a]/90 backdrop-blur-md border ${glowBorder} p-4 sm:p-6 text-slate-100 min-w-0 ${className}`}
       >
         {/* Dynamic Specular Glare Overlay */}
-        {interactive && (
+        {enableTilt && (
           <div
             className="pointer-events-none absolute inset-0 transition-opacity duration-300"
             style={{
@@ -99,8 +123,13 @@ export const DepthCard: React.FC<DepthCardProps> = ({
           />
         )}
 
-        {/* Content with 3D elevation */}
-        <div style={{ transform: 'translateZ(14px)' }}>{children}</div>
+        {/* Content with 3D elevation on desktop */}
+        <div
+          className="min-w-0"
+          style={enableTilt ? { transform: 'translateZ(14px)' } : undefined}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

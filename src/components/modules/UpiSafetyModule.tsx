@@ -393,9 +393,9 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-3">
-            <Smartphone className="h-7 w-7 text-cyan-400" />
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
+            <Smartphone className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
             <span>FinShield Secure Pay &amp; UPI Payment Safety</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
@@ -405,38 +405,38 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs sm:text-sm font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm">
+        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+          <span className="text-xs sm:text-sm font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-500/40 px-3 sm:px-3.5 py-1.5 rounded-xl font-semibold shadow-sm">
             National Cyber Helpline 1930 Ready
           </span>
         </div>
       </div>
 
       {/* Mode Switcher: Secure Pay vs Reverse Collect Defense */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl border border-slate-800 bg-[#060c1d] w-fit">
+      <div className="grid grid-cols-1 sm:inline-flex sm:flex-wrap items-center gap-2 p-1.5 rounded-2xl border border-slate-800 bg-[#060c1d] w-full sm:w-fit">
         <button
           type="button"
           onClick={() => setActiveView('secure-pay')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex w-full sm:w-auto items-center justify-center sm:justify-start gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             activeView === 'secure-pay'
               ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 shadow-lg'
               : 'text-slate-300 hover:text-white'
           }`}
         >
-          <Shield className="h-4 w-4" />
+          <Shield className="h-4 w-4 shrink-0" />
           <span>FinShield Secure Pay (QR &amp; UPI Protection)</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveView('collect-defense')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex w-full sm:w-auto items-center justify-center sm:justify-start gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             activeView === 'collect-defense'
               ? 'bg-gradient-to-r from-cyan-500 to-purple-600 text-white shadow-lg'
               : 'text-slate-300 hover:text-white'
           }`}
         >
-          <QrCode className="h-4 w-4" />
+          <QrCode className="h-4 w-4 shrink-0" />
           <span>Reverse PIN Assistant &amp; Scam Lab</span>
         </button>
       </div>
@@ -482,7 +482,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
           >
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-mono font-bold uppercase text-slate-400 mb-1">
                     Recipient UPI ID (pa)
                   </label>
@@ -494,10 +494,10 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                       resetHandoffOnInputChange();
                     }}
                     placeholder="merchant@okhdfcbank"
-                    className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-xs sm:text-sm font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-mono font-bold uppercase text-slate-400 mb-1">
                     Payee Name (pn)
                   </label>
@@ -509,10 +509,10 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                       resetHandoffOnInputChange();
                     }}
                     placeholder="Payee Name"
-                    className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-mono font-bold uppercase text-slate-400 mb-1">
                     Amount INR (am)
                   </label>
@@ -526,10 +526,10 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                       resetHandoffOnInputChange();
                     }}
                     placeholder="450"
-                    className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-xs sm:text-sm font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-mono font-bold uppercase text-slate-400 mb-1">
                     Note (tn)
                   </label>
@@ -541,7 +541,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                       resetHandoffOnInputChange();
                     }}
                     placeholder="Optional note"
-                    className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -609,7 +609,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-[11px] font-mono">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-mono">
                   <div
                     className={`rounded-lg border px-2.5 py-1.5 flex items-center gap-1.5 ${
                       validation.stage === 'checking_format'
@@ -711,7 +711,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                   type="button"
                   disabled={!canProceedQuickPay}
                   onClick={handleProceedToPay}
-                  className="w-full rounded-xl bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 px-5 py-3.5 text-sm font-black tracking-wide text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.35)] hover:brightness-110 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="w-full min-h-[48px] rounded-xl bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 px-4 sm:px-5 py-3 text-sm font-black tracking-wide text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.35)] hover:brightness-110 transition-all flex items-center justify-center text-center leading-snug gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {validation.isValidating || desktopHandoffLoading ? (
                     <>
@@ -935,17 +935,17 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
       ) : (
         <div className="space-y-8">
       {/* The Fundamental Golden Law of UPI */}
-      <div className="rounded-2xl border border-cyan-500/40 bg-gradient-to-r from-cyan-950/40 via-[#0a1836] to-purple-950/40 p-5 sm:p-6 shadow-xl">
+      <div className="rounded-2xl border border-cyan-500/40 bg-gradient-to-r from-cyan-950/40 via-[#0a1836] to-purple-950/40 p-4 sm:p-6 shadow-xl">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 shadow-inner">
-              <QrCode className="h-7 w-7" />
+          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
+            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 shadow-inner">
+              <QrCode className="h-6 w-6 sm:h-7 sm:w-7" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xs sm:text-sm font-mono uppercase tracking-widest text-cyan-400 font-bold">
                 The Non-Negotiable Rule of UPI
               </div>
-              <h3 className="text-lg sm:text-xl font-black text-white mt-0.5 tracking-tight">
+              <h3 className="text-base sm:text-xl font-black text-white mt-0.5 tracking-tight">
                 You NEVER enter a UPI PIN to receive money.
               </h3>
               <p className="text-xs sm:text-sm text-slate-300 mt-1">
@@ -991,7 +991,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
           subtitle="Input the message or instructions received from the payer/payee"
           icon={<Smartphone className="h-5 w-5 text-cyan-400" />}
           glow="cyan"
-          className="lg:col-span-2"
+          className="lg:col-span-2 min-w-0"
           headerAction={
             safetyCheck && (
               <ThreeDButton
@@ -1018,7 +1018,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                   setSavedSuccess(false);
                 }}
                 placeholder="Describe what the buyer/seller asked you to do in your UPI app..."
-                className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-4 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-sans leading-relaxed shadow-inner"
+                className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-3.5 sm:p-4 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-sans leading-relaxed shadow-inner"
               />
 
               <div className="flex justify-end">
@@ -1026,6 +1026,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                   variant="primary"
                   size="md"
                   onClick={handleAnalyzeCustom}
+                  className="w-full sm:w-auto"
                 >
                   Verify Payment Safety
                 </ThreeDButton>
@@ -1034,9 +1035,9 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
 
             {/* Assessment Result with 3D Risk Gauge */}
             {safetyCheck && (
-              <div className="rounded-2xl border border-slate-800 bg-[#060c1d] p-6 space-y-6">
+              <div className="rounded-2xl border border-slate-800 bg-[#060c1d] p-4 sm:p-6 space-y-6">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-center">
-                  <div className="flex justify-center sm:justify-start">
+                  <div className="flex justify-center sm:justify-start min-w-0">
                     <RiskGauge3D
                       score={safetyCheck.riskScore}
                       level={safetyCheck.riskCategory}
@@ -1045,20 +1046,20 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                     />
                   </div>
 
-                  <div className="sm:col-span-2 space-y-2 text-left">
+                  <div className="sm:col-span-2 min-w-0 space-y-2 text-left">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="text-xs font-mono font-bold text-slate-400 uppercase">
                           Matched Vector:
                         </span>
-                        <span className="text-sm font-bold text-rose-400">
+                        <span className="text-sm font-bold text-rose-400 [overflow-wrap:anywhere]">
                           {safetyCheck.signalsFound[0]?.title || 'Custom Scenario'}
                         </span>
                       </div>
                       <RiskBadge level={safetyCheck.riskCategory} score={safetyCheck.riskScore} />
                     </div>
 
-                    <h4 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                    <h4 className="text-base sm:text-xl font-bold text-white tracking-tight [overflow-wrap:anywhere]">
                       {safetyCheck.guidance}
                     </h4>
 
@@ -1085,7 +1086,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                         className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-3 text-xs sm:text-sm text-rose-300 flex items-start gap-2.5"
                       >
                         <span className="h-2 w-2 rounded-full bg-rose-400 shrink-0 mt-1.5" />
-                        <div>
+                        <div className="min-w-0 [overflow-wrap:anywhere]">
                           <div className="font-bold text-white">{sig.title}</div>
                           <div className="text-xs text-slate-300 mt-0.5">{sig.detail}</div>
                         </div>
@@ -1169,7 +1170,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                         <Square className="h-5 w-5 text-slate-500" />
                       )}
                     </div>
-                    <div>
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <div className="text-sm font-bold text-white">{item.rule}</div>
                       <div className="text-xs text-slate-400 mt-0.5 leading-relaxed">
                         {item.explanation}

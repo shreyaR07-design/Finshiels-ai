@@ -128,11 +128,11 @@ export const NetworkGraph: React.FC = () => {
   };
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#0c1427]/80 backdrop-blur-md p-5 space-y-4">
+    <div className="rounded-xl border border-slate-800 bg-[#0c1427]/80 backdrop-blur-md p-3.5 sm:p-5 space-y-4 min-w-0 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
-        <div>
+        <div className="min-w-0">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-cyan-400" />
+            <Cpu className="h-4 w-4 text-cyan-400 shrink-0" />
             <span>Connected Transaction Entity Network</span>
           </h3>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -140,14 +140,14 @@ export const NetworkGraph: React.FC = () => {
           </p>
         </div>
 
-        <span className="rounded bg-slate-900 border border-slate-800 px-2 py-0.5 text-[10px] font-mono text-cyan-400">
+        <span className="self-start sm:self-auto rounded bg-slate-900 border border-slate-800 px-2 py-0.5 text-[10px] font-mono text-cyan-400 shrink-0">
           Synthetic Smurfing Trail
         </span>
       </div>
 
       {/* SVG Canvas Area */}
-      <div className="relative w-full overflow-x-auto bg-[#050a17] rounded-xl border border-slate-800/80 p-2">
-        <svg viewBox="0 0 540 250" className="w-full min-w-[500px] h-56 select-none">
+      <div className="relative w-full bg-[#050a17] rounded-xl border border-slate-800/80 p-1.5 sm:p-2 overflow-hidden">
+        <svg viewBox="0 0 540 250" className="w-full h-auto sm:h-56 select-none block">
           <defs>
             <marker
               id="arrow-suspicious"
@@ -268,13 +268,13 @@ export const NetworkGraph: React.FC = () => {
       {/* Selected Node Details Box */}
       {selectedNode && (
         <div className="rounded-lg border border-slate-700/80 bg-slate-900/60 p-3.5 space-y-2 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-white text-sm">{selectedNode.label}</span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="font-bold text-white text-sm break-words">{selectedNode.label}</span>
               <RiskBadge level={selectedNode.riskLevel} size="sm" />
             </div>
 
-            <div className="flex items-center gap-3 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
               <span className="text-slate-400">Total Volume: <strong className="text-white">{selectedNode.volume}</strong></span>
               <span className="text-rose-400">Flagged Txns: <strong className="text-rose-300">{selectedNode.flaggedCount}</strong></span>
             </div>

@@ -67,13 +67,15 @@ export const RiskGauge3D: React.FC<RiskGauge3DProps> = ({
     const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 50);
     camera.position.set(0, 0, 5.5);
 
+    const initialSize = Math.max(container.clientWidth || size, 120);
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
       alpha: true,
       powerPreference: 'high-performance',
     });
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(size, size);
+    renderer.setSize(initialSize, initialSize, false);
+    renderer.domElement.className = 'w-full h-full block';
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
@@ -248,10 +250,24 @@ export const RiskGauge3D: React.FC<RiskGauge3DProps> = ({
       rafId = requestAnimationFrame(tick);
     }
 
+    const handleResize = () => {
+      if (!container || disposed) return;
+      const w = Math.max(container.clientWidth, 120);
+      renderer.setSize(w, w, false);
+    };
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(container);
+    }
+    window.addEventListener('resize', handleResize);
+
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
       cancelAfterDraw?.();
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', handleResize);
       container.removeEventListener('mousemove', handlePointerMove);
       container.removeEventListener('mouseleave', handlePointerLeave);
       if (container.contains(renderer.domElement)) {
@@ -293,30 +309,34 @@ export const RiskGauge3D: React.FC<RiskGauge3DProps> = ({
       : 'text-emerald-400 border-emerald-500/40 bg-emerald-950/40';
 
   return (
-    <div className="flex flex-col items-center justify-center relative select-none">
-      {/* 3D WebGL Canvas Container */}
+    <div className="flex flex-col items-center justify-center select-none w-full max-w-full">
+      {/* Dedicated Square 3D Canvas + Centered Readout Wrapper */}
       <div
-        ref={mountRef}
-        className="cursor-pointer transition-transform duration-300 hover:scale-105"
-        style={{ width: size, height: size }}
-      />
+        className="relative aspect-square w-full mx-auto flex items-center justify-center"
+        style={{ maxWidth: size }}
+      >
+        <div
+          ref={mountRef}
+          className="w-full h-full cursor-pointer transition-transform duration-300 md:hover:scale-105 flex items-center justify-center"
+        />
 
-      {/* Center Readout Overlay */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pt-7">
-        <span className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-white drop-shadow-md">
-          {Math.round(clampedScore)}
-        </span>
-        <span className="text-xs uppercase font-mono font-bold tracking-widest text-slate-400">
-          / 100
-        </span>
+        {/* Center Readout Overlay */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pt-5">
+          <span className="text-2xl sm:text-4xl font-black font-mono tracking-tight text-white drop-shadow-md">
+            {Math.round(clampedScore)}
+          </span>
+          <span className="text-[11px] sm:text-xs uppercase font-mono font-bold tracking-widest text-slate-400">
+            / 100
+          </span>
+        </div>
       </div>
 
       {/* Label and Risk Level Badge */}
       {showDetails && (
-        <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
-          <span className="text-sm font-bold text-slate-300 tracking-wide">{label}</span>
+        <div className="mt-1.5 flex flex-col items-center gap-1.5 text-center max-w-full">
+          <span className="text-xs sm:text-sm font-bold text-slate-300 tracking-wide">{label}</span>
           <span
-            className={`px-3 py-0.5 rounded-full text-xs font-mono font-bold uppercase tracking-wider border ${levelColor}`}
+            className={`px-3 py-0.5 rounded-full text-[11px] sm:text-xs font-mono font-bold uppercase tracking-wider border ${levelColor}`}
           >
             {level} Severity
           </span>

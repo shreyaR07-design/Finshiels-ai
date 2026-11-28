@@ -57,35 +57,35 @@ export const StatCard: React.FC<StatCardProps> = ({
   return (
     <div
       onClick={onClick}
-      className={`group relative rounded-xl border border-slate-800/80 bg-[#0c1427]/80 backdrop-blur-md p-5 transition-all duration-300 ${accentStyles.border} ${accentStyles.glow} ${onClick ? 'cursor-pointer' : ''}`}
+      className={`group relative rounded-xl border border-slate-800/80 bg-[#0c1427]/80 backdrop-blur-md p-4 sm:p-5 transition-all duration-300 min-w-0 ${accentStyles.border} ${accentStyles.glow} ${onClick ? 'cursor-pointer' : ''}`}
     >
-      <div className="flex items-start justify-between">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold uppercase tracking-wider text-slate-300">
+      <div className="flex items-start justify-between gap-3 min-w-0">
+        <div className="space-y-1.5 min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-300 break-words">
               {title}
             </span>
             {badge && (
-              <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-semibold text-cyan-300 border border-slate-700">
+              <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-semibold text-cyan-300 border border-slate-700 shrink-0">
                 {badge}
               </span>
             )}
           </div>
-          <div className="text-3xl font-extrabold tracking-tight text-white font-mono">
+          <div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white font-mono break-words">
             {value}
           </div>
         </div>
-        <div className={`rounded-xl p-3 ${accentStyles.iconBg}`}>
-          <Icon className="h-6 w-6" />
+        <div className={`rounded-xl p-2.5 sm:p-3 shrink-0 ${accentStyles.iconBg}`}>
+          <Icon className="h-5 w-5 sm:h-6 sm:w-6" />
         </div>
       </div>
 
       {(subtitle || trend) && (
-        <div className="mt-3.5 flex items-center justify-between text-sm text-slate-300 pt-2.5 border-t border-slate-800/60">
-          <span>{subtitle}</span>
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-slate-300 pt-2.5 border-t border-slate-800/60">
+          <span className="min-w-0 break-words">{subtitle}</span>
           {trend && (
             <span
-              className={`font-mono font-semibold ${
+              className={`font-mono font-semibold shrink-0 ${
                 trend.isNeutral
                   ? 'text-slate-400'
                   : trend.isPositive

@@ -182,17 +182,17 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-3">
-            <SlidersHorizontal className="h-7 w-7 text-cyan-400" />
-            <span>Admin Intelligence & Model Benchmarking Center</span>
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
+            <SlidersHorizontal className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
+            <span>Admin Intelligence &amp; Model Benchmarking Center</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
             Live telemetry from stored cases &amp; scans, rule threshold calibration, and annotated corpus evaluation.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           <span className="text-xs sm:text-sm font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm">
             Local Store Synced ({totalEvaluations} records)
           </span>
@@ -268,7 +268,7 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
           subtitle="Recorded events vs high-risk flags from persistent FinShield logs"
           icon={<TrendingUp className="h-5 w-5 text-purple-400" />}
           glow="purple"
-          className="lg:col-span-2"
+          className="lg:col-span-2 min-w-0"
           headerAction={
             <div className="flex items-center gap-3 text-xs font-mono">
               <span className="flex items-center gap-1.5 text-slate-300">
@@ -292,34 +292,34 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
             subtitle={`${benchmark.datasetName} (${benchmark.sampleSize} annotated reference samples)`}
             icon={<Cpu className="h-5 w-5 text-purple-400" />}
             glow="purple"
-            className="lg:col-span-2"
+            className="lg:col-span-2 min-w-0"
           >
             <div className="space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4 text-center min-w-0">
                   <span className="text-xs font-mono text-slate-400 uppercase font-bold">Accuracy</span>
-                  <div className="text-xl sm:text-2xl font-black font-mono text-white mt-1">
+                  <div className="text-lg sm:text-2xl font-black font-mono text-white mt-1">
                     {(((benchmark.confusionMatrix.truePositives + benchmark.confusionMatrix.trueNegatives) / benchmark.sampleSize) * 100).toFixed(1)}%
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-center">
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4 text-center min-w-0">
                   <span className="text-xs font-mono text-slate-400 uppercase font-bold">Precision</span>
-                  <div className="text-xl sm:text-2xl font-black font-mono text-cyan-400 mt-1">
+                  <div className="text-lg sm:text-2xl font-black font-mono text-cyan-400 mt-1">
                     {(benchmark.precision * 100).toFixed(1)}%
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-center">
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4 text-center min-w-0">
                   <span className="text-xs font-mono text-slate-400 uppercase font-bold">Recall</span>
-                  <div className="text-xl sm:text-2xl font-black font-mono text-emerald-400 mt-1">
+                  <div className="text-lg sm:text-2xl font-black font-mono text-emerald-400 mt-1">
                     {(benchmark.recall * 100).toFixed(1)}%
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-center">
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4 text-center min-w-0">
                   <span className="text-xs font-mono text-slate-400 uppercase font-bold">F1 Score</span>
-                  <div className="text-xl sm:text-2xl font-black font-mono text-purple-300 mt-1">
+                  <div className="text-lg sm:text-2xl font-black font-mono text-purple-300 mt-1">
                     {benchmark.f1Score.toFixed(3)}
                   </div>
                 </div>
@@ -330,7 +330,7 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
                   Reference Confusion Matrix Breakdown
                 </h4>
 
-                <div className="grid grid-cols-2 gap-3 font-mono text-xs sm:text-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-xs sm:text-sm">
                   <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4">
                     <div className="text-slate-400 text-xs">True Positives (TP)</div>
                     <div className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">
@@ -399,19 +399,45 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
         icon={<Database className="h-5 w-5 text-cyan-400" />}
         glow="cyan"
         headerAction={
-          <div className="relative">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <div className="relative w-full sm:w-auto">
+            <Search className="absolute left-3 top-3 sm:top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
               value={anonymizedSearch}
               onChange={(e) => setAnonymizedSearch(e.target.value)}
               placeholder="Filter cases by ID, module, title..."
-              className="rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-1.5 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+              className="w-full sm:w-56 min-h-[42px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
             />
           </div>
         }
       >
-        <div className="overflow-x-auto">
+        {/* Mobile Card View (< 768px) */}
+        <div className="md:hidden space-y-3">
+          {filteredIncidents.slice(0, 12).map((inc) => (
+            <div
+              key={inc.id}
+              className="rounded-xl border border-slate-800 bg-[#050a17] p-3.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs font-bold text-cyan-300">{inc.caseNumber}</span>
+                <RiskBadge level={inc.riskLevel} score={inc.riskScore} size="sm" />
+              </div>
+              <div className="text-sm font-semibold text-white break-words">{inc.title}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400">
+                <span>{inc.source} · {inc.status}</span>
+                <span>{new Date(inc.createdAt).toLocaleDateString()}</span>
+              </div>
+            </div>
+          ))}
+          {filteredIncidents.length === 0 && (
+            <div className="py-6 text-center text-slate-400 text-xs">
+              No stored incidents match your filter.
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Table (>= 768px) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-800 text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -468,13 +494,13 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               {(['Relaxed', 'Standard', 'Strict'] as const).map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
                   onClick={() => handleSelectSensitivity(lvl)}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-initial px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                     ruleSensitivity === lvl
                       ? 'bg-cyan-500 text-slate-950 shadow-md font-bold'
                       : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
@@ -498,8 +524,8 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
                   key={fb.id}
                   className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs sm:text-sm font-bold text-white">{fb.rule}</span>
                       <span
                         className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold ${
@@ -511,7 +537,7 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
                         {fb.type}
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-300">{fb.comment}</p>
+                    <p className="text-xs sm:text-sm text-slate-300 [overflow-wrap:anywhere]">{fb.comment}</p>
                   </div>
 
                   <span className="text-xs font-mono text-slate-400 shrink-0">{fb.timestamp}</span>
@@ -524,7 +550,7 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
               <select
                 value={newFeedbackRule}
                 onChange={(e) => setNewFeedbackRule(e.target.value)}
-                className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+                className="w-full md:w-auto min-w-0 min-h-[42px] md:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
               >
                 {RULE_OPTIONS.map((rule) => (
                   <option key={rule} value={rule}>
@@ -538,19 +564,19 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
                 value={newFeedbackComment}
                 onChange={(e) => setNewFeedbackComment(e.target.value)}
                 placeholder="Log false-positive dispute or rule performance comment..."
-                className="flex-1 rounded-xl border border-slate-700 bg-[#050a17] px-4 py-2.5 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full md:flex-1 min-w-0 min-h-[42px] md:min-h-0 rounded-xl border border-slate-700 bg-[#050a17] px-4 py-2.5 text-base sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
               />
 
               <select
                 value={newFeedbackType}
                 onChange={(e) => setNewFeedbackType(e.target.value as 'True Positive' | 'False Positive')}
-                className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+                className="w-full md:w-auto min-w-0 min-h-[42px] md:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
               >
                 <option value="True Positive">True Positive</option>
                 <option value="False Positive">False Positive</option>
               </select>
 
-              <ThreeDButton variant="secondary" size="sm" type="submit">
+              <ThreeDButton variant="secondary" size="sm" type="submit" className="w-full md:w-auto">
                 Submit Feedback
               </ThreeDButton>
             </form>

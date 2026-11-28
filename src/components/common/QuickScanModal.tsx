@@ -94,29 +94,32 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-      <div className="w-full max-w-xl rounded-2xl border border-cyan-500/40 bg-[#0c1427] p-6 shadow-2xl space-y-5">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <Shield className="h-6 w-6 text-cyan-400" />
-            <h3 className="text-lg font-bold text-white">Instant Cyber Threat Scanner</h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
+      <div className="w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-cyan-500/40 bg-[#0c1427] p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Shield className="h-5 w-5 sm:h-6 sm:w-6 text-cyan-400 shrink-0" />
+            <h3 className="text-base sm:text-lg font-bold text-white truncate">Instant Cyber Threat Scanner</h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Close instant scanner"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Tab switch */}
-        <div className="flex rounded-xl bg-slate-900 p-1.5 border border-slate-800 text-sm font-semibold">
+        <div className="grid grid-cols-1 sm:grid-cols-2 rounded-xl bg-slate-900 p-1.5 border border-slate-800 text-xs sm:text-sm font-semibold gap-1">
           <button
+            type="button"
             onClick={() => {
               setScanType('message');
               setResult(null);
             }}
-            className={`flex-1 py-2 rounded-lg transition-colors cursor-pointer ${
+            className={`min-h-[42px] py-2 px-2 rounded-lg transition-colors cursor-pointer ${
               scanType === 'message'
                 ? 'bg-cyan-500 text-slate-950 font-bold shadow-md'
                 : 'text-slate-400 hover:text-white'
@@ -125,11 +128,12 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
             Suspicious Message / SMS
           </button>
           <button
+            type="button"
             onClick={() => {
               setScanType('url');
               setResult(null);
             }}
-            className={`flex-1 py-2 rounded-lg transition-colors cursor-pointer ${
+            className={`min-h-[42px] py-2 px-2 rounded-lg transition-colors cursor-pointer ${
               scanType === 'url'
                 ? 'bg-cyan-500 text-slate-950 font-bold shadow-md'
                 : 'text-slate-400 hover:text-white'
@@ -149,14 +153,15 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
                 ? 'Paste suspicious SMS, Telegram message, or payment offer...'
                 : 'Enter suspicious web link (e.g. http://sbi-online-kyc.xyz)...'
             }
-            className="w-full rounded-xl border border-slate-700 bg-[#060a14] p-4 text-sm sm:text-base text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none leading-relaxed font-sans"
+            className="w-full rounded-xl border border-slate-700 bg-[#060a14] p-3.5 sm:p-4 text-base text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none leading-relaxed font-sans"
           />
         </div>
 
-        <div className="flex justify-end gap-3">
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
+            className="w-full sm:w-auto rounded-xl border border-slate-700 px-4 py-2.5 sm:py-2 text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
           >
             Cancel
           </button>
@@ -167,6 +172,7 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
             onClick={handleScan}
             disabled={loading || !inputValue.trim()}
             loading={loading}
+            className="w-full sm:w-auto"
             icon={<Sparkles className="h-4 w-4" />}
           >
             Run Instant Triage
@@ -187,7 +193,7 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
         {result && (
           <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-4 space-y-3 animate-in fade-in duration-150">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <RiskBadge level={result.riskCategory} score={result.riskScore} size="md" />
                 <span
                   className={`rounded-md border px-2 py-0.5 text-[11px] font-mono font-semibold ${
@@ -201,11 +207,11 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
                     : `Rule-Based Analysis`}
                 </span>
               </div>
-              <span className="text-xs sm:text-sm font-mono font-bold text-cyan-300">
+              <span className="text-xs sm:text-sm font-mono font-bold text-cyan-300 break-words">
                 {result.scamTypeDetected}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{result.summary}</p>
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed [overflow-wrap:anywhere]">{result.summary}</p>
 
             <div className="flex justify-end pt-2 border-t border-slate-800">
               <ThreeDButton

@@ -77,17 +77,17 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-3">
-            <GlobeLock className="h-7 w-7 text-cyan-400" />
-            <span>URL Phishing & Domain Impersonation Scanner</span>
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
+            <GlobeLock className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
+            <span>URL Phishing &amp; Domain Impersonation Scanner</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
             Structural syntax auditing, brand typosquatting, high-risk TLD checks, and spoofing indicators.
           </p>
         </div>
 
-        <span className="text-xs sm:text-sm font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm">
+        <span className="self-start sm:self-auto text-xs sm:text-sm font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm shrink-0">
           Passive Heuristic Sandbox
         </span>
       </div>
@@ -140,7 +140,7 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
                   }
                 }}
                 placeholder="https://example.com/login?token=..."
-                className="w-full rounded-xl border border-slate-700 bg-[#050a17] pl-12 pr-4 py-3 text-sm sm:text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-mono"
+                className="w-full min-w-0 rounded-xl border border-slate-700 bg-[#050a17] pl-12 pr-4 py-3 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-mono"
               />
             </div>
 
@@ -208,41 +208,41 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
                 </div>
               </div>
 
-              <div className="lg:col-span-2 space-y-4">
+              <div className="lg:col-span-2 min-w-0 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 min-w-0">
                     <span className="text-xs font-mono text-slate-400 uppercase font-bold">Protocol</span>
                     <div className="text-base sm:text-lg font-bold text-white flex items-center gap-2 mt-1">
                       {result.isHttps ? (
                         <>
-                          <Lock className="h-4 w-4 text-emerald-400" />
+                          <Lock className="h-4 w-4 text-emerald-400 shrink-0" />
                           <span className="text-emerald-400">HTTPS Valid</span>
                         </>
                       ) : (
                         <>
-                          <Unlock className="h-4 w-4 text-rose-400" />
+                          <Unlock className="h-4 w-4 text-rose-400 shrink-0" />
                           <span className="text-rose-400">Insecure HTTP</span>
                         </>
                       )}
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 min-w-0">
                     <span className="text-xs font-mono text-slate-400 uppercase font-bold">Top-Level Domain</span>
-                    <div className="text-base sm:text-lg font-bold text-cyan-400 font-mono mt-1">
+                    <div className="text-base sm:text-lg font-bold text-cyan-400 font-mono mt-1 break-all">
                       .{result.domain.split('.').pop() || 'com'}
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 min-w-0">
                     <span className="text-xs font-mono text-slate-400 uppercase font-bold">Brand Target</span>
-                    <div className="text-base sm:text-lg font-bold text-amber-400 mt-1">
+                    <div className="text-base sm:text-lg font-bold text-amber-400 mt-1 break-words">
                       {result.brandImpersonation || 'None Detected'}
                     </div>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 font-mono text-xs sm:text-sm text-slate-200 break-all leading-relaxed">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 font-mono text-xs sm:text-sm text-slate-200 [overflow-wrap:anywhere] leading-relaxed">
                   <span className="text-cyan-400 font-bold block mb-1">Target URL String:</span>
                   {result.url}
                 </div>

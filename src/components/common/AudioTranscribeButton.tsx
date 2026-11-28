@@ -1,13 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Square, RefreshCw, Upload } from 'lucide-react';
+import { Mic, Square, RefreshCw, Upload, X } from 'lucide-react';
 import { transcribeAudio } from '../../services/api';
+
+export type VoiceInputPhase = 'idle' | 'requesting' | 'listening' | 'processing' | 'error';
+
+export interface VoiceStatusState {
+  phase: VoiceInputPhase;
+  interimText?: string;
+  message?: string;
+}
 
 interface AudioTranscribeButtonProps {
   onTranscript: (text: string, meta?: { modelName?: string }) => void;
   onError?: (message: string) => void;
+  onStatusChange?: (status: VoiceStatusState) => void;
   disabled?: boolean;
   label?: string;
   allowFileUpload?: boolean;
+  preferSpeechRecognition?: boolean;
   variant?: 'cyan' | 'purple';
 }
 
@@ -27,6 +37,15 @@ function getSupportedAudioMimeType(): string {
     }
   }
   return '';
+}
+
+function getSpeechRecognitionCtor(): any {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: any;
+    webkitSpeechRecognition?: any;
+  };
+  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
 }
 
 function formatDuration(seconds: number): string {
@@ -118,13 +137,13 @@ function encodeMono16kWav(audioBuffer: AudioBuffer): Uint8Array {
   view.setUint32(4, 36 + pcmDataSize, true);
   writeAscii(8, 'WAVE');
   writeAscii(12, 'fmt ');
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true); // PCM format
-  view.setUint16(22, 1, true); // mono
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
   view.setUint32(24, targetSampleRate, true);
-  view.setUint32(28, targetSampleRate * 2, true); // byte rate
-  view.setUint16(32, 2, true); // block align
-  view.setUint16(34, 16, true); // bits per sample
+  view.setUint32(28, targetSampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
   writeAscii(36, 'data');
   view.setUint32(40, pcmDataSize, true);
 
@@ -155,36 +174,63 @@ function hasAudibleSamples(audioBuffer: AudioBuffer): boolean {
 export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
   onTranscript,
   onError,
+  onStatusChange,
   disabled = false,
   label = 'Voice Input',
   allowFileUpload = false,
+  preferSpeechRecognition = true,
   variant = 'cyan',
 }) => {
-  const [isRecording, setIsRecording] = useState(false);
-  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [phase, setPhase] = useState<VoiceInputPhase>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
+  const stopFallbackTimerRef = useRef<number | null>(null);
   const recordingStartedAtRef = useRef<number>(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const speechRecRef = useRef<any>(null);
-  const browserTranscriptRef = useRef<string>('');
+  const finalTranscriptRef = useRef<string>('');
+  const interimTranscriptRef = useRef<string>('');
+  const cancelledRef = useRef<boolean>(false);
+  const finalizedRef = useRef<boolean>(false);
+
+  const emitStatus = (nextPhase: VoiceInputPhase, extra?: { interimText?: string; message?: string }) => {
+    setPhase(nextPhase);
+    onStatusChange?.({ phase: nextPhase, ...extra });
+  };
+
+  const reportError = (message: string) => {
+    emitStatus('error', { message });
+    onError?.(message);
+  };
+
+  const clearTimers = () => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (stopFallbackTimerRef.current !== null) {
+      window.clearTimeout(stopFallbackTimerRef.current);
+      stopFallbackTimerRef.current = null;
+    }
+  };
 
   const cleanupMedia = () => {
+    clearTimers();
     if (speechRecRef.current) {
       try {
-        speechRecRef.current.stop();
+        speechRecRef.current.onresult = null;
+        speechRecRef.current.onerror = null;
+        speechRecRef.current.onend = null;
+        speechRecRef.current.abort();
       } catch {
         // ignore
       }
       speechRecRef.current = null;
-    }
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -199,28 +245,61 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
     };
   }, []);
 
+  const finalizeSpeechTranscript = () => {
+    if (finalizedRef.current) return;
+    finalizedRef.current = true;
+    clearTimers();
+
+    const wasCancelled = cancelledRef.current;
+    const combined = [finalTranscriptRef.current.trim(), interimTranscriptRef.current.trim()]
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    speechRecRef.current = null;
+    finalTranscriptRef.current = '';
+    interimTranscriptRef.current = '';
+    setElapsedSeconds(0);
+
+    if (wasCancelled) {
+      emitStatus('idle');
+      return;
+    }
+
+    if (!combined) {
+      reportError(
+        'No clear speech was detected. Please check your microphone and speak clearly before stopping.'
+      );
+      return;
+    }
+
+    onTranscript(combined, { modelName: 'Browser Web Speech API' });
+    emitStatus('idle');
+  };
+
   const processAudioBlob = async (
     blob: Blob,
     fallbackMime: string,
     options: { isLiveRecording: boolean; fileName?: string; recordedMs?: number }
   ) => {
     if (options.isLiveRecording && typeof options.recordedMs === 'number' && options.recordedMs < 400) {
-      onError?.('Recording was too brief. Hold and speak for at least 1 second before stopping.');
+      reportError('Recording was too brief. Speak for at least 1 second before stopping.');
       return;
     }
 
     const minBytes = options.isLiveRecording ? 512 : 128;
     if (blob.size < minBytes) {
-      onError?.('Recording was too short or empty. Please speak for at least 1 second.');
+      reportError('Recording was too short or empty. Please speak for at least 1 second.');
       return;
     }
 
     if (blob.size > 10 * 1024 * 1024) {
-      onError?.('Audio file exceeds the 10 MB limit. Please record or upload a shorter clip.');
+      reportError('Audio file exceeds the 10 MB limit. Please record or upload a shorter clip.');
       return;
     }
 
-    setIsTranscribing(true);
+    emitStatus('processing', { message: 'Processing audio clip...' });
     try {
       const arrayBuffer = await blob.arrayBuffer();
       let payloadBytes: Uint8Array = new Uint8Array(arrayBuffer);
@@ -235,11 +314,11 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
         try {
           const decoded = await audioCtx.decodeAudioData(arrayBuffer.slice(0));
           if (!decoded || decoded.duration < 0.2 || decoded.length === 0) {
-            onError?.('No audible speech was captured. Please speak for at least 1 second and try again.');
+            reportError('No audible speech was captured. Please speak for at least 1 second and try again.');
             return;
           }
           if (!hasAudibleSamples(decoded)) {
-            onError?.('The audio clip contains only digital silence. Please check your microphone and retry.');
+            reportError('The audio clip contains only silence. Please check your microphone and retry.');
             return;
           }
           if (options.isLiveRecording) {
@@ -248,66 +327,188 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
           }
         } catch {
           if (options.isLiveRecording) {
-            onError?.('Could not capture valid audio frames from your microphone. Please check permissions and retry.');
+            reportError('Could not capture valid audio frames from your microphone. Check permissions and retry.');
             return;
           }
-          // Uploaded clips (e.g. FLAC/OGG in Safari) may not decode in WebAudio; let backend validate container bytes
         } finally {
           void audioCtx.close().catch(() => {});
         }
       } else if (options.isLiveRecording && blob.size < 1500) {
-        onError?.('Recording did not capture enough audio data. Please speak for at least 1 second.');
+        reportError('Recording did not capture enough audio data. Please speak for at least 1 second.');
         return;
       }
 
       if (!mimeType) {
-        onError?.('Unsupported audio file format. Please upload a WAV, MP3, M4A, WebM, OGG, AAC, or FLAC file.');
+        reportError('Unsupported audio file format. Upload WAV, MP3, M4A, WebM, OGG, AAC, or FLAC.');
         return;
       }
 
       const base64Payload = uint8ArrayToBase64(payloadBytes);
+      const res = await transcribeAudio(base64Payload, mimeType);
+      onTranscript(res.transcript, { modelName: res.modelName });
+      emitStatus('idle');
+    } catch (err: any) {
+      reportError(err?.message || 'Unable to transcribe audio right now.');
+    }
+  };
+
+  const startBrowserSpeechRecognition = async (SpeechRec: any) => {
+    emitStatus('requesting', { message: 'Requesting microphone permission...' });
+
+    // Request mic permission cleanly first, then immediately release the stream so SpeechRecognition owns the mic cleanly.
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       try {
-        const res = await transcribeAudio(base64Payload, mimeType);
-        onTranscript(res.transcript, { modelName: res.modelName });
-      } catch (serverErr: any) {
-        const localSpeech = browserTranscriptRef.current.trim();
-        if (options.isLiveRecording && localSpeech) {
-          onTranscript(localSpeech, { modelName: 'Browser Web Speech API' });
+        const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const liveTracks = tempStream.getAudioTracks().filter((t) => t.readyState === 'live');
+        tempStream.getTracks().forEach((track) => track.stop());
+        if (liveTracks.length === 0) {
+          reportError('No active microphone track is available. Check your microphone connection and try again.');
           return;
         }
-        throw serverErr;
+      } catch (err: any) {
+        if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+          reportError(
+            'Microphone access was denied. Please allow microphone permission in your browser settings and try again.'
+          );
+        } else if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
+          reportError('No microphone device was detected on this system.');
+        } else if (err?.name === 'NotReadableError') {
+          reportError('Your microphone is currently in use by another application.');
+        } else {
+          reportError(err?.message || 'Unable to access microphone.');
+        }
+        return;
       }
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.lang =
+        (typeof navigator !== 'undefined' && navigator.language) || 'en-IN';
+
+      finalTranscriptRef.current = '';
+      interimTranscriptRef.current = '';
+      cancelledRef.current = false;
+      finalizedRef.current = false;
+      speechRecRef.current = rec;
+
+      rec.onstart = () => {
+        setElapsedSeconds(0);
+        emitStatus('listening', { message: 'Listening... Speak your question clearly.' });
+        timerRef.current = window.setInterval(() => {
+          setElapsedSeconds((prev) => {
+            if (prev + 1 >= 90) {
+              stopListening();
+              return 90;
+            }
+            return prev + 1;
+          });
+        }, 1000);
+      };
+
+      rec.onresult = (event: any) => {
+        let finalText = '';
+        let interimText = '';
+        for (let i = 0; i < event.results.length; i += 1) {
+          const result = event.results[i];
+          const transcript = result?.[0]?.transcript || '';
+          if (result.isFinal) {
+            finalText += `${transcript} `;
+          } else {
+            interimText += `${transcript} `;
+          }
+        }
+        finalTranscriptRef.current = finalText.trim();
+        interimTranscriptRef.current = interimText.trim();
+
+        const preview = [finalTranscriptRef.current, interimTranscriptRef.current]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+
+        emitStatus('listening', {
+          interimText: preview,
+          message: 'Listening... Click Stop when finished.',
+        });
+      };
+
+      rec.onerror = (event: any) => {
+        if (cancelledRef.current) return;
+        const errCode = event?.error;
+        clearTimers();
+        speechRecRef.current = null;
+        setElapsedSeconds(0);
+        finalizedRef.current = true;
+
+        if (errCode === 'aborted') {
+          emitStatus('idle');
+          return;
+        }
+        if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+          reportError(
+            'Microphone permission was denied for speech recognition. Please enable microphone access in your browser.'
+          );
+          return;
+        }
+        if (errCode === 'audio-capture') {
+          reportError('No working microphone was detected. Check your audio input device and try again.');
+          return;
+        }
+        if (errCode === 'no-speech') {
+          // If we already captured partial words, preserve them instead of failing
+          const fallbackWords = [finalTranscriptRef.current, interimTranscriptRef.current]
+            .filter(Boolean)
+            .join(' ')
+            .trim();
+          if (fallbackWords) {
+            onTranscript(fallbackWords, { modelName: 'Browser Web Speech API' });
+            emitStatus('idle');
+            return;
+          }
+          reportError('No speech was detected. Please speak closer to your microphone and try again.');
+          return;
+        }
+        if (errCode === 'network') {
+          reportError(
+            'Browser speech recognition could not reach its speech service. Check your connection or type your question directly.'
+          );
+          return;
+        }
+        reportError(`Voice recognition error (${errCode || 'unknown'}). Please try again or type your question.`);
+      };
+
+      rec.onend = () => {
+        finalizeSpeechTranscript();
+      };
+
+      rec.start();
     } catch (err: any) {
-      onError?.(err?.message || 'Unable to transcribe audio right now.');
-    } finally {
-      browserTranscriptRef.current = '';
-      setIsTranscribing(false);
-    }
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-    } else {
       cleanupMedia();
-      setIsRecording(false);
+      setElapsedSeconds(0);
+      reportError(
+        err?.message || 'Could not start browser speech recognition. Please type your question directly.'
+      );
     }
   };
 
-  const startRecording = async () => {
-    if (disabled || isTranscribing || isRecording) return;
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      onError?.('Microphone recording is not supported in this browser environment.');
+  const startMediaRecorderFallback = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      reportError(
+        'Voice input is not supported in this browser. Please use Chrome, Edge, or Safari, or type your question.'
+      );
       return;
     }
 
+    emitStatus('requesting', { message: 'Requesting microphone permission...' });
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const activeAudioTracks = stream.getAudioTracks().filter((t) => t.readyState === 'live');
       if (activeAudioTracks.length === 0) {
         stream.getTracks().forEach((t) => t.stop());
-        onError?.('No active microphone track is available. Check your microphone connection and try again.');
+        reportError('No active microphone track is available. Check your microphone connection and try again.');
         return;
       }
       streamRef.current = stream;
@@ -319,6 +520,7 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
 
       chunksRef.current = [];
       mediaRecorderRef.current = recorder;
+      cancelledRef.current = false;
 
       recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data && event.data.size > 0) {
@@ -327,13 +529,17 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
       };
 
       recorder.onstop = () => {
+        const wasCancelled = cancelledRef.current;
         const recordedMs = Date.now() - recordingStartedAtRef.current;
         const finalMime = recorder.mimeType || mimeType || 'audio/webm';
         const audioBlob = new Blob(chunksRef.current, { type: finalMime });
         chunksRef.current = [];
         cleanupMedia();
-        setIsRecording(false);
         setElapsedSeconds(0);
+        if (wasCancelled) {
+          emitStatus('idle');
+          return;
+        }
         void processAudioBlob(audioBlob, finalMime, {
           isLiveRecording: true,
           recordedMs,
@@ -342,48 +548,19 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
 
       recorder.onerror = () => {
         cleanupMedia();
-        setIsRecording(false);
         setElapsedSeconds(0);
-        onError?.('Microphone capture encountered an error. Please try again.');
+        reportError('Microphone capture encountered an error. Please try again.');
       };
-
-      browserTranscriptRef.current = '';
-      const SpeechRec =
-        (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
-        (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).webkitSpeechRecognition;
-      if (SpeechRec) {
-        try {
-          const rec = new SpeechRec();
-          rec.continuous = true;
-          rec.interimResults = false;
-          rec.lang = 'en-IN';
-          rec.onresult = (event: any) => {
-            const parts: string[] = [];
-            for (let i = 0; i < event.results.length; i += 1) {
-              const t = event.results[i]?.[0]?.transcript;
-              if (typeof t === 'string' && t.trim()) parts.push(t.trim());
-            }
-            if (parts.length > 0) {
-              browserTranscriptRef.current = parts.join(' ');
-            }
-          };
-          rec.onerror = () => undefined;
-          rec.start();
-          speechRecRef.current = rec;
-        } catch {
-          speechRecRef.current = null;
-        }
-      }
 
       recordingStartedAtRef.current = Date.now();
       recorder.start();
-      setIsRecording(true);
       setElapsedSeconds(0);
+      emitStatus('listening', { message: 'Recording audio...' });
 
       timerRef.current = window.setInterval(() => {
         setElapsedSeconds((prev) => {
           if (prev + 1 >= 90) {
-            stopRecording();
+            stopListening();
             return 90;
           }
           return prev + 1;
@@ -391,14 +568,85 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
       }, 1000);
     } catch (err: any) {
       cleanupMedia();
-      setIsRecording(false);
       if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-        onError?.('Microphone access was denied. Please allow microphone permissions in your browser and retry.');
+        reportError('Microphone access was denied. Please allow microphone permissions in your browser and retry.');
       } else if (err?.name === 'NotFoundError') {
-        onError?.('No microphone device was detected on this system.');
+        reportError('No microphone device was detected on this system.');
       } else {
-        onError?.(err?.message || 'Could not start microphone recording.');
+        reportError(err?.message || 'Could not start microphone recording.');
       }
+    }
+  };
+
+  const startListening = async () => {
+    if (disabled || phase === 'listening' || phase === 'processing' || phase === 'requesting') return;
+
+    const SpeechRec = getSpeechRecognitionCtor();
+    if (preferSpeechRecognition && SpeechRec) {
+      await startBrowserSpeechRecognition(SpeechRec);
+      return;
+    }
+
+    if (!SpeechRec && !allowFileUpload) {
+      reportError(
+        'Browser speech recognition is not supported in this browser. Please type your question or try Chrome, Edge, or Safari.'
+      );
+      return;
+    }
+
+    await startMediaRecorderFallback();
+  };
+
+  const stopListening = () => {
+    if (speechRecRef.current) {
+      cancelledRef.current = false;
+      emitStatus('processing', { message: 'Finalizing recognized speech...' });
+      clearTimers();
+      try {
+        speechRecRef.current.stop();
+      } catch {
+        finalizeSpeechTranscript();
+        return;
+      }
+      stopFallbackTimerRef.current = window.setTimeout(() => {
+        finalizeSpeechTranscript();
+      }, 700);
+      return;
+    }
+
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      cancelledRef.current = false;
+      emitStatus('processing', { message: 'Processing audio...' });
+      mediaRecorderRef.current.stop();
+    } else {
+      cleanupMedia();
+      setElapsedSeconds(0);
+      emitStatus('idle');
+    }
+  };
+
+  const cancelListening = () => {
+    cancelledRef.current = true;
+    clearTimers();
+    if (speechRecRef.current) {
+      try {
+        speechRecRef.current.abort();
+      } catch {
+        // ignore
+      }
+      speechRecRef.current = null;
+      finalTranscriptRef.current = '';
+      interimTranscriptRef.current = '';
+      setElapsedSeconds(0);
+      emitStatus('idle');
+      return;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    } else {
+      cleanupMedia();
+      setElapsedSeconds(0);
+      emitStatus('idle');
     }
   };
 
@@ -417,30 +665,51 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
       ? 'border-purple-500/40 bg-purple-950/50 text-purple-200 hover:border-purple-400 hover:bg-purple-900/60 hover:text-white'
       : 'border-cyan-500/40 bg-cyan-950/40 text-cyan-200 hover:border-cyan-400 hover:bg-cyan-900/50 hover:text-white';
 
+  const isListening = phase === 'listening';
+  const isBusy = phase === 'processing' || phase === 'requesting';
+
   return (
-    <div className="inline-flex items-center gap-2">
-      {isRecording ? (
-        <button
-          type="button"
-          onClick={stopRecording}
-          className="inline-flex items-center gap-2 rounded-xl border border-rose-500/60 bg-rose-950/80 px-3.5 py-2 text-xs sm:text-sm font-bold text-rose-200 hover:bg-rose-900/80 transition-colors cursor-pointer"
-          title="Stop recording and transcribe speech"
-        >
-          <Square className="h-3.5 w-3.5 fill-rose-400 text-rose-400" />
-          <span>Stop ({formatDuration(elapsedSeconds)})</span>
-        </button>
+    <div className="inline-flex flex-wrap items-center gap-2">
+      {isListening ? (
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={stopListening}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-rose-500/60 bg-rose-950/80 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-rose-100 hover:bg-rose-900/80 transition-colors cursor-pointer"
+            title="Stop listening and place recognized text into input"
+          >
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-400 animate-pulse" />
+            <Square className="h-3.5 w-3.5 fill-rose-400 text-rose-400" />
+            <span>Stop ({formatDuration(elapsedSeconds)})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={cancelListening}
+            aria-label="Cancel voice input"
+            title="Cancel listening without adding text"
+            className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900/90 p-2.5 text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       ) : (
         <button
           type="button"
-          onClick={startRecording}
-          disabled={disabled || isTranscribing}
-          className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${idleButtonClasses}`}
-          title="Record audio with microphone and transcribe speech"
+          onClick={() => void startListening()}
+          disabled={disabled || isBusy}
+          className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${idleButtonClasses}`}
+          title="Speak your question using browser speech recognition"
         >
-          {isTranscribing ? (
+          {phase === 'processing' ? (
             <>
               <RefreshCw className="h-4 w-4 animate-spin" />
-              <span>Transcribing...</span>
+              <span>Processing...</span>
+            </>
+          ) : phase === 'requesting' ? (
+            <>
+              <RefreshCw className="h-4 w-4 animate-spin" />
+              <span>Mic Access...</span>
             </>
           ) : (
             <>
@@ -451,7 +720,7 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
         </button>
       )}
 
-      {allowFileUpload && !isRecording && (
+      {allowFileUpload && !isListening && (
         <>
           <input
             ref={fileInputRef}
@@ -463,7 +732,7 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={disabled || isTranscribing}
+            disabled={disabled || isBusy}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             title="Upload an audio clip or voicemail to transcribe"
           >

@@ -19,13 +19,14 @@ export const AreaTrendChart: React.FC<{ data: TrendPoint[]; height?: number }> =
   }
 
   const width = 600;
-  const padding = { top: 20, right: 20, bottom: 30, left: 40 };
+  const padding = { top: 20, right: 24, bottom: 32, left: 42 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
 
   const maxVal = Math.max(...data.map((d) => Math.max(d.total, d.flagged, 10)), 20);
 
-  const getX = (idx: number) => padding.left + (idx / (data.length - 1)) * innerWidth;
+  const getX = (idx: number) =>
+    data.length <= 1 ? padding.left + innerWidth / 2 : padding.left + (idx / (data.length - 1)) * innerWidth;
   const getY = (val: number) => padding.top + innerHeight - (val / maxVal) * innerHeight;
 
   // Path generators
@@ -36,10 +37,10 @@ export const AreaTrendChart: React.FC<{ data: TrendPoint[]; height?: number }> =
   const flaggedArea = `${getX(0)},${padding.top + innerHeight} ${flaggedPoints} ${getX(data.length - 1)},${padding.top + innerHeight}`;
 
   return (
-    <div className="relative w-full">
+    <div className="relative w-full overflow-hidden">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-auto overflow-visible select-none"
+        className="w-full h-auto block select-none"
       >
         <defs>
           <linearGradient id="totalGradient" x1="0" y1="0" x2="0" y2="1">
@@ -114,6 +115,7 @@ export const AreaTrendChart: React.FC<{ data: TrendPoint[]; height?: number }> =
               className="cursor-pointer"
               onMouseEnter={() => setHoverIndex(i)}
               onMouseLeave={() => setHoverIndex(null)}
+              onClick={() => setHoverIndex(hoverIndex === i ? null : i)}
             >
               {isHovered && (
                 <line
@@ -160,15 +162,15 @@ export const AreaTrendChart: React.FC<{ data: TrendPoint[]; height?: number }> =
 
       {/* Floating tooltip */}
       {hoverIndex !== null && data[hoverIndex] && (
-        <div className="absolute top-2 right-4 rounded-lg border border-slate-700 bg-slate-900/95 px-3 py-2 text-xs shadow-xl backdrop-blur-md">
+        <div className="absolute top-2 right-2 max-w-[calc(100%-1rem)] rounded-lg border border-slate-700 bg-slate-900/95 px-2.5 sm:px-3 py-2 text-xs shadow-xl backdrop-blur-md">
           <div className="font-semibold text-slate-200">{data[hoverIndex].date}</div>
           <div className="flex items-center gap-2 mt-1">
-            <span className="h-2 w-2 rounded-full bg-cyan-400"></span>
+            <span className="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>
             <span className="text-slate-400">Total Scanned:</span>
             <span className="font-mono font-bold text-white">{data[hoverIndex].total}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-rose-400"></span>
+            <span className="h-2 w-2 rounded-full bg-rose-400 shrink-0"></span>
             <span className="text-slate-400">High Risk Flagged:</span>
             <span className="font-mono font-bold text-rose-400">{data[hoverIndex].flagged}</span>
           </div>
@@ -202,9 +204,12 @@ export const RiskDonutChart: React.FC<{
   let accumulatedPercent = 0;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-6 justify-center">
-      <div className="relative select-none" style={{ width: size, height: size }}>
-        <svg width={size} height={size} className="transform -rotate-90">
+    <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 justify-center w-full">
+      <div
+        className="relative aspect-square w-full max-w-[165px] sm:max-w-none select-none shrink-0"
+        style={{ width: size, maxWidth: '100%' }}
+      >
+        <svg viewBox={`0 0 ${size} ${size}`} className="w-full h-full block transform -rotate-90">
           <circle
             cx={size / 2}
             cy={size / 2}
@@ -237,6 +242,7 @@ export const RiskDonutChart: React.FC<{
                 className="transition-all duration-300 cursor-pointer"
                 onMouseEnter={() => setHoveredSlice(slice.level)}
                 onMouseLeave={() => setHoveredSlice(null)}
+                onClick={() => setHoveredSlice(hoveredSlice === slice.level ? null : slice.level)}
               />
             );
           })}
@@ -256,7 +262,7 @@ export const RiskDonutChart: React.FC<{
       </div>
 
       {/* Legend */}
-      <div className="grid grid-cols-2 gap-2 text-xs">
+      <div className="grid grid-cols-2 gap-2 w-full sm:w-auto text-xs">
         {slices.map((slice) => {
           const pct = total > 0 ? Math.round((slice.count / total) * 100) : 0;
           return (
@@ -269,6 +275,7 @@ export const RiskDonutChart: React.FC<{
               }`}
               onMouseEnter={() => setHoveredSlice(slice.level)}
               onMouseLeave={() => setHoveredSlice(null)}
+              onClick={() => setHoveredSlice(hoveredSlice === slice.level ? null : slice.level)}
             >
               <span
                 className="h-2.5 w-2.5 rounded-full"
@@ -316,9 +323,9 @@ export const RiskGauge: React.FC<{ score: number; size?: number; label?: string 
   const strokeDashoffset = arcLength * (1 - normalized / 100);
 
   return (
-    <div className="flex flex-col items-center justify-center select-none">
-      <div className="relative" style={{ width: size, height: size / 1.7 }}>
-        <svg width={size} height={size} className="overflow-visible">
+    <div className="flex flex-col items-center justify-center select-none w-full max-w-full">
+      <div className="relative w-full" style={{ maxWidth: size, aspectRatio: '1.7 / 1' }}>
+        <svg viewBox={`0 0 ${size} ${Math.round(size / 1.7)}`} className="w-full h-full block overflow-visible">
           {/* Background Arc */}
           <path
             d={`M ${strokeWidth / 2} ${size / 2} A ${radius} ${radius} 0 0 1 ${size - strokeWidth / 2} ${size / 2}`}

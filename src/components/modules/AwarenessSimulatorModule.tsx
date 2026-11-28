@@ -282,13 +282,13 @@ export const AwarenessSimulatorModule: React.FC = () => {
   const selectedOption = currentScenario.options.find((o) => o.id === selectedOptionId);
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto">
+    <div className="space-y-8 max-w-5xl mx-auto min-w-0">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-3">
-            <GraduationCap className="h-7 w-7 text-cyan-400" />
-            <span>Scam Awareness & Cyber Defense Simulator</span>
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
+            <GraduationCap className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
+            <span>Scam Awareness &amp; Cyber Defense Simulator</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
             Test and sharpen your fraud intuition in interactive simulated attack scenarios.
@@ -296,8 +296,9 @@ export const AwarenessSimulatorModule: React.FC = () => {
         </div>
 
         <button
+          type="button"
           onClick={handleReset}
-          className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
+          className="self-start sm:self-auto flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
         >
           <RotateCcw className="h-4 w-4" />
           <span>Reset Progress</span>
@@ -305,11 +306,12 @@ export const AwarenessSimulatorModule: React.FC = () => {
       </div>
 
       {/* Difficulty Filter Tabs & Scenario Level Selectors */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0c1427] p-1.5 text-xs sm:text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0c1427] p-1.5 text-xs sm:text-sm w-full sm:w-auto">
           {(['All', 'Beginner', 'Intermediate'] as const).map((diff) => (
             <button
               key={diff}
+              type="button"
               onClick={() => {
                 setSelectedDifficulty(diff);
                 setCurrentScenarioIndex(0);
@@ -318,7 +320,7 @@ export const AwarenessSimulatorModule: React.FC = () => {
                 );
                 syncScenarioSelection(nextList[0], answersLog);
               }}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+              className={`flex-1 sm:flex-initial min-h-[40px] px-3 sm:px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                 selectedDifficulty === diff
                   ? 'bg-gradient-to-r from-cyan-500 to-purple-600 text-white shadow-md'
                   : 'text-slate-400 hover:text-white'
@@ -330,7 +332,7 @@ export const AwarenessSimulatorModule: React.FC = () => {
         </div>
 
         {/* Level Selector Pills */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {filteredScenarios.map((scen, idx) => {
             const isCompleted = completedScenarios.includes(scen.id);
             const isCurrent = idx === safeCurrentIndex;
@@ -405,11 +407,11 @@ export const AwarenessSimulatorModule: React.FC = () => {
       >
         <div className="space-y-6">
           {/* Attack Scenario Narrative Text */}
-          <div className="rounded-2xl border border-slate-700 bg-[#060c1d] p-5 sm:p-6 space-y-3">
+          <div className="rounded-2xl border border-slate-700 bg-[#060c1d] p-3.5 sm:p-6 space-y-3">
             <div className="flex items-center gap-2 text-xs font-mono text-amber-400 uppercase font-bold">
               <span>Attack Simulation In Progress:</span>
             </div>
-            <p className="text-base sm:text-lg text-slate-100 leading-relaxed font-sans font-medium">
+            <p className="text-sm sm:text-lg text-slate-100 leading-relaxed font-sans font-medium [overflow-wrap:anywhere]">
               "{currentScenario.scenarioText}"
             </p>
           </div>
@@ -439,7 +441,7 @@ export const AwarenessSimulatorModule: React.FC = () => {
                   key={option.id}
                   disabled={showFeedback}
                   onClick={() => handleSelectOption(option)}
-                  className={`w-full rounded-xl border p-4 text-left transition-all cursor-pointer flex items-start gap-3.5 ${optionStyle}`}
+                  className={`w-full min-w-0 min-h-[48px] rounded-xl border p-3.5 sm:p-4 text-left transition-all cursor-pointer flex items-start gap-3 ${optionStyle}`}
                 >
                   <div className="mt-0.5 shrink-0">
                     {showFeedback ? (
@@ -454,7 +456,7 @@ export const AwarenessSimulatorModule: React.FC = () => {
                       <span className="h-5 w-5 rounded-full border border-slate-700 inline-block" />
                     )}
                   </div>
-                  <span className="text-sm sm:text-base font-medium leading-relaxed">
+                  <span className="text-sm sm:text-base font-medium leading-relaxed min-w-0 [overflow-wrap:anywhere]">
                     {option.label}
                   </span>
                 </button>
@@ -465,7 +467,7 @@ export const AwarenessSimulatorModule: React.FC = () => {
           {/* Educational Feedback Outcome */}
           {showFeedback && selectedOption && (
             <div
-              className={`rounded-2xl border p-5 sm:p-6 space-y-4 animate-in fade-in duration-200 ${
+              className={`rounded-2xl border p-3.5 sm:p-6 space-y-4 animate-in fade-in duration-200 ${
                 selectedOption.isCorrect
                   ? 'border-emerald-500/50 bg-emerald-950/30 text-emerald-200'
                   : 'border-rose-500/50 bg-rose-950/30 text-rose-200'
@@ -498,15 +500,15 @@ export const AwarenessSimulatorModule: React.FC = () => {
 
               <div className="flex justify-end pt-2">
                 {safeCurrentIndex < filteredScenarios.length - 1 ? (
-                  <ThreeDButton variant="primary" size="md" onClick={handleNext}>
+                  <ThreeDButton variant="primary" size="md" onClick={handleNext} className="w-full sm:w-auto">
                     Next Challenge Scenario
                   </ThreeDButton>
                 ) : (
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-end gap-3 w-full sm:w-auto">
                     <span className="text-sm font-bold text-emerald-400 font-mono">
                       All Track Scenarios Completed!
                     </span>
-                    <ThreeDButton variant="primary" size="md" onClick={handleReset}>
+                    <ThreeDButton variant="primary" size="md" onClick={handleReset} className="w-full sm:w-auto">
                       Replay Simulator
                     </ThreeDButton>
                   </div>
