@@ -298,7 +298,7 @@ export const AwarenessSimulatorModule: React.FC = () => {
         <button
           type="button"
           onClick={handleReset}
-          className="self-start sm:self-auto flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
+          className="self-start sm:self-auto min-h-[44px] sm:min-h-0 flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
         >
           <RotateCcw className="h-4 w-4" />
           <span>Reset Progress</span>
@@ -343,7 +343,7 @@ export const AwarenessSimulatorModule: React.FC = () => {
                   setCurrentScenarioIndex(idx);
                   syncScenarioSelection(scen, answersLog);
                 }}
-                className={`h-9 px-3 rounded-xl font-mono text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`min-h-[44px] min-w-[44px] sm:min-h-[38px] px-3 rounded-xl font-mono text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   isCurrent
                     ? 'border-2 border-cyan-400 bg-cyan-950 text-cyan-300 shadow-md'
                     : isCompleted

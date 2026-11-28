@@ -145,7 +145,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </span>
           </div>
 
-          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white flex items-center gap-3">
+          <h1 className="text-xl min-[360px]:text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white flex items-center gap-3">
             Financial Security Command Center
           </h1>
           <p className="text-sm sm:text-lg text-slate-300 font-normal mt-2 max-w-3xl leading-relaxed">
@@ -423,8 +423,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           className="lg:col-span-2 min-w-0"
           headerAction={
             <button
+              type="button"
               onClick={() => onNavigate('incidents')}
-              className="text-xs sm:text-sm font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
+              className="min-h-[40px] sm:min-h-0 text-xs sm:text-sm font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
             >
               <span>Open Repository</span>
               <ArrowRight className="h-4 w-4" />

@@ -60,9 +60,12 @@ export const ImmersiveScene: React.FC<ImmersiveSceneProps> = ({
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x040711, 0.042);
 
+    const initW = Math.max(container.clientWidth || window.innerWidth, 1);
+    const initH = Math.max(container.clientHeight || window.innerHeight, 1);
+
     const camera = new THREE.PerspectiveCamera(
       55,
-      window.innerWidth / Math.max(window.innerHeight, 1),
+      initW / initH,
       0.1,
       180
     );
@@ -75,7 +78,8 @@ export const ImmersiveScene: React.FC<ImmersiveSceneProps> = ({
       powerPreference: 'low-power',
     });
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(initW, initH, false);
+    renderer.domElement.className = 'w-full h-full block';
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -173,11 +177,22 @@ export const ImmersiveScene: React.FC<ImmersiveSceneProps> = ({
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
 
     const handleResize = () => {
-      camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+      if (!container) return;
+      const w = Math.max(container.clientWidth || window.innerWidth, 1);
+      const h = Math.max(container.clientHeight || window.innerHeight, 1);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setSize(w, h, false);
     };
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(container);
+    }
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    window.visualViewport?.addEventListener('resize', handleResize);
 
     let rafId = 0;
     let cancelAfterDraw: (() => void) | null = null;
@@ -234,6 +249,9 @@ export const ImmersiveScene: React.FC<ImmersiveSceneProps> = ({
       cancelAfterDraw?.();
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+      window.visualViewport?.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
       }

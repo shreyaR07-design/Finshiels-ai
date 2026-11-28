@@ -32,6 +32,8 @@ interface IncidentCenterModuleProps {
     incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
   ) => Promise<void> | void;
   onOpenCreateModal?: () => void;
+  focusedIncidentId?: string | null;
+  onFocusedIncidentHandled?: () => void;
 }
 
 const SOURCE_OPTIONS: IncidentRecord['source'][] = [
@@ -48,6 +50,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
   incidents,
   onRefreshIncidents,
   onCreateIncident,
+  focusedIncidentId,
+  onFocusedIncidentHandled,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -83,6 +87,17 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
       setSelectedIncident(latest);
     }
   }, [incidents, selectedIncident?.id]);
+
+  // Open incident dossier directly when selected via global Navbar search
+  useEffect(() => {
+    if (!focusedIncidentId) return;
+    const target = incidents.find((item) => item.id === focusedIncidentId);
+    if (target) {
+      setActionError(null);
+      setSelectedIncident(target);
+      onFocusedIncidentHandled?.();
+    }
+  }, [focusedIncidentId, incidents, onFocusedIncidentHandled]);
 
   // Filtering
   const filteredIncidents = incidents.filter((inc) => {
@@ -320,15 +335,15 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search case, token, source..."
-                className="w-full sm:w-48 min-h-[42px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full sm:w-48 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
 
-            <div className="grid grid-cols-1 xs:grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full sm:w-auto sm:min-w-[130px] min-w-0 min-h-[42px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+                className="w-full sm:w-auto sm:min-w-[130px] min-w-0 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="New">New</option>
@@ -340,7 +355,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               <select
                 value={riskFilter}
                 onChange={(e) => setRiskFilter(e.target.value)}
-                className="w-full sm:w-auto sm:min-w-[130px] min-w-0 min-h-[42px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+                className="w-full sm:w-auto sm:min-w-[130px] min-w-0 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
               >
                 <option value="ALL">All Risk Levels</option>
                 <option value="CRITICAL">Critical</option>
@@ -447,7 +462,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
                   placeholder="e.g., Suspicious Courier Customs Payment Demand"
-                  className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2.5 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
 
@@ -459,7 +474,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   <select
                     value={manualSource}
                     onChange={(e) => setManualSource(e.target.value as IncidentRecord['source'])}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
                   >
                     {SOURCE_OPTIONS.map((src) => (
                       <option key={src} value={src}>
@@ -476,7 +491,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   <select
                     value={manualRiskLevel}
                     onChange={(e) => setManualRiskLevel(e.target.value as RiskLevel)}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
                   >
                     <option value="Low">Low</option>
                     <option value="Medium">Medium</option>
@@ -495,7 +510,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                     max={100}
                     value={manualRiskScore}
                     onChange={(e) => setManualRiskScore(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none font-mono"
+                    className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm text-white focus:border-cyan-500 focus:outline-none font-mono"
                   />
                 </div>
               </div>
@@ -509,7 +524,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   value={manualSummary}
                   onChange={(e) => setManualSummary(e.target.value)}
                   placeholder="Describe the scam vector, caller claim, domain, or VPA involved..."
-                  className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-3 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-3 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
 
@@ -522,7 +537,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   value={manualRawSnippet}
                   onChange={(e) => setManualRawSnippet(e.target.value)}
                   placeholder="Optional raw payload text or transaction reference..."
-                  className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-3 text-xs sm:text-sm font-mono text-cyan-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-3 text-base sm:text-sm font-mono text-cyan-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
 
@@ -538,7 +553,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setManualModalOpen(false)}
-                className="w-full sm:w-auto rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
@@ -604,7 +619,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                     key={st}
                     disabled={updatingAction}
                     onClick={() => void handleStatusChange(st)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 ${
+                    className={`min-h-[40px] sm:min-h-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 ${
                       selectedIncident.status === st
                         ? 'bg-cyan-500 text-slate-950 font-bold shadow-md'
                         : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
@@ -703,14 +718,14 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                       }
                     }}
                     placeholder="Append internal investigation note..."
-                    className="w-full sm:flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full sm:flex-1 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-base sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                   <ThreeDButton
                     variant="secondary"
                     size="sm"
                     disabled={updatingAction || !newNoteText.trim()}
                     onClick={() => void handleAddNote()}
-                    className="w-full sm:w-auto"
+                    className="w-full sm:w-auto min-h-[44px] sm:min-h-0"
                   >
                     Append Note
                   </ThreeDButton>
@@ -723,7 +738,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               <button
                 type="button"
                 onClick={() => handlePrintReport(selectedIncident)}
-                className="w-full sm:w-auto flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
               >
                 <Printer className="h-4 w-4" />
                 <span>Print Case Report</span>

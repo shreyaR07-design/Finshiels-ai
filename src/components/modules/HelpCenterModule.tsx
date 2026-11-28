@@ -657,8 +657,8 @@ export const HelpCenterModule: React.FC = () => {
           onClick={() => setActiveSection('complaints')}
           className={activeSection === 'complaints' ? 'ring-1 ring-rose-500/50' : ''}
         >
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
               <div className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
                 My Private Complaints
               </div>
@@ -666,7 +666,7 @@ export const HelpCenterModule: React.FC = () => {
                 {complaints.length}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-400">
+            <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-400 shrink-0">
               <FileWarning className="h-5 w-5" />
             </div>
           </div>
@@ -678,8 +678,8 @@ export const HelpCenterModule: React.FC = () => {
           onClick={() => setActiveSection('reviews')}
           className={activeSection === 'reviews' ? 'ring-1 ring-amber-500/50' : ''}
         >
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
               <div className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
                 Community Reviews
               </div>
@@ -692,7 +692,7 @@ export const HelpCenterModule: React.FC = () => {
                 )}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-500/30 text-amber-400">
+            <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-500/30 text-amber-400 shrink-0">
               <Star className="h-5 w-5" />
             </div>
           </div>
@@ -704,8 +704,8 @@ export const HelpCenterModule: React.FC = () => {
           onClick={() => setActiveSection('support')}
           className={activeSection === 'support' ? 'ring-1 ring-cyan-500/50' : ''}
         >
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
               <div className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
                 My Support Tickets
               </div>
@@ -713,7 +713,7 @@ export const HelpCenterModule: React.FC = () => {
                 {supportRequests.length}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-400">
+            <div className="p-3 rounded-xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-400 shrink-0">
               <Headphones className="h-5 w-5" />
             </div>
           </div>

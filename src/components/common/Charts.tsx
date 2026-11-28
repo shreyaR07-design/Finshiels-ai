@@ -204,10 +204,10 @@ export const RiskDonutChart: React.FC<{
   let accumulatedPercent = 0;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 justify-center w-full">
+    <div className="flex flex-col sm:flex-row lg:flex-col 2xl:flex-row items-center gap-4 justify-center w-full min-w-0">
       <div
-        className="relative aspect-square w-full max-w-[165px] sm:max-w-none select-none shrink-0"
-        style={{ width: size, maxWidth: '100%' }}
+        className="relative aspect-square w-full max-w-[165px] sm:max-w-[180px] select-none shrink-0"
+        style={{ maxWidth: size }}
       >
         <svg viewBox={`0 0 ${size} ${size}`} className="w-full h-full block transform -rotate-90">
           <circle
@@ -262,13 +262,13 @@ export const RiskDonutChart: React.FC<{
       </div>
 
       {/* Legend */}
-      <div className="grid grid-cols-2 gap-2 w-full sm:w-auto text-xs">
+      <div className="grid grid-cols-2 gap-2 w-full sm:w-auto lg:w-full 2xl:w-auto min-w-0 text-xs">
         {slices.map((slice) => {
           const pct = total > 0 ? Math.round((slice.count / total) * 100) : 0;
           return (
             <div
               key={slice.level}
-              className={`flex items-center gap-2 p-2 rounded-lg border transition-all cursor-pointer ${
+              className={`flex items-center gap-2 p-2 rounded-lg border transition-all cursor-pointer min-w-0 ${
                 hoveredSlice === slice.level
                   ? 'border-slate-600 bg-slate-800/80 shadow-md'
                   : 'border-transparent bg-slate-900/40'
@@ -278,12 +278,12 @@ export const RiskDonutChart: React.FC<{
               onClick={() => setHoveredSlice(hoveredSlice === slice.level ? null : slice.level)}
             >
               <span
-                className="h-2.5 w-2.5 rounded-full"
+                className="h-2.5 w-2.5 rounded-full shrink-0"
                 style={{ backgroundColor: slice.color }}
               ></span>
-              <div>
-                <div className="text-slate-300 font-medium">{slice.level}</div>
-                <div className="text-slate-400 font-mono text-[11px]">
+              <div className="min-w-0">
+                <div className="text-slate-300 font-medium truncate">{slice.level}</div>
+                <div className="text-slate-400 font-mono text-[11px] truncate">
                   {slice.count} ({pct}%)
                 </div>
               </div>

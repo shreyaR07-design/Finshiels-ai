@@ -35,13 +35,17 @@ import {
 import { useUpiIntent } from '../../hooks/useUpiIntent';
 import {
   createMobileHandoffSession,
+  createOrUpdatePaymentRecord,
+  fetchPaymentRecordById,
   getMobileHandoffSession,
 } from '../../services/api';
+import { generateDirectUpiTransactionRef } from '../../services/securePayEngine';
 import {
   UpiSafetyCheck,
   IncidentRecord,
   AiStatusInfo,
   MobileHandoffSession,
+  PaymentRecord,
 } from '../../types';
 import { RiskBadge } from '../common/RiskBadge';
 import { RiskGauge3D } from '../3d/RiskGauge3D';
@@ -54,6 +58,21 @@ interface UpiQrCodePanelProps {
   upiId: string;
   amount: string;
   recipientName?: string;
+  transactionNote?: string;
+  transactionRef?: string;
+  generatedAt?: string | null;
+  isStale?: boolean;
+  onRefreshQr?: () => void;
+  onCheckPaymentStatus?: () => void;
+  checkingStatus?: boolean;
+  statusCheckResult?: {
+    statusLabel: string;
+    message: string;
+    checkedAt: string;
+    verified: boolean;
+  } | null;
+  onCopyUri?: () => void;
+  copiedUri?: boolean;
 }
 
 const UpiQrCodePanel: React.FC<UpiQrCodePanelProps> = ({
@@ -61,6 +80,16 @@ const UpiQrCodePanel: React.FC<UpiQrCodePanelProps> = ({
   upiId,
   amount,
   recipientName,
+  transactionNote,
+  transactionRef,
+  generatedAt,
+  isStale = false,
+  onRefreshQr,
+  onCheckPaymentStatus,
+  checkingStatus = false,
+  statusCheckResult,
+  onCopyUri,
+  copiedUri = false,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [qrError, setQrError] = useState<string | null>(null);
@@ -68,7 +97,7 @@ const UpiQrCodePanel: React.FC<UpiQrCodePanelProps> = ({
   useEffect(() => {
     let cancelled = false;
     QRCode.toDataURL(deepLink, {
-      width: 216,
+      width: 224,
       margin: 2,
       errorCorrectionLevel: 'M',
       color: {
@@ -85,7 +114,7 @@ const UpiQrCodePanel: React.FC<UpiQrCodePanelProps> = ({
       .catch(() => {
         if (!cancelled) {
           setQrDataUrl(null);
-          setQrError('Unable to encode UPI deep link QR image in this browser.');
+          setQrError('Unable to encode UPI payment QR image in this browser.');
         }
       });
     return () => {
@@ -94,39 +123,180 @@ const UpiQrCodePanel: React.FC<UpiQrCodePanelProps> = ({
   }, [deepLink]);
 
   return (
-    <div className="rounded-xl border border-cyan-500/40 bg-[#050a17] p-4 flex flex-col sm:flex-row items-center gap-4">
-      <div className="shrink-0 flex flex-col items-center gap-1.5">
-        {qrDataUrl ? (
-          <div className="rounded-xl bg-white p-2 shadow-md">
-            <img
-              src={qrDataUrl}
-              alt={`UPI QR code for ${upiId}`}
-              className="h-40 w-40 block"
-            />
-          </div>
-        ) : (
-          <div className="h-40 w-40 rounded-xl border border-slate-800 bg-slate-900 flex items-center justify-center p-3 text-center text-xs text-rose-300">
-            {qrError || 'Generating UPI QR...'}
-          </div>
-        )}
-        <span className="text-[10px] font-mono text-cyan-300">
-          Scan with GPay / PhonePe / Paytm
-        </span>
+    <div className="rounded-xl border border-cyan-500/45 bg-[#050a17] p-4 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="flex items-center gap-2 text-cyan-300 font-mono text-xs font-bold uppercase">
+          <QrCode className="h-4 w-4 shrink-0" />
+          <span>Dynamic UPI Payment QR Code</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isStale && (
+            <span className="rounded-md border border-rose-500/50 bg-rose-950/50 px-2 py-0.5 text-[10px] font-mono font-bold text-rose-200">
+              Details Changed · Refresh QR Required
+            </span>
+          )}
+          <span
+            className={`rounded-md px-2.5 py-0.5 text-[10px] font-mono font-bold border ${
+              statusCheckResult?.verified
+                ? 'border-emerald-500/50 bg-emerald-950/50 text-emerald-200'
+                : statusCheckResult?.statusLabel === 'Failed' ||
+                    statusCheckResult?.statusLabel === 'Cancelled'
+                  ? 'border-rose-500/50 bg-rose-950/50 text-rose-200'
+                  : 'border-amber-500/50 bg-amber-950/50 text-amber-200'
+            }`}
+          >
+            Status: {statusCheckResult?.statusLabel || 'Pending / Unverified'}
+          </span>
+        </div>
       </div>
 
-      <div className="flex-1 w-full space-y-2 text-xs">
-        <div className="flex items-center gap-2 text-cyan-300 font-mono font-bold uppercase">
-          <QrCode className="h-4 w-4 shrink-0" />
-          <span>Optional QR Fallback · Scan on Mobile to Pay</span>
+      <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+        <div className="shrink-0 flex flex-col items-center gap-2 max-w-full sm:w-52">
+          <div className="relative rounded-2xl bg-white p-2.5 shadow-md max-w-full">
+            {qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt={`UPI QR code for ${upiId}`}
+                className={`h-40 w-40 sm:h-44 sm:w-44 max-w-full block transition-opacity ${
+                  isStale ? 'opacity-20 blur-[2px]' : 'opacity-100'
+                }`}
+              />
+            ) : (
+              <div className="h-40 w-40 sm:h-44 sm:w-44 max-w-full rounded-xl border border-slate-800 bg-slate-900 flex items-center justify-center p-3 text-center text-xs text-rose-300">
+                {qrError || 'Generating UPI QR...'}
+              </div>
+            )}
+            {isStale && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center bg-slate-950/70 rounded-2xl">
+                <AlertTriangle className="h-6 w-6 text-amber-400 mb-1" />
+                <span className="text-[11px] font-bold text-white leading-snug">
+                  Payment details updated
+                </span>
+                <span className="text-[10px] text-amber-200 mt-0.5">
+                  Click Refresh / Regenerate QR
+                </span>
+              </div>
+            )}
+          </div>
+          <p className="text-xs font-semibold text-cyan-200 text-center leading-snug">
+            Scan using Google Pay, PhonePe or another supported UPI app.
+          </p>
+          {generatedAt && !isStale && (
+            <span className="text-[10px] font-mono text-slate-400 text-center">
+              Generated at {generatedAt}
+            </span>
+          )}
         </div>
-        <p className="text-slate-300 leading-relaxed">
-          Scan this dynamically encoded UPI QR code with your phone if you prefer scanning over opening the one-time link above. Prefills{' '}
-          <strong className="font-mono text-white">{upiId}</strong>
-          {recipientName ? ` (${recipientName})` : ''} for{' '}
-          <strong className="text-white">₹{Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>.
-        </p>
-        <div className="rounded-lg border border-slate-800 bg-[#02050d] px-2.5 py-1.5 font-mono text-[11px] text-slate-300 break-all select-all">
-          {deepLink}
+
+        <div className="flex-1 w-full min-w-0 space-y-3 text-xs [overflow-wrap:anywhere]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-[#02050d] p-3">
+            <div className="min-w-0">
+              <span className="text-[10px] font-mono uppercase text-slate-400 block">
+                Recipient Name
+              </span>
+              <span className="font-bold text-white text-sm break-words">
+                {recipientName || 'Unverified Payee (Confirm in UPI App)'}
+              </span>
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] font-mono uppercase text-slate-400 block">
+                Confirmed Amount (INR)
+              </span>
+              <span className="font-mono font-black text-cyan-300 text-base">
+                ₹{Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] font-mono uppercase text-slate-400 block">
+                Payee UPI ID (pa)
+              </span>
+              <span className="font-mono font-bold text-cyan-200 break-all">{upiId}</span>
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] font-mono uppercase text-slate-400 block">
+                Reference (tr){transactionNote ? ' & Note' : ''}
+              </span>
+              <span className="font-mono text-slate-300 break-all">
+                {transactionRef || 'Dynamic UPI Ref'}
+                {transactionNote ? ` · ${transactionNote}` : ''}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {onRefreshQr && (
+              <button
+                type="button"
+                onClick={onRefreshQr}
+                className={`min-h-[40px] sm:min-h-0 rounded-lg border px-3 py-2 text-xs font-mono font-bold cursor-pointer inline-flex items-center gap-1.5 ${
+                  isStale
+                    ? 'border-amber-400 bg-amber-500 text-slate-950 hover:brightness-110'
+                    : 'border-cyan-500/50 bg-cyan-950/55 text-cyan-200 hover:border-cyan-400 hover:text-white'
+                }`}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Refresh / Regenerate QR</span>
+              </button>
+            )}
+
+            {onCheckPaymentStatus && (
+              <button
+                type="button"
+                onClick={onCheckPaymentStatus}
+                disabled={checkingStatus}
+                className="min-h-[40px] sm:min-h-0 rounded-lg border border-amber-500/50 bg-amber-950/45 px-3 py-2 text-xs font-mono font-bold text-amber-200 hover:border-amber-400 hover:text-white cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {checkingStatus ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />
+                ) : (
+                  <Clock className="h-3.5 w-3.5 text-amber-300" />
+                )}
+                <span>{checkingStatus ? 'Checking Backend...' : 'Check Payment Status'}</span>
+              </button>
+            )}
+
+            {onCopyUri && (
+              <button
+                type="button"
+                onClick={onCopyUri}
+                className="min-h-[40px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono font-bold text-slate-200 hover:border-cyan-400 hover:text-white cursor-pointer inline-flex items-center gap-1.5"
+              >
+                {copiedUri ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-cyan-400" />
+                )}
+                <span>{copiedUri ? 'URI Copied' : 'Copy UPI URI'}</span>
+              </button>
+            )}
+          </div>
+
+          {statusCheckResult && (
+            <div
+              className={`rounded-xl border p-3 text-xs space-y-1 ${
+                statusCheckResult.verified
+                  ? 'border-emerald-500/50 bg-emerald-950/35 text-emerald-100'
+                  : statusCheckResult.statusLabel === 'Failed' ||
+                      statusCheckResult.statusLabel === 'Cancelled'
+                    ? 'border-rose-500/50 bg-rose-950/35 text-rose-100'
+                    : 'border-amber-500/55 bg-amber-950/35 text-amber-100'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono font-bold">
+                <span>Payment Status: {statusCheckResult.statusLabel}</span>
+                <span className="text-[10px] opacity-80">Checked at {statusCheckResult.checkedAt}</span>
+              </div>
+              <p className="text-[11px] leading-relaxed opacity-95">{statusCheckResult.message}</p>
+            </div>
+          )}
+
+          <div className="rounded-lg border border-slate-800 bg-[#02050d] px-2.5 py-1.5 font-mono text-[11px] text-slate-300 break-all select-all">
+            {deepLink}
+          </div>
+
+          <p className="text-[11px] text-amber-200/90 leading-relaxed">
+            Payment remains <strong>Pending / Unverified</strong> until verified by a supported backend payment gateway webhook/order check. Never enter a UPI PIN inside a browser.
+          </p>
         </div>
       </div>
     </div>
@@ -159,14 +329,24 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
   const [copiedField, setCopiedField] = useState<'uri' | 'handoff' | null>(null);
   const [mobileLaunchNotice, setMobileLaunchNotice] = useState<string | null>(null);
 
-  // Desktop one-time mobile handoff session state (no QR required)
+  // Desktop QR & optional one-time mobile handoff session state
   const [desktopHandoffSession, setDesktopHandoffSession] = useState<MobileHandoffSession | null>(null);
   const [desktopHandoffLoading, setDesktopHandoffLoading] = useState(false);
   const [desktopHandoffError, setDesktopHandoffError] = useState<string | null>(null);
   const [desktopShareNotice, setDesktopShareNotice] = useState<string | null>(null);
-  const [showQuickQrFallback, setShowQuickQrFallback] = useState(false);
+  const [showQuickHandoffPanel, setShowQuickHandoffPanel] = useState(false);
+  const [quickPaymentRecord, setQuickPaymentRecord] = useState<PaymentRecord | null>(null);
+  const [quickQrStale, setQuickQrStale] = useState(false);
+  const [quickQrGeneratedAt, setQuickQrGeneratedAt] = useState<string | null>(null);
+  const [quickCheckingStatus, setQuickCheckingStatus] = useState(false);
+  const [quickStatusResult, setQuickStatusResult] = useState<{
+    statusLabel: string;
+    message: string;
+    checkedAt: string;
+    verified: boolean;
+  } | null>(null);
 
-  // Device-aware UPI deep-link vs one-time mobile handoff via useUpiIntent hook (with live staged validation)
+  // Device-aware UPI deep-link vs desktop dynamic QR via useUpiIntent hook (with live staged validation)
   const {
     deviceInfo,
     isMobile,
@@ -192,6 +372,10 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
     setDesktopHandoffError(null);
     setDesktopShareNotice(null);
     setQuickSuspiciousAck(false);
+    setQuickStatusResult(null);
+    if (qrIntentPayload) {
+      setQuickQrStale(true);
+    }
   };
 
   // Poll desktop one-time handoff session status while awaiting phone interaction
@@ -280,10 +464,10 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
           validation.verdict === 'Suspicious' ? quickSuspiciousAck : true,
       });
       setDesktopHandoffSession(session);
-      setShowQuickQrFallback(false);
+      setShowQuickHandoffPanel(true);
     } catch (err: any) {
       setDesktopHandoffError(
-        err?.message || 'Unable to generate one-time mobile payment link. You can retry or use the optional QR fallback.'
+        err?.message || 'Unable to generate one-time mobile payment link. Please use the dynamic UPI QR code above.'
       );
     } finally {
       setDesktopHandoffLoading(false);
@@ -320,6 +504,124 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
     );
   };
 
+  const generateDesktopQuickQr = async () => {
+    if (validation.isValidating || !validation.ready) return;
+    if (validation.verdict === 'Suspicious' && !quickSuspiciousAck) {
+      setDesktopHandoffError(
+        'Please acknowledge the suspicious recipient warning above before generating the payment QR code.'
+      );
+      return;
+    }
+
+    setDesktopHandoffError(null);
+    setDesktopShareNotice(null);
+    const freshRef = generateDirectUpiTransactionRef();
+    const result = triggerPayment({
+      pa: quickPa,
+      pn: quickPn,
+      am: quickAm,
+      tn: quickTn,
+      tr: freshRef,
+    });
+
+    if (!result.ok) {
+      setDesktopHandoffError(result.error);
+      return;
+    }
+
+    setQuickQrStale(false);
+    setQuickQrGeneratedAt(new Date().toLocaleTimeString('en-IN'));
+    setQuickStatusResult(null);
+
+    try {
+      const saved = await createOrUpdatePaymentRecord({
+        upiId: result.payload.pa,
+        recipientName: result.payload.pn,
+        amount: Number(result.payload.am),
+        paymentNote: result.payload.tn,
+        transactionRef: freshRef,
+        paymentMethod: 'UPI QR',
+        paymentStatus: 'Pending Verification',
+        riskScore: validation.riskScore ?? 0,
+        riskClassification: validation.verdict || 'Low Risk',
+        statusMessage:
+          'Dynamic UPI QR generated on desktop. Status: Pending / Unverified until backend receives gateway confirmation.',
+      });
+      setQuickPaymentRecord(saved);
+    } catch {
+      // Keep generated UPI QR usable even if persistence call fails transiently
+    }
+  };
+
+  const handleCheckQuickQrStatus = async () => {
+    setQuickCheckingStatus(true);
+    const checkedAt = new Date().toLocaleTimeString('en-IN');
+    try {
+      let latestRecord: PaymentRecord | null = quickPaymentRecord;
+      if (quickPaymentRecord?.id) {
+        latestRecord = await fetchPaymentRecordById(quickPaymentRecord.id);
+        setQuickPaymentRecord(latestRecord);
+      }
+
+      if (desktopHandoffSession?.handoffId) {
+        const latestHandoff = await getMobileHandoffSession(
+          desktopHandoffSession.handoffId
+        ).catch(() => null);
+        if (latestHandoff) {
+          setDesktopHandoffSession((prev) =>
+            prev ? { ...latestHandoff, handoffUrl: prev.handoffUrl } : latestHandoff
+          );
+        }
+      }
+
+      const verifiedSuccess = Boolean(
+        latestRecord?.serverVerified && latestRecord?.paymentStatus === 'Successful'
+      );
+
+      if (verifiedSuccess && latestRecord) {
+        setQuickStatusResult({
+          verified: true,
+          statusLabel: 'Successful (Gateway Verified)',
+          message:
+            latestRecord.statusMessage ||
+            'Payment confirmed by backend payment gateway verification.',
+          checkedAt,
+        });
+      } else if (
+        latestRecord?.paymentStatus === 'Failed' ||
+        latestRecord?.paymentStatus === 'Cancelled'
+      ) {
+        setQuickStatusResult({
+          verified: false,
+          statusLabel: latestRecord.paymentStatus,
+          message:
+            latestRecord.statusMessage ||
+            `Payment record ${latestRecord.id} is marked ${latestRecord.paymentStatus}.`,
+          checkedAt,
+        });
+      } else {
+        setQuickStatusResult({
+          verified: false,
+          statusLabel: 'Pending / Unverified',
+          message:
+            'No confirmed payment notification received from a supported payment gateway yet. Scanning this UPI QR in Google Pay, PhonePe, or Paytm never marks a payment Successful automatically.',
+          checkedAt,
+        });
+      }
+    } catch (err: any) {
+      setQuickStatusResult({
+        verified: false,
+        statusLabel: 'Pending / Unverified',
+        message:
+          err?.message ||
+          'Unable to verify payment status with backend right now. Status remains Pending / Unverified.',
+        checkedAt,
+      });
+    } finally {
+      setQuickCheckingStatus(false);
+    }
+  };
+
   const handleProceedToPay = async () => {
     if (validation.isValidating || !validation.ready) return;
 
@@ -340,7 +642,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
       return;
     }
 
-    await handleCreateDesktopHandoff();
+    await generateDesktopQuickQr();
   };
 
   const handleSelectScenario = (scenId: string) => {
@@ -417,7 +719,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
         <button
           type="button"
           onClick={() => setActiveView('secure-pay')}
-          className={`flex w-full sm:w-auto items-center justify-center sm:justify-start gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex w-full sm:w-auto min-h-[44px] items-center justify-center sm:justify-start gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             activeView === 'secure-pay'
               ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 shadow-lg'
               : 'text-slate-300 hover:text-white'
@@ -430,7 +732,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
         <button
           type="button"
           onClick={() => setActiveView('collect-defense')}
-          className={`flex w-full sm:w-auto items-center justify-center sm:justify-start gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex w-full sm:w-auto min-h-[44px] items-center justify-center sm:justify-start gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             activeView === 'collect-defense'
               ? 'bg-gradient-to-r from-cyan-500 to-purple-600 text-white shadow-lg'
               : 'text-slate-300 hover:text-white'
@@ -452,18 +754,21 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
               setQuickPn(target.recipientName || '');
               setQuickAm(String(target.amount));
               setQuickTn(target.transactionNote || '');
+              setQuickPaymentRecord(null);
+              setQuickQrGeneratedAt(null);
               resetHandoffOnInputChange();
               resetIntent();
+              setQuickQrStale(false);
             }}
           />
 
-          {/* Device-Conditional UPI Payment Launcher (Mobile Direct Intent vs Laptop One-Time Phone Link) */}
+          {/* Device-Conditional UPI Payment Launcher (Mobile Direct Intent vs Desktop Dynamic UPI QR) */}
           <HolographicPanel
             title="Device-Aware UPI Payment Handoff"
             subtitle={
               deviceInfo.isMobile
                 ? 'Mobile browser detected — validates UPI ID & risk score before direct Proceed to Pay launch'
-                : 'Laptop browser detected — click Proceed to Pay to create a single-use phone link (no QR scan required)'
+                : 'Desktop browser detected — click Proceed to Pay to generate a dynamic UPI payment QR code'
             }
             icon={
               deviceInfo.isMobile ? (
@@ -476,7 +781,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
             headerAction={
               <span className="rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-1 text-[11px] font-mono font-semibold text-emerald-300 inline-flex items-center gap-1.5">
                 <Lock className="h-3.5 w-3.5" />
-                <span>{deviceInfo.isMobile ? 'Mobile Direct Intent' : 'One-Time Phone Link'}</span>
+                <span>{deviceInfo.isMobile ? 'Mobile Direct Intent' : 'Desktop Dynamic QR'}</span>
               </span>
             }
           >
@@ -494,7 +799,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                       resetHandoffOnInputChange();
                     }}
                     placeholder="merchant@okhdfcbank"
-                    className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
                 <div className="min-w-0">
@@ -509,7 +814,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                       resetHandoffOnInputChange();
                     }}
                     placeholder="Payee Name"
-                    className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
                 <div className="min-w-0">
@@ -526,7 +831,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                       resetHandoffOnInputChange();
                     }}
                     placeholder="450"
-                    className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
                 <div className="min-w-0">
@@ -541,7 +846,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                       resetHandoffOnInputChange();
                     }}
                     placeholder="Optional note"
-                    className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -698,7 +1003,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                   <span className="font-mono font-bold text-cyan-300 uppercase">
                     {isMobile
                       ? 'Mobile Browser · Direct UPI Intent Ready'
-                      : 'Laptop Browser · One-Time Android Handoff'}
+                      : 'Desktop Browser · Dynamic UPI QR Ready'}
                   </span>
                   {validation.ready && validation.effectiveVpa && validation.formattedAmount && (
                     <span className="font-mono text-slate-300">
@@ -724,11 +1029,15 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                     </>
                   ) : (
                     <>
-                      <ArrowUpRight className="h-5 w-5 shrink-0" />
+                      {isMobile ? (
+                        <ArrowUpRight className="h-5 w-5 shrink-0" />
+                      ) : (
+                        <QrCode className="h-5 w-5 shrink-0" />
+                      )}
                       <span>
                         {isMobile
                           ? 'Proceed to Pay'
-                          : 'Proceed to Pay · Open Payment on Your Phone'}
+                          : 'Proceed to Pay · Generate UPI QR'}
                       </span>
                     </>
                   )}
@@ -765,166 +1074,159 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
                 )}
               </div>
 
-              {/* Desktop Handoff Card: Open payment on your phone (single-use link + share + optional QR fallback) */}
-              {isDesktop && desktopHandoffSession && (
-                <div className="rounded-xl border border-cyan-500/45 bg-[#040814] p-4 space-y-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Link2 className="h-4 w-4 text-cyan-400 shrink-0" />
-                      <span className="font-mono font-bold text-white uppercase">
-                        Open Payment on Your Phone ({desktopHandoffSession.handoffId})
-                      </span>
-                    </div>
-                    <span
-                      className={`rounded-md px-2.5 py-0.5 text-[10px] font-mono font-bold border inline-flex items-center gap-1 ${
-                        desktopHandoffSession.status === 'failed' ||
-                        desktopHandoffSession.status === 'cancelled'
-                          ? 'border-rose-500/50 bg-rose-950/50 text-rose-300'
-                          : 'border-amber-500/45 bg-amber-950/45 text-amber-200'
-                      }`}
-                    >
-                      <Clock className="h-3 w-3" />
-                      <span>
-                        {desktopHandoffSession.status === 'failed'
-                          ? 'FAILED'
-                          : desktopHandoffSession.status === 'cancelled'
-                            ? 'CANCELLED'
-                            : desktopHandoffSession.status === 'completed_unverified'
-                              ? 'PENDING VERIFICATION'
-                              : desktopHandoffSession.status === 'app_launched'
-                                ? 'PENDING · UPI APP OPENED ON PHONE'
-                                : desktopHandoffSession.status === 'mobile_opened'
-                                  ? 'PENDING · OPENED ON PHONE'
-                                  : 'PENDING · SINGLE-USE (10 MIN)'}
-                      </span>
-                    </span>
-                  </div>
-
-                  <p className="text-slate-300 leading-relaxed">
-                    Laptop browsers cannot automatically open a UPI app on another device. Open or share this unique one-time link on your Android phone to confirm <strong>{desktopHandoffSession.effectiveVpa}</strong> (<strong>₹{desktopHandoffSession.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>) and launch your UPI app directly.
-                  </p>
-
-                  <div className="rounded-lg border border-slate-800 bg-[#02050d] px-3 py-2 font-mono text-[11px] text-cyan-200 break-all select-all">
-                    {desktopHandoffSession.handoffUrl}
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleCopyText(desktopHandoffSession.handoffUrl, 'handoff')}
-                      className="rounded-lg border border-cyan-500/50 bg-cyan-950/50 px-3 py-2 text-xs font-mono font-bold text-cyan-200 hover:border-cyan-400 hover:text-white cursor-pointer inline-flex items-center gap-1.5"
-                    >
-                      {copiedField === 'handoff' ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5 text-cyan-400" />
-                      )}
-                      <span>{copiedField === 'handoff' ? 'Link Copied' : 'Copy One-Time Link'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleShareDesktopHandoff}
-                      className="rounded-lg border border-indigo-500/50 bg-indigo-950/45 px-3 py-2 text-xs font-mono font-bold text-indigo-200 hover:border-indigo-400 hover:text-white cursor-pointer inline-flex items-center gap-1.5"
-                    >
-                      <Share2 className="h-3.5 w-3.5" />
-                      <span>Share to Phone</span>
-                    </button>
-
-                    <a
-                      href={`https://wa.me/?text=${encodeURIComponent(
-                        `FinShield UPI Payment (${desktopHandoffSession.effectiveVpa} · ₹${desktopHandoffSession.amount.toLocaleString('en-IN')}): ${desktopHandoffSession.handoffUrl}`
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-lg border border-emerald-500/45 bg-emerald-950/40 px-3 py-2 text-xs font-mono font-bold text-emerald-200 hover:border-emerald-400 hover:text-white inline-flex items-center gap-1.5"
-                    >
-                      <MessageSquare className="h-3.5 w-3.5" />
-                      <span>WhatsApp to Phone</span>
-                    </a>
-
-                    <a
-                      href={`mailto:?subject=${encodeURIComponent(
-                        `FinShield Payment Handoff — ₹${desktopHandoffSession.amount.toLocaleString('en-IN')}`
-                      )}&body=${encodeURIComponent(
-                        `Open this single-use link on your Android phone to complete your UPI payment to ${desktopHandoffSession.effectiveVpa} (₹${desktopHandoffSession.amount.toLocaleString('en-IN')}):\n\n${desktopHandoffSession.handoffUrl}`
-                      )}`}
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono font-bold text-slate-200 hover:border-cyan-400 hover:text-white inline-flex items-center gap-1.5"
-                    >
-                      <Mail className="h-3.5 w-3.5 text-cyan-400" />
-                      <span>Email to Phone</span>
-                    </a>
-
-                    <button
-                      type="button"
-                      onClick={handleCreateDesktopHandoff}
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono font-bold text-slate-300 hover:border-cyan-400 hover:text-white cursor-pointer inline-flex items-center gap-1.5"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5 text-cyan-400" />
-                      <span>New One-Time Link</span>
-                    </button>
-                  </div>
-
-                  {desktopShareNotice && (
-                    <div className="rounded-lg border border-cyan-500/35 bg-cyan-950/25 px-3 py-2 text-[11px] text-cyan-200">
-                      {desktopShareNotice}
-                    </div>
-                  )}
-
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
-                    {desktopHandoffSession.statusMessage ||
-                      'Pending — Waiting for you to open the one-time link on your Android phone.'}
-                    {desktopHandoffSession.utrRef ? ` (UTR: ${desktopHandoffSession.utrRef})` : ''}
-                  </p>
-                </div>
+              {/* Desktop Dynamic UPI Payment QR Panel (generated on Proceed to Pay click) */}
+              {isDesktop && intentStatus === 'qr_ready' && qrIntentPayload && (
+                <UpiQrCodePanel
+                  deepLink={qrIntentPayload.uri}
+                  upiId={qrIntentPayload.pa}
+                  amount={qrIntentPayload.am}
+                  recipientName={qrIntentPayload.pn}
+                  transactionNote={qrIntentPayload.tn}
+                  transactionRef={qrIntentPayload.tr}
+                  generatedAt={quickQrGeneratedAt}
+                  isStale={quickQrStale}
+                  onRefreshQr={() => void generateDesktopQuickQr()}
+                  onCheckPaymentStatus={() => void handleCheckQuickQrStatus()}
+                  checkingStatus={quickCheckingStatus}
+                  statusCheckResult={quickStatusResult}
+                  onCopyUri={() => void handleCopyText(qrIntentPayload.uri, 'uri')}
+                  copiedUri={copiedField === 'uri'}
+                />
               )}
 
-              {/* Optional Collapsible QR Fallback on Desktop */}
-              {isDesktop && validation.ready && validation.uri && (
-                <div className="pt-1">
+              {/* Optional Collapsible One-Time Mobile Link on Desktop */}
+              {isDesktop && validation.ready && (
+                <div className="pt-1 space-y-3">
                   <button
                     type="button"
-                    onClick={() => setShowQuickQrFallback((v) => !v)}
+                    onClick={() => {
+                      const next = !showQuickHandoffPanel;
+                      setShowQuickHandoffPanel(next);
+                      if (next && !desktopHandoffSession && !desktopHandoffLoading) {
+                        void handleCreateDesktopHandoff();
+                      }
+                    }}
                     className="text-[11px] font-mono font-bold text-cyan-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <QrCode className="h-3.5 w-3.5" />
+                    <Link2 className="h-3.5 w-3.5" />
                     <span>
-                      {showQuickQrFallback
-                        ? 'Hide Optional QR Fallback'
-                        : 'Prefer scanning instead? Show Optional QR Fallback'}
+                      {showQuickHandoffPanel
+                        ? 'Hide One-Time Phone Link'
+                        : 'Prefer a one-time phone link instead? Open Payment Link Options'}
                     </span>
-                    {showQuickQrFallback ? (
+                    {showQuickHandoffPanel ? (
                       <ChevronUp className="h-3.5 w-3.5" />
                     ) : (
                       <ChevronDown className="h-3.5 w-3.5" />
                     )}
                   </button>
 
-                  {showQuickQrFallback && (
-                    <div className="mt-2.5">
-                      <UpiQrCodePanel
-                        deepLink={
-                          desktopHandoffSession?.handoffUrl ||
-                          qrIntentPayload?.uri ||
-                          validation.uri
-                        }
-                        upiId={
-                          desktopHandoffSession?.effectiveVpa ||
-                          qrIntentPayload?.pa ||
-                          validation.effectiveVpa ||
-                          quickPa
-                        }
-                        amount={
-                          desktopHandoffSession
-                            ? desktopHandoffSession.amount.toFixed(2)
-                            : qrIntentPayload?.am || validation.formattedAmount || quickAm
-                        }
-                        recipientName={
-                          desktopHandoffSession?.recipientName ??
-                          qrIntentPayload?.pn ??
-                          (quickPn.trim() || undefined)
-                        }
-                      />
+                  {showQuickHandoffPanel && desktopHandoffSession && (
+                    <div className="rounded-xl border border-cyan-500/45 bg-[#040814] p-4 space-y-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Link2 className="h-4 w-4 text-cyan-400 shrink-0" />
+                          <span className="font-mono font-bold text-white uppercase">
+                            Open Payment on Your Phone ({desktopHandoffSession.handoffId})
+                          </span>
+                        </div>
+                        <span
+                          className={`rounded-md px-2.5 py-0.5 text-[10px] font-mono font-bold border inline-flex items-center gap-1 ${
+                            desktopHandoffSession.status === 'failed' ||
+                            desktopHandoffSession.status === 'cancelled'
+                              ? 'border-rose-500/50 bg-rose-950/50 text-rose-300'
+                              : 'border-amber-500/45 bg-amber-950/45 text-amber-200'
+                          }`}
+                        >
+                          <Clock className="h-3 w-3" />
+                          <span>
+                            {desktopHandoffSession.status === 'failed'
+                              ? 'FAILED'
+                              : desktopHandoffSession.status === 'cancelled'
+                                ? 'CANCELLED'
+                                : desktopHandoffSession.status === 'completed_unverified'
+                                  ? 'PENDING VERIFICATION'
+                                  : desktopHandoffSession.status === 'app_launched'
+                                    ? 'PENDING · UPI APP OPENED ON PHONE'
+                                    : desktopHandoffSession.status === 'mobile_opened'
+                                      ? 'PENDING · OPENED ON PHONE'
+                                      : 'PENDING · SINGLE-USE (10 MIN)'}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-800 bg-[#02050d] px-3 py-2 font-mono text-[11px] text-cyan-200 break-all select-all">
+                        {desktopHandoffSession.handoffUrl}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyText(desktopHandoffSession.handoffUrl, 'handoff')}
+                          className="min-h-[40px] sm:min-h-0 rounded-lg border border-cyan-500/50 bg-cyan-950/50 px-3 py-2 text-xs font-mono font-bold text-cyan-200 hover:border-cyan-400 hover:text-white cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          {copiedField === 'handoff' ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5 text-cyan-400" />
+                          )}
+                          <span>{copiedField === 'handoff' ? 'Link Copied' : 'Copy One-Time Link'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleShareDesktopHandoff}
+                          className="min-h-[40px] sm:min-h-0 rounded-lg border border-indigo-500/50 bg-indigo-950/45 px-3 py-2 text-xs font-mono font-bold text-indigo-200 hover:border-indigo-400 hover:text-white cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <Share2 className="h-3.5 w-3.5" />
+                          <span>Share to Phone</span>
+                        </button>
+
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(
+                            `FinShield UPI Payment (${desktopHandoffSession.effectiveVpa} · ₹${desktopHandoffSession.amount.toLocaleString('en-IN')}): ${desktopHandoffSession.handoffUrl}`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[40px] sm:min-h-0 rounded-lg border border-emerald-500/45 bg-emerald-950/40 px-3 py-2 text-xs font-mono font-bold text-emerald-200 hover:border-emerald-400 hover:text-white inline-flex items-center gap-1.5"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          <span>WhatsApp to Phone</span>
+                        </a>
+
+                        <a
+                          href={`mailto:?subject=${encodeURIComponent(
+                            `FinShield Payment Handoff — ₹${desktopHandoffSession.amount.toLocaleString('en-IN')}`
+                          )}&body=${encodeURIComponent(
+                            `Open this single-use link on your Android phone to complete your UPI payment to ${desktopHandoffSession.effectiveVpa} (₹${desktopHandoffSession.amount.toLocaleString('en-IN')}):\n\n${desktopHandoffSession.handoffUrl}`
+                          )}`}
+                          className="min-h-[40px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono font-bold text-slate-200 hover:border-cyan-400 hover:text-white inline-flex items-center gap-1.5"
+                        >
+                          <Mail className="h-3.5 w-3.5 text-cyan-400" />
+                          <span>Email to Phone</span>
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={handleCreateDesktopHandoff}
+                          className="min-h-[40px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono font-bold text-slate-300 hover:border-cyan-400 hover:text-white cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5 text-cyan-400" />
+                          <span>New One-Time Link</span>
+                        </button>
+                      </div>
+
+                      {desktopShareNotice && (
+                        <div className="rounded-lg border border-cyan-500/35 bg-cyan-950/25 px-3 py-2 text-[11px] text-cyan-200">
+                          {desktopShareNotice}
+                        </div>
+                      )}
+
+                      <p className="text-[11px] text-slate-300 leading-relaxed">
+                        {desktopHandoffSession.statusMessage ||
+                          'Pending — Waiting for you to open the one-time link on your Android phone.'}
+                        {desktopHandoffSession.utrRef ? ` (UTR: ${desktopHandoffSession.utrRef})` : ''}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -966,7 +1268,7 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
             <button
               key={scen.id}
               onClick={() => handleSelectScenario(scen.id)}
-              className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
+              className={`min-h-[44px] rounded-xl border p-4 text-left transition-all cursor-pointer [overflow-wrap:anywhere] ${
                 selectedScenarioId === scen.id
                   ? 'border-cyan-400 bg-cyan-950/50 text-white shadow-lg shadow-cyan-500/20'
                   : 'border-slate-800 bg-[#0c1427]/80 text-slate-300 hover:border-slate-700 hover:text-white'

@@ -234,6 +234,9 @@ export const NetworkGraph: React.FC = () => {
                   />
                 )}
 
+                {/* Transparent mobile touch target */}
+                <circle cx={node.x} cy={node.y} r="24" fill="transparent" />
+
                 {/* Node circle */}
                 <circle
                   cx={node.x}
@@ -263,6 +266,27 @@ export const NetworkGraph: React.FC = () => {
             );
           })}
         </svg>
+      </div>
+
+      {/* Mobile Touch Quick-Select Nodes */}
+      <div className="flex sm:hidden flex-wrap gap-1.5">
+        {NODES.map((node) => {
+          const isSelected = selectedNode?.id === node.id;
+          return (
+            <button
+              key={node.id}
+              type="button"
+              onClick={() => setSelectedNode(node)}
+              className={`min-h-[38px] px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                isSelected
+                  ? 'border-cyan-400 bg-cyan-950/80 text-white'
+                  : 'border-slate-800 bg-slate-900/70 text-slate-300'
+              }`}
+            >
+              {node.id}
+            </button>
+          );
+        })}
       </div>
 
       {/* Selected Node Details Box */}

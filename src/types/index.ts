@@ -579,3 +579,69 @@ export interface HelpCenterSupportRequest {
   createdAt: string;
   updatedAt: string;
 }
+
+export type VideoScamCategory =
+  | 'UPI Scams'
+  | 'Phishing'
+  | 'Fake Jobs'
+  | 'Investment Fraud'
+  | 'OTP Scams'
+  | 'Digital Arrest'
+  | 'Deepfake Scams';
+
+export type VideoLanguage = 'English' | 'Hindi' | 'Bilingual' | 'Gujarati';
+
+export interface VideoQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface ScamAwarenessVideo {
+  id: string;
+  youtubeId: string;
+  videoUrl: string;
+  embedUrl: string;
+  thumbnailUrl: string;
+  title: string;
+  sourceChannel: string;
+  sourceBadge: string;
+  category: VideoScamCategory;
+  language: VideoLanguage;
+  duration: string;
+  scamExplanation: string;
+  warningSigns: string[];
+  preventionTips: string[];
+  quiz: VideoQuizQuestion[];
+}
+
+export interface VideoUserProgressRecord {
+  videoId: string;
+  watched: boolean;
+  watchedAt?: string;
+  quizScore?: number;
+  quizTotal?: number;
+  quizBestScore?: number;
+  quizAnswers?: number[];
+  updatedAt: string;
+}
+
+export interface VideoLibraryProgressSummary {
+  totalVideos: number;
+  watchedCount: number;
+  quizzesCompleted: number;
+  quizzesPassed: number;
+  averageQuizPercent: number | null;
+}
+
+export interface VideoAvailabilityStatus {
+  youtubeId: string;
+  available: boolean;
+  title?: string;
+  authorName?: string;
+  thumbnailUrl?: string;
+  reason?: string;
+}
+

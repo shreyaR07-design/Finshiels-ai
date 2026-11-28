@@ -12,6 +12,7 @@ import { IncidentCenterModule } from './components/modules/IncidentCenterModule'
 import { AwarenessSimulatorModule } from './components/modules/AwarenessSimulatorModule';
 import { AdminIntelligenceModule } from './components/modules/AdminIntelligenceModule';
 import { HelpCenterModule } from './components/modules/HelpCenterModule';
+import { VideoLibraryModule } from './components/modules/VideoLibraryModule';
 import { QuickScanModal } from './components/common/QuickScanModal';
 import { ToastProvider } from './components/common/Toast';
 import {
@@ -53,6 +54,7 @@ export default function App() {
   });
   const [copilotContextText, setCopilotContextText] = useState<string | undefined>(undefined);
   const [quickScanOpen, setQuickScanOpen] = useState<boolean>(false);
+  const [focusedIncidentId, setFocusedIncidentId] = useState<string | null>(null);
 
   // Lock background scroll, listen for Escape, and auto-close drawer above 768px
   useEffect(() => {
@@ -70,8 +72,10 @@ export default function App() {
       };
     }
 
-    const prevOverflow = document.body.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -80,7 +84,8 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
       window.removeEventListener('keydown', handleKeyDown);
       mq.removeEventListener('change', handleBreakpointChange);
     };
@@ -195,6 +200,11 @@ export default function App() {
               onMarkNotificationsRead={handleMarkNotificationsRead}
               aiStatus={aiStatus}
               openQuickScanModal={() => setQuickScanOpen(true)}
+              incidents={incidents}
+              onSelectIncident={(incident) => {
+                setFocusedIncidentId(incident.id);
+                setCurrentModule('incidents');
+              }}
             />
 
             {/* Module View Container */}
@@ -242,6 +252,8 @@ export default function App() {
                   incidents={incidents}
                   onRefreshIncidents={handleRefreshIncidents}
                   onCreateIncident={handleSaveIncident}
+                  focusedIncidentId={focusedIncidentId}
+                  onFocusedIncidentHandled={() => setFocusedIncidentId(null)}
                 />
               )}
 
@@ -252,6 +264,8 @@ export default function App() {
               )}
 
               {currentModule === 'help' && <HelpCenterModule />}
+
+              {currentModule === 'videos' && <VideoLibraryModule />}
             </main>
 
             {/* Platform Footer */}

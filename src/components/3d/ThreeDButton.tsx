@@ -20,10 +20,10 @@ export const ThreeDButton: React.FC<ThreeDButtonProps> = ({
 }) => {
   const sizeStyles =
     size === 'sm'
-      ? 'px-3.5 py-1.5 text-xs sm:text-sm font-semibold gap-1.5'
+      ? 'px-3.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs sm:text-sm font-semibold gap-1.5'
       : size === 'lg'
-      ? 'px-6 py-3 text-base sm:text-lg font-bold gap-3'
-      : 'px-5 py-2.5 text-sm sm:text-base font-bold gap-2';
+      ? 'px-5 sm:px-6 py-3 min-h-[46px] text-base sm:text-lg font-bold gap-2.5 sm:gap-3'
+      : 'px-4 sm:px-5 py-2.5 min-h-[44px] sm:min-h-0 text-sm sm:text-base font-bold gap-2';
 
   const variantStyles =
     variant === 'primary'

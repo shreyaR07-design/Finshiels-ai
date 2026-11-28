@@ -161,7 +161,7 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto rounded-xl border border-slate-700 px-4 py-2.5 sm:py-2 text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] rounded-xl border border-slate-700 px-4 py-2.5 sm:py-2 text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
           >
             Cancel
           </button>
@@ -172,7 +172,7 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
             onClick={handleScan}
             disabled={loading || !inputValue.trim()}
             loading={loading}
-            className="w-full sm:w-auto"
+            className="w-full sm:w-auto min-h-[44px]"
             icon={<Sparkles className="h-4 w-4" />}
           >
             Run Instant Triage
@@ -213,12 +213,13 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
             </div>
             <p className="text-xs sm:text-sm text-slate-200 leading-relaxed [overflow-wrap:anywhere]">{result.summary}</p>
 
-            <div className="flex justify-end pt-2 border-t border-slate-800">
+            <div className="flex flex-wrap justify-end pt-2 border-t border-slate-800">
               <ThreeDButton
                 variant={saved ? 'success' : 'secondary'}
                 size="sm"
                 onClick={handleSaveAsIncident}
                 disabled={saved}
+                className="w-full sm:w-auto min-h-[42px] sm:min-h-0"
                 icon={<BookmarkPlus className="h-4 w-4" />}
               >
                 {saved ? 'Saved to Incidents ✓' : 'Save as Incident Case'}

@@ -21,6 +21,9 @@ import {
   ScreenshotAnalysisResult,
   SecurePayRiskVerdict,
   UpiPaymentRiskAnalysis,
+  VideoAvailabilityStatus,
+  VideoLibraryProgressSummary,
+  VideoUserProgressRecord,
 } from '../types';
 
 async function parseJsonApiResponse(
@@ -527,6 +530,20 @@ export async function fetchPaymentRecords(query?: string): Promise<PaymentRecord
   return Array.isArray(data?.payments) ? (data.payments as PaymentRecord[]) : [];
 }
 
+export async function fetchPaymentRecordById(id: string): Promise<PaymentRecord> {
+  await ensureHelpCenterSession();
+  const res = await fetch(`/api/payments/${encodeURIComponent(id.trim())}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'Payment status check');
+  if (!data?.payment?.id) {
+    throw new Error('Server did not return payment status details.');
+  }
+  return data.payment as PaymentRecord;
+}
+
 export async function createOrUpdatePaymentRecord(payload: {
   paymentRecordId?: string;
   upiId: string;
@@ -969,3 +986,92 @@ export async function submitSupportRequest(payload: {
   }
   return data.supportRequest as HelpCenterSupportRequest;
 }
+
+// =============================================================================
+// Scam Awareness Video Library API (/api/video-library)
+// =============================================================================
+export async function fetchVideoLibraryProgress(): Promise<{
+  records: VideoUserProgressRecord[];
+  summary: VideoLibraryProgressSummary;
+}> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/video-library/progress', {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'Video library progress');
+  return {
+    records: Array.isArray(data?.records) ? (data.records as VideoUserProgressRecord[]) : [],
+    summary: data?.summary as VideoLibraryProgressSummary,
+  };
+}
+
+export async function markVideoWatched(
+  videoId: string,
+  watched = true
+): Promise<{
+  record: VideoUserProgressRecord;
+  records: VideoUserProgressRecord[];
+  summary: VideoLibraryProgressSummary;
+}> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/video-library/watch', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify({ videoId, watched }),
+  });
+  const data = await parseJsonApiResponse(res, 'Update watch progress');
+  return {
+    record: data.record as VideoUserProgressRecord,
+    records: Array.isArray(data?.records) ? (data.records as VideoUserProgressRecord[]) : [],
+    summary: data.summary as VideoLibraryProgressSummary,
+  };
+}
+
+export async function submitVideoQuiz(
+  videoId: string,
+  answers: number[]
+): Promise<{
+  score: number;
+  total: number;
+  passed: boolean;
+  record: VideoUserProgressRecord;
+  records: VideoUserProgressRecord[];
+  summary: VideoLibraryProgressSummary;
+}> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/video-library/quiz', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify({ videoId, answers }),
+  });
+  const data = await parseJsonApiResponse(res, 'Submit video quiz');
+  return {
+    score: Number(data.score),
+    total: Number(data.total),
+    passed: Boolean(data.passed),
+    record: data.record as VideoUserProgressRecord,
+    records: Array.isArray(data?.records) ? (data.records as VideoUserProgressRecord[]) : [],
+    summary: data.summary as VideoLibraryProgressSummary,
+  };
+}
+
+export async function checkVideoAvailability(
+  youtubeId: string,
+  fresh = false
+): Promise<VideoAvailabilityStatus> {
+  const qs = fresh ? '?fresh=1' : '';
+  const res = await fetch(
+    `/api/video-library/check/${encodeURIComponent(youtubeId.trim())}${qs}`,
+    {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Verify video availability');
+  return data as VideoAvailabilityStatus;
+}
+

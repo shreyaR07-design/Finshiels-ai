@@ -89,6 +89,7 @@ import {
   createOrUpdatePaymentRecord,
   ensureFinShieldSession,
   fetchCashfreeTransactions,
+  fetchPaymentRecordById,
   fetchPaymentRecords,
   getCashfreeConfig,
   getDirectUpiIntentSession,
@@ -192,6 +193,16 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
   const [directIntentReturnError, setDirectIntentReturnError] = useState<string | null>(null);
   const [upiQrDataUrl, setUpiQrDataUrl] = useState<string | null>(null);
   const [upiQrError, setUpiQrError] = useState<string | null>(null);
+  const [qrTransactionRef, setQrTransactionRef] = useState<string>('');
+  const [qrRefreshNonce, setQrRefreshNonce] = useState<number>(0);
+  const [qrGeneratedAt, setQrGeneratedAt] = useState<string | null>(null);
+  const [isCheckingQrStatus, setIsCheckingQrStatus] = useState(false);
+  const [qrStatusCheckResult, setQrStatusCheckResult] = useState<{
+    statusLabel: string;
+    message: string;
+    checkedAt: string;
+    verified: boolean;
+  } | null>(null);
   const [showQrFallbackOnMobile, setShowQrFallbackOnMobile] = useState(false);
   const [copiedUpiField, setCopiedUpiField] = useState<'vpa' | 'uri' | 'handoff' | null>(null);
   const upiIntentCleanupRef = useRef<(() => void) | null>(null);
@@ -324,20 +335,26 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
     }
   }, [inputTab]);
 
+  const onValidatedTargetChangeRef = useRef(onValidatedTargetChange);
   useEffect(() => {
-    if (!onValidatedTargetChange) return;
+    onValidatedTargetChangeRef.current = onValidatedTargetChange;
+  }, [onValidatedTargetChange]);
+
+  useEffect(() => {
+    const cb = onValidatedTargetChangeRef.current;
+    if (!cb) return;
     if (!analysis) {
-      onValidatedTargetChange(null);
+      cb(null);
       return;
     }
-    onValidatedTargetChange({
+    cb({
       upiId: analysis.effectiveVpa || analysis.upiId,
       recipientName: analysis.recipientName,
       amount: analysis.amount,
       transactionNote: analysis.transactionNote,
       paymentBlocked: Boolean(analysis.paymentBlocked || analysis.verdict === 'High Risk'),
     });
-  }, [analysis, onValidatedTargetChange]);
+  }, [analysis]);
 
   // Bind MediaStream to <video> and run jsQR scan loop ONLY after React mounts <video>
   useEffect(() => {
@@ -833,6 +850,11 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
     setExternalUpiMessage(null);
     setDirectIntentReturnError(null);
     setShowQrFallbackOnMobile(false);
+    setUpiQrDataUrl(null);
+    setUpiQrError(null);
+    setQrTransactionRef('');
+    setQrGeneratedAt(null);
+    setQrStatusCheckResult(null);
     setIncidentSaved(false);
     setVpaReported(false);
   };
@@ -949,8 +971,8 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
 
   const fallbackDirectTr = useMemo(() => {
     if (!analysis) return '';
-    return analysis.transactionRef || transactionRef.trim() || generateDirectUpiTransactionRef();
-  }, [analysis, transactionRef]);
+    return qrTransactionRef || analysis.transactionRef || transactionRef.trim() || generateDirectUpiTransactionRef();
+  }, [analysis, transactionRef, qrTransactionRef]);
 
   const upiUriResult = useMemo(() => {
     if (!analysis || analysis.paymentBlocked || analysis.verdict === 'High Risk') {
@@ -1001,7 +1023,11 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    if (!upiUriResult || !upiUriResult.ok) {
+    const shouldGenerateQr =
+      Boolean(upiUriResult && upiUriResult.ok) &&
+      (deviceInfo.isMobile ? showQrFallbackOnMobile : proceedToPayUnlocked);
+
+    if (!shouldGenerateQr || !upiUriResult || !upiUriResult.ok) {
       setUpiQrDataUrl(null);
       setUpiQrError(null);
       return;
@@ -1034,7 +1060,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [upiUriResult]);
+  }, [upiUriResult, qrRefreshNonce, proceedToPayUnlocked, showQrFallbackOnMobile, deviceInfo.isMobile]);
 
   // Render scannable QR for Desktop -> Mobile Secure Handoff Session
   useEffect(() => {
@@ -1359,22 +1385,167 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
       );
       return;
     }
+    if (!deviceInfo.isMobile) {
+      const nextTr =
+        analysis.transactionRef || transactionRef.trim() || generateDirectUpiTransactionRef();
+      setQrTransactionRef(nextTr);
+      setQrRefreshNonce((n) => n + 1);
+      setQrGeneratedAt(new Date().toLocaleTimeString('en-IN'));
+      setQrStatusCheckResult(null);
+    }
+
     setProceedToPayUnlocked(true);
     setPaymentRecordNotice(null);
 
     if (activePaymentRecord?.id) {
       void updatePaymentRecordStatus(activePaymentRecord.id, {
         paymentMethod: deviceInfo.isMobile ? 'Mobile UPI Intent' : 'UPI QR',
-        paymentStatus: 'Awaiting Payment',
+        paymentStatus: deviceInfo.isMobile ? 'Awaiting Payment' : 'Pending Verification',
         statusMessage: deviceInfo.isMobile
           ? 'Ready to launch UPI app or Cashfree Secure Web Checkout.'
-          : 'Dynamic UPI QR and Cashfree Secure Web Checkout ready on laptop/desktop.',
+          : 'Dynamic UPI QR generated on desktop. Status: Pending / Unverified until backend receives gateway confirmation.',
       })
         .then((saved) => {
           setActivePaymentRecord(saved);
           void refreshPaymentRecords();
         })
         .catch(() => undefined);
+    }
+  };
+
+  const handleRefreshDesktopQr = () => {
+    if (!analysis || analysis.paymentBlocked || analysis.verdict === 'High Risk') return;
+    const regeneratedRef =
+      transactionRef.trim() || analysis.transactionRef
+        ? `${(transactionRef.trim() || analysis.transactionRef || 'FSUPI').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 24)}R${Date.now().toString(36).slice(-4).toUpperCase()}`
+        : generateDirectUpiTransactionRef();
+    setQrTransactionRef(regeneratedRef);
+    setQrRefreshNonce((n) => n + 1);
+    setQrGeneratedAt(new Date().toLocaleTimeString('en-IN'));
+    setQrStatusCheckResult(null);
+    setPaymentRecordNotice(
+      `Regenerated dynamic UPI QR code (Ref: ${regeneratedRef}). Payment status remains Pending / Unverified.`
+    );
+    if (activePaymentRecord?.id) {
+      void updatePaymentRecordStatus(activePaymentRecord.id, {
+        paymentMethod: 'UPI QR',
+        paymentStatus: 'Pending Verification',
+        statusMessage: `Dynamic UPI QR refreshed (Ref: ${regeneratedRef}). Status: Pending / Unverified until gateway confirmation.`,
+      })
+        .then((saved) => {
+          setActivePaymentRecord(saved);
+          void refreshPaymentRecords();
+        })
+        .catch(() => undefined);
+    }
+  };
+
+  const handleCheckQrPaymentStatus = async () => {
+    if (!analysis) return;
+    setIsCheckingQrStatus(true);
+    setExecutionError(null);
+    const checkedAt = new Date().toLocaleTimeString('en-IN');
+
+    try {
+      const cashfreeOrderId =
+        activePaymentRecord?.providerOrderId ||
+        (latestExecutionResult?.providerMode === 'Cashfree Test Gateway'
+          ? latestExecutionResult.cashfreeOrderId
+          : undefined);
+
+      if (cashfreeOrderId) {
+        const verifiedRecord = await verifyCashfreeOrderOnBackend(cashfreeOrderId, {
+          upiId: analysis.effectiveVpa || analysis.upiId,
+          recipientName: analysis.recipientName,
+          amount: analysis.amount,
+          transactionNote: analysis.transactionNote,
+          riskScore: analysis.riskScore,
+          verdict: analysis.verdict,
+        });
+        const isConfirmedSuccess =
+          Boolean(verifiedRecord?.backendVerified && verifiedRecord?.status === 'Successful');
+        setQrStatusCheckResult({
+          verified: isConfirmedSuccess,
+          statusLabel: isConfirmedSuccess
+            ? 'Successful (Gateway Verified)'
+            : verifiedRecord?.status === 'Failed' || verifiedRecord?.status === 'Cancelled'
+              ? verifiedRecord.status
+              : 'Pending / Unverified',
+          message: isConfirmedSuccess
+            ? verifiedRecord?.providerMessage ||
+              'Payment confirmed directly by Cashfree payment gateway.'
+            : verifiedRecord?.providerMessage ||
+              'No confirmed payment settlement received from Cashfree gateway yet. Status remains Pending / Unverified.',
+          checkedAt,
+        });
+        return;
+      }
+
+      let serverRecord: PaymentRecord | null = null;
+      if (activePaymentRecord?.id) {
+        serverRecord = await fetchPaymentRecordById(activePaymentRecord.id);
+        setActivePaymentRecord(serverRecord);
+        void refreshPaymentRecords();
+      } else {
+        await refreshPaymentRecords();
+      }
+
+      if (handoffSession?.handoffId) {
+        const latestHandoff = await getMobileHandoffSession(handoffSession.handoffId).catch(
+          () => null
+        );
+        if (latestHandoff) {
+          setHandoffSession((prev) =>
+            prev ? { ...latestHandoff, handoffUrl: prev.handoffUrl } : latestHandoff
+          );
+        }
+      }
+
+      const isVerifiedSuccess = Boolean(
+        serverRecord?.serverVerified && serverRecord?.paymentStatus === 'Successful'
+      );
+
+      if (isVerifiedSuccess && serverRecord) {
+        setQrStatusCheckResult({
+          verified: true,
+          statusLabel: 'Successful (Gateway Verified)',
+          message:
+            serverRecord.statusMessage ||
+            'Payment confirmed by backend payment gateway verification.',
+          checkedAt,
+        });
+      } else if (
+        serverRecord?.paymentStatus === 'Failed' ||
+        serverRecord?.paymentStatus === 'Cancelled'
+      ) {
+        setQrStatusCheckResult({
+          verified: false,
+          statusLabel: serverRecord.paymentStatus,
+          message:
+            serverRecord.statusMessage ||
+            `Payment record ${serverRecord.id} is marked ${serverRecord.paymentStatus}.`,
+          checkedAt,
+        });
+      } else {
+        setQrStatusCheckResult({
+          verified: false,
+          statusLabel: 'Pending / Unverified',
+          message:
+            'No genuine payment confirmation has been received from a supported payment gateway yet. Scanning a direct UPI QR or opening Google Pay / PhonePe / Paytm never marks a payment Successful automatically.',
+          checkedAt,
+        });
+      }
+    } catch (err: any) {
+      setQrStatusCheckResult({
+        verified: false,
+        statusLabel: 'Pending / Unverified',
+        message:
+          err?.message ||
+          'Unable to reach backend verification service right now. Payment remains Pending / Unverified.',
+        checkedAt,
+      });
+    } finally {
+      setIsCheckingQrStatus(false);
     }
   };
 
@@ -2335,20 +2506,20 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
           }
         >
           <div className="space-y-3 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-slate-800 bg-[#050a17] p-3.5">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-slate-800 bg-[#050a17] p-3.5 min-w-0 [overflow-wrap:anywhere]">
+              <div className="min-w-0">
                 <span className="text-slate-400 block">Recipient UPI ID</span>
                 <span className="font-mono font-bold text-cyan-300 break-all">
                   {activeDirectIntentContext.upiId}
                 </span>
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-slate-400 block">Amount (INR)</span>
                 <span className="font-mono font-black text-white text-base">
                   ₹{activeDirectIntentContext.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-slate-400 block">Verification Status</span>
                 <span className="font-mono font-bold text-amber-300">
                   EXTERNAL INTENT · UNCONFIRMED
@@ -2366,13 +2537,13 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                 value={mobileReturnUtrInput}
                 onChange={(e) => setMobileReturnUtrInput(e.target.value)}
                 placeholder="12-digit UTR / Transaction Ref from UPI app"
-                className="flex-1 rounded-lg border border-slate-700 bg-[#050a17] px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="flex-1 min-w-0 min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
               />
               <button
                 type="button"
                 disabled={directIntentStatusUpdating}
                 onClick={() => handleConfirmDirectIntentOutcome('Pending Verification')}
-                className="rounded-lg border border-amber-500/50 bg-amber-950/50 px-3.5 py-2 font-bold text-amber-200 hover:text-white cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] sm:min-h-0 rounded-lg border border-amber-500/50 bg-amber-950/50 px-3.5 py-2 font-bold text-amber-200 hover:text-white cursor-pointer disabled:opacity-50"
               >
                 Paid in App (Pending Verification)
               </button>
@@ -2380,7 +2551,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                 type="button"
                 disabled={directIntentStatusUpdating}
                 onClick={() => handleConfirmDirectIntentOutcome('Failed')}
-                className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3.5 py-2 font-bold text-rose-200 hover:text-white cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] sm:min-h-0 rounded-lg border border-rose-500/50 bg-rose-950/50 px-3.5 py-2 font-bold text-rose-200 hover:text-white cursor-pointer disabled:opacity-50"
               >
                 Failed
               </button>
@@ -2388,7 +2559,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                 type="button"
                 disabled={directIntentStatusUpdating}
                 onClick={() => handleConfirmDirectIntentOutcome('Cancelled')}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 font-bold text-slate-200 hover:text-white cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 font-bold text-slate-200 hover:text-white cursor-pointer disabled:opacity-50"
               >
                 Cancelled
               </button>
@@ -2460,32 +2631,32 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 rounded-xl border border-slate-800 bg-[#050a17] p-4 text-xs">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 rounded-xl border border-slate-800 bg-[#050a17] p-4 text-xs min-w-0 [overflow-wrap:anywhere]">
+                <div className="min-w-0">
                   <span className="text-slate-400 block">Confirmed Recipient UPI ID</span>
                   <span className="font-mono font-bold text-cyan-300 break-all">
                     {incomingHandoffSession.effectiveVpa}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-slate-400 block">Recipient Name</span>
                   <span className="font-bold text-white">
                     {incomingHandoffSession.recipientName || 'Verify inside UPI app'}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-slate-400 block">Amount (INR)</span>
                   <span className="font-mono font-black text-white text-base">
                     ₹{incomingHandoffSession.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-slate-400 block">Payment Note</span>
                   <span className="font-medium text-slate-200 break-words">
                     {incomingHandoffSession.transactionNote || 'None provided'}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-slate-400 block">Risk Screening</span>
                   <span className="font-mono font-bold text-emerald-300">
                     {incomingHandoffSession.verdict} ({incomingHandoffSession.riskScore}/100)
@@ -2508,7 +2679,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                     href={window.location.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded-lg border border-amber-400/50 bg-amber-900/50 px-3 py-1 font-mono font-bold text-white hover:bg-amber-800/70 inline-flex items-center gap-1"
+                    className="min-h-[40px] sm:min-h-0 rounded-lg border border-amber-400/50 bg-amber-900/50 px-3 py-1 font-mono font-bold text-white hover:bg-amber-800/70 inline-flex items-center gap-1"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     <span>Open Outside Frame</span>
@@ -2521,7 +2692,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                   <a
                     href={incomingUpiUriResult.uri}
                     onClick={() => handleIncomingHandoffLaunch('Installed UPI App')}
-                    className="w-full rounded-xl bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 px-5 py-3.5 text-sm font-black tracking-wide text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.35)] hover:brightness-110 transition-all flex items-center justify-center gap-2"
+                    className="w-full min-h-[48px] rounded-xl bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 px-5 py-3.5 text-sm font-black tracking-wide text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.35)] hover:brightness-110 transition-all flex items-center justify-center gap-2 text-center"
                   >
                     <ArrowUpRight className="h-5 w-5 shrink-0" />
                     <span>
@@ -2542,7 +2713,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                               key={app.id}
                               href={app.uri}
                               onClick={() => handleIncomingHandoffLaunch(app.label)}
-                              className="rounded-xl border border-cyan-500/45 bg-cyan-950/35 hover:bg-cyan-900/50 hover:border-cyan-400 px-3 py-2.5 text-xs font-bold text-white flex items-center justify-between gap-2 transition-colors"
+                              className="min-h-[44px] rounded-xl border border-cyan-500/45 bg-cyan-950/35 hover:bg-cyan-900/50 hover:border-cyan-400 px-3 py-2.5 text-xs font-bold text-white flex items-center justify-between gap-2 transition-colors"
                             >
                               <span>{app.label}</span>
                               <ArrowUpRight className="h-4 w-4 text-cyan-300 shrink-0" />
@@ -2578,14 +2749,14 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                     value={incomingUtrInput}
                     onChange={(e) => setIncomingUtrInput(e.target.value)}
                     placeholder="Optional 12-digit UTR / Ref from UPI app"
-                    className="flex-1 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="flex-1 min-w-0 min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-base sm:text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       disabled={incomingStatusUpdating}
                       onClick={() => handleIncomingHandoffStatusUpdate('completed_unverified')}
-                      className="rounded-lg border border-amber-500/50 bg-amber-950/40 px-3 py-2 text-xs font-bold text-amber-200 hover:text-white cursor-pointer disabled:opacity-50"
+                      className="min-h-[44px] sm:min-h-0 rounded-lg border border-amber-500/50 bg-amber-950/40 px-3 py-2 text-xs font-bold text-amber-200 hover:text-white cursor-pointer disabled:opacity-50"
                     >
                       Report Paid (Pending Check)
                     </button>
@@ -2593,7 +2764,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                       type="button"
                       disabled={incomingStatusUpdating}
                       onClick={() => handleIncomingHandoffStatusUpdate('failed')}
-                      className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 text-xs font-bold text-rose-200 hover:text-white cursor-pointer disabled:opacity-50"
+                      className="min-h-[44px] sm:min-h-0 rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 text-xs font-bold text-rose-200 hover:text-white cursor-pointer disabled:opacity-50"
                     >
                       Failed
                     </button>
@@ -2601,7 +2772,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                       type="button"
                       disabled={incomingStatusUpdating}
                       onClick={() => handleIncomingHandoffStatusUpdate('cancelled')}
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-300 hover:text-white cursor-pointer disabled:opacity-50"
+                      className="min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-300 hover:text-white cursor-pointer disabled:opacity-50"
                     >
                       Cancelled
                     </button>
@@ -2820,37 +2991,37 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                     Clear QR tag
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs min-w-0 [overflow-wrap:anywhere]">
+                  <div className="min-w-0">
                     <span className="text-slate-400 block">Recipient UPI ID (pa):</span>
                     <span className="font-mono font-bold text-white break-all">{parsedQr.upiId}</span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-slate-400 block">Recipient Name (pn):</span>
                     <span className="font-semibold text-white">
                       {parsedQr.recipientName || 'Not embedded in QR'}
                     </span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-slate-400 block">Payment Amount (am):</span>
                     <span className="font-mono font-bold text-cyan-300">
                       {parsedQr.amount ? `₹${Number(parsedQr.amount).toLocaleString('en-IN')}` : 'Open / Enter manually'}
                     </span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-slate-400 block">Transaction Ref (tr):</span>
                     <span className="font-mono text-slate-200 break-all">
                       {parsedQr.transactionRef || 'Not embedded in QR'}
                     </span>
                   </div>
                   {parsedQr.merchantCode && (
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-400 block">Merchant Code (mc):</span>
                       <span className="font-mono text-slate-200">{parsedQr.merchantCode}</span>
                     </div>
                   )}
                   {parsedQr.mode && (
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-400 block">QR Mode Flag:</span>
                       <span className="font-mono text-amber-300">{parsedQr.mode}</span>
                     </div>
@@ -2889,7 +3060,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                         setPreferredPspHandle(e.target.value);
                         resetDecisionGate();
                       }}
-                      className="w-full min-h-[40px] rounded-lg border border-slate-700 bg-[#040814] px-2.5 py-1.5 text-sm sm:text-xs font-mono text-white focus:border-cyan-500 focus:outline-none"
+                      className="w-full min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-2.5 py-1.5 text-base sm:text-xs font-mono text-white focus:border-cyan-500 focus:outline-none"
                     >
                       {MOBILE_PSP_HANDLE_OPTIONS.map((opt) => (
                         <option key={opt.handle} value={opt.handle}>
@@ -3005,7 +3176,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => handleParseRawQrUri(preset.uri)}
-                    className="rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-cyan-400 hover:text-white transition-colors cursor-pointer"
+                    className="min-h-[40px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-cyan-400 hover:text-white transition-colors cursor-pointer"
                   >
                     {preset.label}
                   </button>
@@ -3017,12 +3188,12 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                   value={rawQrPaste}
                   onChange={(e) => setRawQrPaste(e.target.value)}
                   placeholder="Optional: paste upi://pay?pa=... string"
-                  className="flex-1 min-w-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-xs font-mono text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  className="flex-1 min-w-0 min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-base sm:text-xs font-mono text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => handleParseRawQrUri(rawQrPaste)}
-                  className="w-full sm:w-auto rounded-lg border border-cyan-500/40 bg-cyan-950/60 px-3 py-2 sm:py-1.5 text-xs font-mono font-bold text-cyan-300 hover:text-white cursor-pointer shrink-0"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 rounded-lg border border-cyan-500/40 bg-cyan-950/60 px-3 py-2 sm:py-1.5 text-xs font-mono font-bold text-cyan-300 hover:text-white cursor-pointer shrink-0"
                 >
                   Parse URI
                 </button>
@@ -3517,26 +3688,26 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                   </div>
 
                   {/* Confirmation Summary */}
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl border border-slate-800 bg-[#040814] p-3.5 text-xs">
-                    <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl border border-slate-800 bg-[#040814] p-3.5 text-xs min-w-0 [overflow-wrap:anywhere]">
+                    <div className="min-w-0">
                       <span className="text-slate-400 block">Recipient Name (Unverified)</span>
                       <span className="font-bold text-white text-sm">
                         {analysis.recipientName || 'Not Provided (Unverified)'}
                       </span>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-400 block">Recipient UPI ID</span>
                       <span className="font-mono font-bold text-cyan-300 text-sm break-all">
                         {analysis.effectiveVpa || analysis.upiId}
                       </span>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-400 block">Transfer Amount</span>
                       <span className="font-mono font-black text-white text-base">
                         ₹{analysis.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-slate-400 block">Transaction Ref (tr)</span>
                       <span className="font-mono font-semibold text-slate-200 text-sm break-all">
                         {analysis.transactionRef || transactionRef.trim() || 'Not specified'}
@@ -3804,13 +3975,13 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                     value={mobileReturnUtrInput}
                                     onChange={(e) => setMobileReturnUtrInput(e.target.value)}
                                     placeholder="12-digit UTR / Ref from UPI app"
-                                    className="flex-1 rounded-lg border border-slate-700 bg-[#050a17] px-3 py-1.5 text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                                    className="flex-1 min-w-0 min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#050a17] px-3 py-2 sm:py-1.5 text-base sm:text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                                   />
                                   <button
                                     type="button"
                                     disabled={directIntentStatusUpdating}
                                     onClick={() => handleConfirmDirectIntentOutcome('Pending Verification')}
-                                    className="rounded-lg border border-amber-500/50 bg-amber-950/50 px-3 py-1.5 font-bold text-amber-200 hover:text-white cursor-pointer disabled:opacity-50"
+                                    className="min-h-[44px] sm:min-h-0 rounded-lg border border-amber-500/50 bg-amber-950/50 px-3 py-2 sm:py-1.5 font-bold text-amber-200 hover:text-white cursor-pointer disabled:opacity-50"
                                   >
                                     Paid in App (Pending Verification)
                                   </button>
@@ -3818,7 +3989,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                     type="button"
                                     disabled={directIntentStatusUpdating}
                                     onClick={() => handleConfirmDirectIntentOutcome('Failed')}
-                                    className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-1.5 font-bold text-rose-200 hover:text-white cursor-pointer disabled:opacity-50"
+                                    className="min-h-[44px] sm:min-h-0 rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 sm:py-1.5 font-bold text-rose-200 hover:text-white cursor-pointer disabled:opacity-50"
                                   >
                                     Failed
                                   </button>
@@ -3826,7 +3997,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                     type="button"
                                     disabled={directIntentStatusUpdating}
                                     onClick={() => handleConfirmDirectIntentOutcome('Cancelled')}
-                                    className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-bold text-slate-200 hover:text-white cursor-pointer disabled:opacity-50"
+                                    className="min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 font-bold text-slate-200 hover:text-white cursor-pointer disabled:opacity-50"
                                   >
                                     Cancelled
                                   </button>
@@ -3904,24 +4075,38 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                           )}
                         </div>
                       ) : (
-                        /* LAPTOP & DESKTOP FLOW: Option A (Dynamic UPI QR — Always Visible) + Collapsible Handoff */
+                        /* LAPTOP & DESKTOP FLOW: Option A (Dynamic UPI QR generated on Proceed to Pay) + Collapsible Handoff */
                         <div className="rounded-xl border border-cyan-500/45 bg-gradient-to-br from-[#06142a] via-[#071124] to-[#0b132b] p-4 space-y-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <QrCode className="h-4 w-4 text-cyan-400 shrink-0" />
+                              <Monitor className="h-4 w-4 text-cyan-400 shrink-0" />
                               <span className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-300">
-                                Option A · Pay using UPI QR (Scan with Mobile UPI App)
+                                Option A · Desktop-to-Mobile UPI QR Payment
                               </span>
                             </div>
-                            <span className="rounded-md border border-emerald-500/40 bg-emerald-950/50 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-200">
-                              Valid Dynamic UPI URI · Zero PIN/OTP Inside FinShield
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="rounded-md border border-cyan-500/40 bg-cyan-950/50 px-2 py-0.5 text-[10px] font-mono font-bold text-cyan-200">
+                                Desktop Detected
+                              </span>
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[10px] font-mono font-bold border ${
+                                  qrStatusCheckResult?.verified
+                                    ? 'border-emerald-500/50 bg-emerald-950/50 text-emerald-200'
+                                    : qrStatusCheckResult?.statusLabel === 'Failed' ||
+                                        qrStatusCheckResult?.statusLabel === 'Cancelled'
+                                      ? 'border-rose-500/50 bg-rose-950/50 text-rose-200'
+                                      : 'border-amber-500/50 bg-amber-950/50 text-amber-200'
+                                }`}
+                              >
+                                Status: {qrStatusCheckResult?.statusLabel || 'Pending / Unverified'}
+                              </span>
+                            </div>
                           </div>
 
                           {upiUriResult?.ok ? (
                             <div className="rounded-xl border border-cyan-500/30 bg-[#040a18] p-4 space-y-4">
                               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-                                <div className="shrink-0 flex flex-col items-center gap-1.5 max-w-full">
+                                <div className="shrink-0 flex flex-col items-center gap-2 max-w-full sm:w-52">
                                   {upiQrDataUrl ? (
                                     <div className="rounded-2xl bg-white p-2.5 sm:p-3 shadow-[0_0_24px_rgba(6,182,212,0.2)] max-w-full">
                                       <img
@@ -3939,30 +4124,35 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                       <Loader2 className="h-6 w-6 text-cyan-400 animate-spin" />
                                     </div>
                                   )}
-                                  <span className="text-[10px] font-mono text-cyan-300 text-center">
-                                    Scan via GPay · PhonePe · Paytm · BHIM
-                                  </span>
+                                  <p className="text-xs font-semibold text-cyan-200 text-center leading-snug">
+                                    Scan using Google Pay, PhonePe or another supported UPI app.
+                                  </p>
+                                  {qrGeneratedAt && (
+                                    <span className="text-[10px] font-mono text-slate-400 text-center">
+                                      Generated at {qrGeneratedAt}
+                                    </span>
+                                  )}
                                 </div>
 
-                                <div className="flex-1 w-full space-y-3 text-xs">
+                                <div className="flex-1 w-full min-w-0 space-y-3 text-xs">
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-[#020611] p-3">
-                                    <div>
+                                    <div className="min-w-0">
                                       <span className="text-[10px] font-mono uppercase text-slate-400 block">
-                                        Recipient Name ({upiUriResult.payeeNameSource === 'confirmed' ? 'Entered' : 'From VPA'})
+                                        Recipient Name ({upiUriResult.payeeNameSource === 'confirmed' ? 'Confirmed' : 'From VPA'})
                                       </span>
-                                      <span className="font-bold text-white text-sm">
+                                      <span className="font-bold text-white text-sm break-words">
                                         {upiUriResult.payeeName}
                                       </span>
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                       <span className="text-[10px] font-mono uppercase text-slate-400 block">
-                                        Amount (INR)
+                                        Confirmed Amount (INR)
                                       </span>
                                       <span className="font-mono font-black text-cyan-300 text-base">
                                         ₹{analysis.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                       </span>
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                       <span className="text-[10px] font-mono uppercase text-slate-400 block">
                                         Recipient UPI ID (pa)
                                       </span>
@@ -3970,7 +4160,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                         {upiUriResult.upiId}
                                       </span>
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                       <span className="text-[10px] font-mono uppercase text-slate-400 block">
                                         Reference (tr){analysis.transactionNote ? ' & Note' : ''}
                                       </span>
@@ -3984,8 +4174,33 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                   <div className="flex flex-wrap items-center gap-2">
                                     <button
                                       type="button"
+                                      onClick={handleRefreshDesktopQr}
+                                      className="min-h-[40px] sm:min-h-0 rounded-lg border border-cyan-500/50 bg-cyan-950/55 px-3 py-2 text-xs font-mono font-bold text-cyan-200 hover:border-cyan-400 hover:text-white cursor-pointer flex items-center gap-1.5"
+                                    >
+                                      <RefreshCw className="h-3.5 w-3.5 text-cyan-300" />
+                                      <span>Refresh / Regenerate QR</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleCheckQrPaymentStatus()}
+                                      disabled={isCheckingQrStatus}
+                                      className="min-h-[40px] sm:min-h-0 rounded-lg border border-amber-500/50 bg-amber-950/45 px-3 py-2 text-xs font-mono font-bold text-amber-200 hover:border-amber-400 hover:text-white cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                                    >
+                                      {isCheckingQrStatus ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />
+                                      ) : (
+                                        <Clock className="h-3.5 w-3.5 text-amber-300" />
+                                      )}
+                                      <span>
+                                        {isCheckingQrStatus ? 'Checking Backend...' : 'Check Payment Status'}
+                                      </span>
+                                    </button>
+
+                                    <button
+                                      type="button"
                                       onClick={() => handleCopyUpiText(upiUriResult.upiId, 'vpa')}
-                                      className="rounded-lg border border-cyan-500/45 bg-cyan-950/45 px-3 py-2 text-xs font-mono font-bold text-cyan-200 hover:border-cyan-400 hover:text-white cursor-pointer flex items-center gap-1.5"
+                                      className="min-h-[40px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono font-bold text-slate-200 hover:border-cyan-400 hover:text-white cursor-pointer flex items-center gap-1.5"
                                     >
                                       {copiedUpiField === 'vpa' ? (
                                         <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -3998,7 +4213,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleCopyUpiText(upiUriResult.uri, 'uri')}
-                                      className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono font-bold text-slate-200 hover:border-cyan-400 hover:text-white cursor-pointer flex items-center gap-1.5"
+                                      className="min-h-[40px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono font-bold text-slate-200 hover:border-cyan-400 hover:text-white cursor-pointer flex items-center gap-1.5"
                                     >
                                       {copiedUpiField === 'uri' ? (
                                         <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -4009,8 +4224,31 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                     </button>
                                   </div>
 
+                                  {qrStatusCheckResult && (
+                                    <div
+                                      className={`rounded-xl border p-3 text-xs space-y-1 ${
+                                        qrStatusCheckResult.verified
+                                          ? 'border-emerald-500/50 bg-emerald-950/35 text-emerald-100'
+                                          : qrStatusCheckResult.statusLabel === 'Failed' ||
+                                              qrStatusCheckResult.statusLabel === 'Cancelled'
+                                            ? 'border-rose-500/50 bg-rose-950/35 text-rose-100'
+                                            : 'border-amber-500/55 bg-amber-950/35 text-amber-100'
+                                      }`}
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono font-bold">
+                                        <span>Payment Status: {qrStatusCheckResult.statusLabel}</span>
+                                        <span className="text-[10px] opacity-80">
+                                          Checked at {qrStatusCheckResult.checkedAt}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] leading-relaxed opacity-95">
+                                        {qrStatusCheckResult.message}
+                                      </p>
+                                    </div>
+                                  )}
+
                                   <div className="rounded-lg border border-amber-500/40 bg-amber-950/25 p-2.5 text-[11px] text-amber-100 leading-relaxed">
-                                    <strong>Unverified External QR Notice:</strong> Scanning this QR and authorizing inside Google Pay, PhonePe, or Paytm happens outside FinShield and does <strong>not</strong> confirm bank settlement here. After paying on your phone, log your status below with optional UTR.
+                                    <strong>Verification Policy:</strong> Payment stays <strong>Pending / Unverified</strong> until the backend receives genuine confirmation from a supported payment gateway (e.g., Cashfree). Scanning this QR or opening Google Pay, PhonePe, or Paytm never marks a payment Successful automatically.
                                   </div>
                                 </div>
                               </div>
@@ -4031,13 +4269,13 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                     value={externalQrUtrInput}
                                     onChange={(e) => setExternalQrUtrInput(e.target.value)}
                                     placeholder="Optional 12-digit UTR / Ref from phone app"
-                                    className="flex-1 min-w-0 rounded-lg border border-slate-700 bg-[#050a17] px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                                    className="flex-1 min-w-0 min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#050a17] px-3 py-2 text-base sm:text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                                   />
                                   <button
                                     type="button"
                                     disabled={externalQrUpdating}
                                     onClick={() => handleUpdateExternalQrOutcome('Pending Verification')}
-                                    className="rounded-lg border border-amber-500/50 bg-amber-950/50 px-3 py-2 font-bold text-amber-200 hover:text-white cursor-pointer disabled:opacity-50"
+                                    className="min-h-[44px] sm:min-h-0 rounded-lg border border-amber-500/50 bg-amber-950/50 px-3 py-2 font-bold text-amber-200 hover:text-white cursor-pointer disabled:opacity-50"
                                   >
                                     I Scanned &amp; Paid (Pending Verification)
                                   </button>
@@ -4045,7 +4283,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                     type="button"
                                     disabled={externalQrUpdating}
                                     onClick={() => handleUpdateExternalQrOutcome('Failed')}
-                                    className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 font-bold text-rose-200 hover:text-white cursor-pointer disabled:opacity-50"
+                                    className="min-h-[44px] sm:min-h-0 rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 font-bold text-rose-200 hover:text-white cursor-pointer disabled:opacity-50"
                                   >
                                     Mark Failed
                                   </button>
@@ -4053,7 +4291,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                     type="button"
                                     disabled={externalQrUpdating}
                                     onClick={() => handleUpdateExternalQrOutcome('Cancelled')}
-                                    className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-bold text-slate-200 hover:text-white cursor-pointer disabled:opacity-50"
+                                    className="min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-bold text-slate-200 hover:text-white cursor-pointer disabled:opacity-50"
                                   >
                                     Mark Cancelled
                                   </button>
@@ -4267,7 +4505,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                               value={cfCustomerName}
                               onChange={(e) => setCfCustomerName(e.target.value)}
                               placeholder="Customer Name"
-                              className="w-full rounded-lg border border-slate-700 bg-[#040814] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                              className="w-full min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                             />
                           </div>
                           <div>
@@ -4280,7 +4518,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                               onChange={(e) => setCfCustomerPhone(e.target.value)}
                               placeholder="9876543210"
                               maxLength={14}
-                              className="w-full rounded-lg border border-slate-700 bg-[#040814] px-2.5 py-1.5 text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                              className="w-full min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                             />
                           </div>
                           <div>
@@ -4292,7 +4530,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                               value={cfCustomerEmail}
                               onChange={(e) => setCfCustomerEmail(e.target.value)}
                               placeholder="payer@example.com"
-                              className="w-full rounded-lg border border-slate-700 bg-[#040814] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                              className="w-full min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                             />
                           </div>
                         </div>
@@ -4301,11 +4539,11 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                           <span className="text-[11px] font-mono text-slate-300">
                             Checkout Mode:
                           </span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => setCfCheckoutMode('_modal')}
-                              className={`rounded px-2.5 py-1 text-[11px] font-mono font-bold cursor-pointer transition-colors ${
+                              className={`min-h-[38px] sm:min-h-0 rounded px-2.5 py-1.5 sm:py-1 text-[11px] font-mono font-bold cursor-pointer transition-colors ${
                                 cfCheckoutMode === '_modal'
                                   ? 'bg-cyan-500 text-slate-950'
                                   : 'bg-slate-900 text-slate-300 hover:text-white'
@@ -4316,7 +4554,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                             <button
                               type="button"
                               onClick={() => setCfCheckoutMode('_self')}
-                              className={`rounded px-2.5 py-1 text-[11px] font-mono font-bold cursor-pointer transition-colors ${
+                              className={`min-h-[38px] sm:min-h-0 rounded px-2.5 py-1.5 sm:py-1 text-[11px] font-mono font-bold cursor-pointer transition-colors ${
                                 cfCheckoutMode === '_self'
                                   ? 'bg-cyan-500 text-slate-950'
                                   : 'bg-slate-900 text-slate-300 hover:text-white'
@@ -4593,7 +4831,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                 value={recordPastUtrId}
                 onChange={(e) => setRecordPastUtrId(e.target.value)}
                 placeholder="12-digit UPI UTR / Transaction ID"
-                className="w-full rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-base sm:text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
@@ -4601,7 +4839,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                   value={recordPastUpiId}
                   onChange={(e) => setRecordPastUpiId(e.target.value)}
                   placeholder="Recipient VPA"
-                  className="w-full min-w-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  className="w-full min-w-0 min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-base sm:text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
                 <input
                   type="number"
@@ -4610,7 +4848,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                   value={recordPastAmount}
                   onChange={(e) => setRecordPastAmount(e.target.value)}
                   placeholder="Amount (₹)"
-                  className="w-full min-w-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  className="w-full min-w-0 min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-base sm:text-xs font-mono text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -4619,7 +4857,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                   onChange={(e) =>
                     setRecordPastStatus(e.target.value as Exclude<PaymentLifecycleStatus, 'Successful'>)
                   }
-                  className="flex-1 min-w-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-xs font-mono text-white"
+                  className="flex-1 min-w-0 min-h-[44px] sm:min-h-0 rounded-lg border border-slate-700 bg-[#040814] px-3 py-2 text-base sm:text-xs font-mono text-white"
                 >
                   <option value="Pending Verification">External: Pending Verification</option>
                   <option value="Failed">External: Failed</option>
@@ -4627,7 +4865,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                 </select>
                 <button
                   type="submit"
-                  className="w-full sm:w-auto rounded-lg border border-purple-500/50 bg-purple-950/60 px-3.5 py-2 text-xs font-mono font-bold text-purple-200 hover:text-white cursor-pointer shrink-0"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 rounded-lg border border-purple-500/50 bg-purple-950/60 px-3.5 py-2 text-xs font-mono font-bold text-purple-200 hover:text-white cursor-pointer shrink-0"
                 >
                   Save UTR
                 </button>
@@ -4792,21 +5030,21 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                             onClick={() =>
                               void handleUpdateDbPaymentStatus(rec.id, 'Pending Verification')
                             }
-                            className="rounded border border-amber-500/40 bg-amber-950/40 px-2 py-0.5 text-[11px] font-mono text-amber-200 hover:text-white cursor-pointer"
+                            className="min-h-[38px] sm:min-h-0 rounded border border-amber-500/40 bg-amber-950/40 px-2.5 py-1 sm:py-0.5 text-[11px] font-mono text-amber-200 hover:text-white cursor-pointer"
                           >
                             Pending Verification
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleUpdateDbPaymentStatus(rec.id, 'Failed')}
-                            className="rounded border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 text-[11px] font-mono text-rose-300 hover:text-white cursor-pointer"
+                            className="min-h-[38px] sm:min-h-0 rounded border border-rose-500/40 bg-rose-950/40 px-2.5 py-1 sm:py-0.5 text-[11px] font-mono text-rose-300 hover:text-white cursor-pointer"
                           >
                             Mark Failed
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleUpdateDbPaymentStatus(rec.id, 'Cancelled')}
-                            className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-mono text-slate-300 hover:text-white cursor-pointer"
+                            className="min-h-[38px] sm:min-h-0 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 sm:py-0.5 text-[11px] font-mono text-slate-300 hover:text-white cursor-pointer"
                           >
                             Mark Cancelled
                           </button>
@@ -4845,21 +5083,21 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                               onClick={() =>
                                 handleUpdatePendingTxStatus(tx.id, 'Pending Verification')
                               }
-                              className="rounded border border-amber-500/40 bg-amber-950/40 px-2 py-0.5 text-[10px] font-mono text-amber-200 hover:text-white cursor-pointer"
+                              className="min-h-[38px] sm:min-h-0 rounded border border-amber-500/40 bg-amber-950/40 px-2.5 py-1 sm:py-0.5 text-[10px] font-mono text-amber-200 hover:text-white cursor-pointer"
                             >
                               Pending Verification
                             </button>
                             <button
                               type="button"
                               onClick={() => handleUpdatePendingTxStatus(tx.id, 'Failed')}
-                              className="rounded border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 text-[10px] font-mono text-rose-300 hover:text-white cursor-pointer"
+                              className="min-h-[38px] sm:min-h-0 rounded border border-rose-500/40 bg-rose-950/40 px-2.5 py-1 sm:py-0.5 text-[10px] font-mono text-rose-300 hover:text-white cursor-pointer"
                             >
                               Mark Failed
                             </button>
                             <button
                               type="button"
                               onClick={() => handleUpdatePendingTxStatus(tx.id, 'Cancelled')}
-                              className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-mono text-slate-300 hover:text-white cursor-pointer"
+                              className="min-h-[38px] sm:min-h-0 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 sm:py-0.5 text-[10px] font-mono text-slate-300 hover:text-white cursor-pointer"
                             >
                               Mark Cancelled
                             </button>

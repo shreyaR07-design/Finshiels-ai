@@ -200,7 +200,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
             type="button"
             onClick={handleResetChat}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
             title="Start a new Copilot conversation"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -257,7 +257,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
       >
         <div className="space-y-6">
           {/* Messages Stream */}
-          <div className="min-h-[220px] sm:min-h-[380px] max-h-[52dvh] sm:max-h-[520px] overflow-y-auto space-y-4 pr-1 sm:pr-2 scrollbar-none">
+          <div className="min-h-[220px] sm:min-h-[380px] max-h-[52dvh] sm:max-h-[520px] [@media(max-height:520px)]:min-h-[160px] [@media(max-height:520px)]:max-h-[38dvh] overflow-y-auto space-y-4 pr-1 sm:pr-2 scrollbar-none">
             {messages.map((m) => {
               const isAssistant = m.role === 'assistant';
               const isRuleBased = isAssistant && !m.aiPowered;
@@ -451,7 +451,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                 size="md"
                 onClick={handleSend}
                 disabled={loading || !input.trim()}
-                className="flex-1 sm:flex-initial"
+                className="flex-1 sm:flex-initial min-h-[44px]"
                 icon={<Send className="h-5 w-5" />}
               >
                 Send

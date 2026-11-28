@@ -445,6 +445,8 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
       resizeObserver.observe(container);
     }
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
 
     // Target camera positions for presets
     const presetPositions: Record<CameraPreset, { x: number; y: number; z: number }> = {
@@ -513,6 +515,8 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
       cancelAnimationFrame(animId);
       resizeObserver?.disconnect();
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
       container.removeEventListener('mousemove', onMouseMove);
       container.removeEventListener('click', onClick);
 
@@ -549,9 +553,9 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
       {/* Background Cyber Grid */}
       <div className="absolute inset-0 bg-grid-pattern opacity-30 pointer-events-none" />
 
-      {/* Top Header Badge & Preset Navigation (in-flow on mobile, floating overlay on md+) */}
-      <div className="relative md:absolute md:top-4 md:inset-x-4 z-20 p-2.5 sm:p-3 md:p-0 border-b border-slate-800/70 md:border-none bg-[#061026]/80 md:bg-transparent flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 sm:gap-3 md:pointer-events-none">
-        <div className="flex items-center gap-2 md:pointer-events-auto min-w-0 max-w-full">
+      {/* Top Header Badge & Preset Navigation (in-flow on mobile/tablet, floating overlay on lg+) */}
+      <div className="relative lg:absolute lg:top-4 lg:inset-x-4 z-20 p-2.5 sm:p-3 lg:p-0 border-b border-slate-800/70 lg:border-none bg-[#061026]/80 lg:bg-transparent flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 sm:gap-3 lg:pointer-events-none">
+        <div className="flex items-center gap-2 lg:pointer-events-auto min-w-0 max-w-full">
           <div className="flex items-center gap-2 rounded-xl border border-cyan-500/50 bg-slate-950/90 px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-base text-cyan-300 backdrop-blur-md shadow-xl font-bold min-w-0 max-w-full">
             <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-cyan-400 shrink-0" />
             <span className="uppercase tracking-wider truncate">
@@ -559,18 +563,18 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
             </span>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2 rounded-xl border border-purple-500/40 bg-purple-950/80 px-3.5 py-2 text-xs sm:text-sm font-mono font-semibold text-purple-200 backdrop-blur-md shrink-0">
+          <div className="hidden xl:flex items-center gap-2 rounded-xl border border-purple-500/40 bg-purple-950/80 px-3.5 py-2 text-xs sm:text-sm font-mono font-semibold text-purple-200 backdrop-blur-md shrink-0">
             <Sparkles className="h-4 w-4 text-purple-400 shrink-0" />
             <span>Interactive Threat Constellation</span>
           </div>
         </div>
 
         {/* Camera Preset Buttons */}
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 backdrop-blur-md md:pointer-events-auto w-full sm:w-auto max-w-full">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 backdrop-blur-md lg:pointer-events-auto w-full sm:w-auto max-w-full">
           <button
             type="button"
             onClick={() => setCameraPreset('command')}
-            className={`px-2 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-mono font-semibold transition-all cursor-pointer ${
+            className={`min-h-[40px] sm:min-h-[36px] px-2 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-mono font-semibold transition-all cursor-pointer ${
               cameraPreset === 'command'
                 ? 'bg-cyan-500 text-slate-950 shadow-md font-bold'
                 : 'text-slate-300 hover:text-white'
@@ -581,7 +585,7 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
           <button
             type="button"
             onClick={() => setCameraPreset('radar')}
-            className={`px-2 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-mono font-semibold transition-all cursor-pointer ${
+            className={`min-h-[40px] sm:min-h-[36px] px-2 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-mono font-semibold transition-all cursor-pointer ${
               cameraPreset === 'radar'
                 ? 'bg-cyan-500 text-slate-950 shadow-md font-bold'
                 : 'text-slate-300 hover:text-white'
@@ -592,7 +596,7 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
           <button
             type="button"
             onClick={() => setCameraPreset('orbit')}
-            className={`px-2 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-mono font-semibold transition-all cursor-pointer ${
+            className={`min-h-[40px] sm:min-h-[36px] px-2 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-mono font-semibold transition-all cursor-pointer ${
               cameraPreset === 'orbit'
                 ? 'bg-cyan-500 text-slate-950 shadow-md font-bold'
                 : 'text-slate-300 hover:text-white'
@@ -603,7 +607,7 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
           <button
             type="button"
             onClick={() => setCameraPreset('macro')}
-            className={`px-2 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-mono font-semibold transition-all cursor-pointer ${
+            className={`min-h-[40px] sm:min-h-[36px] px-2 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-mono font-semibold transition-all cursor-pointer ${
               cameraPreset === 'macro'
                 ? 'bg-cyan-500 text-slate-950 shadow-md font-bold'
                 : 'text-slate-300 hover:text-white'
@@ -618,10 +622,10 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
       {webglSupported ? (
         <div
           ref={mountRef}
-          className="relative w-full h-[225px] sm:h-[300px] md:h-[480px] lg:h-[520px] select-none touch-pan-y"
+          className="relative w-full h-[210px] sm:h-[280px] lg:h-[480px] xl:h-[520px] [@media(max-height:500px)]:h-[200px] select-none touch-pan-y"
         />
       ) : (
-        <div className="h-[225px] sm:h-[300px] md:h-[480px] flex flex-col items-center justify-center p-5 text-center space-y-3 bg-slate-950/90">
+        <div className="h-[210px] sm:h-[280px] lg:h-[480px] [@media(max-height:500px)]:h-[200px] flex flex-col items-center justify-center p-5 text-center space-y-3 bg-slate-950/90">
           <ShieldAlert className="h-10 w-10 sm:h-12 sm:w-12 text-cyan-400" />
           <div className="font-bold text-white text-base sm:text-lg">Hardware 3D Acceleration Standby</div>
           <p className="text-xs sm:text-base text-slate-300 max-w-md">
@@ -630,15 +634,15 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
         </div>
       )}
 
-      {/* Unified Bottom Control Dock (in-flow on mobile, floating overlay on md+) */}
-      <div className="relative md:absolute md:bottom-3 md:inset-x-6 z-20 p-2.5 sm:p-3 md:p-0 border-t border-slate-800/70 md:border-none bg-[#060c1d]/90 md:bg-transparent md:pointer-events-none">
-        <div className="max-w-4xl mx-auto md:pointer-events-auto">
+      {/* Unified Bottom Control Dock (in-flow on mobile/tablet, floating overlay on lg+) */}
+      <div className="relative lg:absolute lg:bottom-3 lg:inset-x-6 z-20 p-2.5 sm:p-3 lg:p-0 border-t border-slate-800/70 lg:border-none bg-[#060c1d]/90 lg:bg-transparent lg:pointer-events-none">
+        <div className="max-w-4xl mx-auto lg:pointer-events-auto">
           {/* Collapse/Expand Toggle */}
-          <div className="flex justify-center mb-1.5 md:-mb-1">
+          <div className="flex justify-center mb-1.5 lg:-mb-1">
             <button
               type="button"
               onClick={() => setControlsCollapsed(!controlsCollapsed)}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg md:rounded-b-none md:rounded-t-lg bg-slate-900/90 border md:border-b-0 border-slate-700 text-xs font-mono font-semibold text-slate-300 hover:text-white cursor-pointer backdrop-blur-md"
+              className="flex min-h-[38px] items-center gap-1.5 px-3 py-1 rounded-lg lg:rounded-b-none lg:rounded-t-lg bg-slate-900/90 border lg:border-b-0 border-slate-700 text-xs font-mono font-semibold text-slate-300 hover:text-white cursor-pointer backdrop-blur-md"
             >
               {controlsCollapsed ? (
                 <>
@@ -655,7 +659,7 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
           </div>
 
           {!controlsCollapsed && (
-            <div className="rounded-xl md:rounded-2xl border border-slate-700/80 bg-slate-950/95 backdrop-blur-lg p-3 sm:p-4 shadow-2xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+            <div className="rounded-xl lg:rounded-2xl border border-slate-700/80 bg-slate-950/95 backdrop-blur-lg p-3 sm:p-4 shadow-2xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
               {/* Exploded View Slider */}
               <div className="flex items-center gap-2 w-full lg:w-auto min-w-0">
                 <Sliders className="h-4 w-4 text-cyan-400 shrink-0" />
@@ -686,7 +690,7 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
                     key={node.id}
                     type="button"
                     onClick={() => setActiveThreat(node)}
-                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-mono font-semibold transition-all flex items-center gap-1.5 cursor-pointer min-w-0 max-w-full ${
+                    className={`min-h-[40px] sm:min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-mono font-semibold transition-all flex items-center gap-1.5 cursor-pointer min-w-0 max-w-full ${
                       activeThreat?.id === node.id
                         ? 'border-cyan-400 bg-cyan-950/90 text-white shadow-md'
                         : 'border-slate-800 bg-slate-900/80 text-slate-300 hover:border-slate-700 hover:text-white'
@@ -706,7 +710,7 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsPaused(!isPaused)}
-                  className="w-full sm:w-auto flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 min-h-[38px] text-xs font-mono font-semibold text-slate-200 hover:text-white hover:border-cyan-500 transition-all cursor-pointer"
+                  className="w-full sm:w-auto flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 min-h-[40px] sm:min-h-[38px] text-xs font-mono font-semibold text-slate-200 hover:text-white hover:border-cyan-500 transition-all cursor-pointer"
                 >
                   {isPaused ? (
                     <>
@@ -726,10 +730,10 @@ export const SecurityCoreScene: React.FC<SecurityCoreSceneProps> = ({
         </div>
       </div>
 
-      {/* Selected Threat Detail Modal (full-viewport on mobile so it never clips inside 225px canvas) */}
+      {/* Selected Threat Detail Modal (full-viewport on mobile/tablet so it never clips) */}
       {activeThreat && (
-        <div className="fixed inset-0 z-50 md:absolute md:z-30 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-lg max-h-[90dvh] md:max-h-full overflow-y-auto rounded-2xl border border-cyan-500/50 bg-[#08122a] p-4 sm:p-6 shadow-2xl space-y-3 sm:space-y-4">
+        <div className="fixed inset-0 z-50 lg:absolute lg:z-30 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-lg max-h-[90dvh] lg:max-h-full overflow-y-auto rounded-2xl border border-cyan-500/50 bg-[#08122a] p-4 sm:p-6 shadow-2xl space-y-3 sm:space-y-4">
             <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-800">
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">

@@ -669,7 +669,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               value={contextType}
               onChange={(e) => setContextType(e.target.value as (typeof CHANNEL_OPTIONS)[number])}
               disabled={loading}
-              className="flex-1 min-w-0 sm:flex-initial rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none disabled:opacity-60"
+              className="flex-1 min-w-0 sm:flex-initial min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none disabled:opacity-60"
             >
               {CHANNEL_OPTIONS.map((channel) => (
                 <option key={channel} value={channel}>
@@ -917,9 +917,9 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               {THREAT_DIMENSIONS.map((dim) => (
                 <div
                   key={dim.category}
-                  className="rounded-xl border border-slate-800 bg-[#060c1d] p-3 animate-pulse"
+                  className="rounded-xl border border-slate-800 bg-[#060c1d] p-3 animate-pulse min-w-0"
                 >
-                  <div className="h-3 w-20 bg-slate-800 rounded mb-2" />
+                  <div className="h-3 w-full max-w-[5rem] bg-slate-800 rounded mb-2" />
                   <div className="h-2.5 w-full bg-slate-900 rounded" />
                 </div>
               ))}
@@ -1027,7 +1027,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               <button
                 type="button"
                 onClick={copyToClipboard}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
+                className="min-h-[40px] sm:min-h-0 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
                 <Copy className="h-4 w-4" />
                 <span>{copySuccess ? 'Copied!' : 'Copy Report'}</span>
@@ -1176,19 +1176,19 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   return (
                     <div
                       key={dim.category}
-                      className={`rounded-xl border p-3.5 transition-colors ${
+                      className={`rounded-xl border p-3.5 transition-colors min-w-0 ${
                         isTriggered
                           ? 'border-rose-500/40 bg-rose-950/20'
                           : 'border-slate-800 bg-slate-900/40'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <div className="flex items-center gap-2 text-xs font-bold text-white">
-                          <Icon className={`h-4 w-4 ${isTriggered ? 'text-rose-400' : 'text-emerald-400'}`} />
-                          <span>{dim.category}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 min-w-0">
+                        <div className="flex items-center gap-2 text-xs font-bold text-white min-w-0">
+                          <Icon className={`h-4 w-4 shrink-0 ${isTriggered ? 'text-rose-400' : 'text-emerald-400'}`} />
+                          <span className="break-words">{dim.category}</span>
                         </div>
                         <span
-                          className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+                          className={`shrink-0 text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border ${
                             isTriggered
                               ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                               : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
@@ -1197,7 +1197,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                           {isTriggered ? `${count} found` : 'Clear'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 leading-snug">{dim.description}</p>
+                      <p className="text-[11px] text-slate-400 leading-snug [overflow-wrap:anywhere]">{dim.description}</p>
                     </div>
                   );
                 })}

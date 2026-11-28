@@ -11,6 +11,7 @@ import {
   GraduationCap,
   SlidersHorizontal,
   LifeBuoy,
+  PlaySquare,
   ChevronLeft,
   ChevronRight,
   Shield,
@@ -107,6 +108,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       shortLabel: 'Help Center',
       icon: LifeBuoy,
     },
+    {
+      id: 'videos',
+      label: '11. Video Library',
+      shortLabel: 'Video Library',
+      icon: PlaySquare,
+      badge: 'New',
+    },
   ];
 
   const renderNavItems = (isCollapsed: boolean, closeOnSelect: boolean) => (
@@ -134,7 +142,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }
             }}
             title={isCollapsed ? item.label : undefined}
-            className={`group flex w-full min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-semibold transition-all cursor-pointer ${
+            className={`group flex w-full min-h-[44px] [@media(max-height:500px)]:min-h-[38px] items-center gap-3 rounded-xl px-3.5 py-2.5 [@media(max-height:500px)]:py-1.5 text-sm sm:text-base font-semibold transition-all cursor-pointer ${
               isActive
                 ? 'border border-cyan-500/50 bg-gradient-to-r from-cyan-500/20 to-purple-500/15 text-cyan-200 shadow-md'
                 : 'text-slate-300 hover:border-slate-800 hover:bg-slate-800/60 hover:text-white border border-transparent'
@@ -175,11 +183,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Desktop Permanent Collapsible Sidebar (>= 768px) */}
       <aside
         className={`hidden md:flex md:sticky top-0 left-0 z-40 h-[100dvh] flex-col border-r border-slate-800/80 bg-[#060a14] transition-all duration-300 ease-in-out shrink-0 ${
-          collapsed ? 'w-20' : 'w-72'
+          collapsed ? 'w-20' : 'md:w-60 lg:w-64 xl:w-72'
         }`}
       >
         {/* Brand Header */}
-        <div className="flex h-16 items-center justify-between border-b border-slate-800/80 px-4">
+        <div className="flex h-16 [@media(max-height:500px)]:h-12 items-center justify-between border-b border-slate-800/80 px-4">
           {!collapsed ? (
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-cyan-500 to-purple-600 shadow-md shadow-cyan-500/20 shrink-0">
@@ -263,7 +271,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           }`}
         >
           {/* Mobile Drawer Brand Header + Close Button */}
-          <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-800/80 px-4">
+          <div className="flex h-14 [@media(max-height:500px)]:h-12 shrink-0 items-center justify-between border-b border-slate-800/80 px-4">
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-cyan-500 to-purple-600 shadow-md shadow-cyan-500/20 shrink-0">
                 <Shield className="h-5 w-5 text-white" />

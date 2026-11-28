@@ -107,7 +107,7 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
                 setErrorMessage(null);
                 setSavedSuccess(false);
               }}
-              className="rounded-xl border border-slate-800 bg-[#0c1427]/90 px-3.5 py-2 text-xs sm:text-sm text-slate-200 hover:border-cyan-500/50 hover:bg-[#112040] hover:text-white transition-all text-left cursor-pointer font-medium"
+              className="min-h-[44px] sm:min-h-[38px] rounded-xl border border-slate-800 bg-[#0c1427]/90 px-3.5 py-2 text-xs sm:text-sm text-slate-200 hover:border-cyan-500/50 hover:bg-[#112040] hover:text-white transition-all text-left cursor-pointer font-medium [overflow-wrap:anywhere]"
             >
               {sample.label}
             </button>
@@ -140,7 +140,7 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
                   }
                 }}
                 placeholder="https://example.com/login?token=..."
-                className="w-full min-w-0 rounded-xl border border-slate-700 bg-[#050a17] pl-12 pr-4 py-3 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-mono"
+                className="w-full min-w-0 min-h-[46px] rounded-xl border border-slate-700 bg-[#050a17] pl-12 pr-4 py-3 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-mono"
               />
             </div>
 
@@ -267,10 +267,10 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
                         : 'emerald'
                     }
                   >
-                    <div className="flex items-center justify-between gap-3 mb-2">
-                      <span className="text-sm sm:text-base font-bold text-white">{ind.name}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2 min-w-0">
+                      <span className="text-sm sm:text-base font-bold text-white min-w-0 [overflow-wrap:anywhere]">{ind.name}</span>
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold uppercase border ${
+                        className={`shrink-0 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold uppercase border ${
                           ind.level === 'danger'
                             ? 'bg-rose-950/80 text-rose-300 border-rose-500/40'
                             : ind.level === 'warning'
@@ -281,7 +281,7 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
                         {ind.level}
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{ind.detail}</p>
+                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed [overflow-wrap:anywhere]">{ind.detail}</p>
                   </DepthCard>
                 ))}
               </div>

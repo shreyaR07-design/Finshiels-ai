@@ -733,10 +733,11 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={disabled || isBusy}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-label="Upload audio clip to transcribe"
+            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             title="Upload an audio clip or voicemail to transcribe"
           >
-            <Upload className="h-3.5 w-3.5" />
+            <Upload className="h-4 w-4 shrink-0" />
             <span className="hidden sm:inline">Audio Clip</span>
           </button>
         </>

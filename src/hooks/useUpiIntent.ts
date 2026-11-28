@@ -397,11 +397,7 @@ export function useUpiIntent(
           uri: result.payload.uri,
         });
 
-        if (!deviceInfo.isMobile) {
-          setPayload(result.payload);
-          setStatus('qr_ready');
-          setError(null);
-        }
+        setError(null);
       }, 140);
     }, 140);
 

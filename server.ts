@@ -15,6 +15,7 @@ import {
 import { analyzeMessageHeuristically } from './src/services/scamHeuristics';
 import { generateRuleBasedCopilotReply } from './src/services/copilotFallback';
 import { helpCenterRouter } from './src/server/helpCenterService';
+import { videoLibraryRouter } from './src/server/videoLibraryService';
 import {
   extractSessionFromRequest,
   requireSession,
@@ -3860,6 +3861,9 @@ app.use('/api/payments', paymentsRouter);
 
 // Help Center REST API (Complaints, Reviews, Support Requests)
 app.use('/api/help-center', helpCenterRouter);
+
+// Scam Awareness Video Library REST API (Per-User Progress, Quizzes, Availability Check)
+app.use('/api/video-library', videoLibraryRouter);
 
 // Prevent unmatched /api/* routes from falling through to Vite/SPA HTML (HTTP 200)
 app.use('/api', (req: Request, res: Response) => {

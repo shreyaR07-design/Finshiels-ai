@@ -235,7 +235,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
               key={idx}
               type="button"
               onClick={() => handleSelectPreset(idx)}
-              className="rounded-xl border border-slate-800 bg-[#0c1427]/90 px-3.5 py-2 text-xs sm:text-sm text-slate-200 hover:border-cyan-500/50 hover:bg-[#112040] hover:text-white transition-all text-left cursor-pointer font-medium"
+              className="min-h-[44px] sm:min-h-[38px] rounded-xl border border-slate-800 bg-[#0c1427]/90 px-3.5 py-2 text-xs sm:text-sm text-slate-200 hover:border-cyan-500/50 hover:bg-[#112040] hover:text-white transition-all text-left cursor-pointer font-medium [overflow-wrap:anywhere]"
             >
               {p.title}
             </button>
@@ -321,7 +321,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
             <button
               type="button"
               onClick={() => setIsEditing(!isEditing)}
-              className="flex items-center gap-1.5 text-xs sm:text-sm font-mono font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
+              className="min-h-[40px] sm:min-h-0 flex items-center gap-1.5 text-xs sm:text-sm font-mono font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
             >
               <Edit3 className="h-4 w-4" />
               <span>{isEditing ? 'Lock Text' : 'Edit Text'}</span>

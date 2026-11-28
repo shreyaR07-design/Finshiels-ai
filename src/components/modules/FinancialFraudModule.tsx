@@ -309,7 +309,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
                 Audited Volume
               </span>
-              <div className="text-2xl sm:text-3xl font-black font-mono text-white mt-1">
+              <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black font-mono text-white mt-1 break-words">
                 ₹{summary.totalVolume.toLocaleString()}
               </div>
               <div className="text-xs sm:text-sm text-cyan-400 font-medium mt-1">
@@ -321,7 +321,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
                 Flagged Anomalies
               </span>
-              <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400 mt-1">
+              <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black font-mono text-rose-400 mt-1 break-words">
                 {summary.flaggedCount}
               </div>
               <div className="text-xs sm:text-sm text-rose-400 font-medium mt-1">
@@ -333,7 +333,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
                 At-Risk Capital
               </span>
-              <div className="text-2xl sm:text-3xl font-black font-mono text-amber-400 mt-1">
+              <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black font-mono text-amber-400 mt-1 break-words">
                 ₹{summary.totalFlaggedAmount.toLocaleString()}
               </div>
               <div className="text-xs sm:text-sm text-amber-400 font-medium mt-1">
@@ -345,7 +345,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
                 Batch Risk Score
               </span>
-              <div className="text-2xl sm:text-3xl font-black font-mono text-purple-300 mt-1">
+              <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black font-mono text-purple-300 mt-1 break-words">
                 {summary.avgRiskScore} / 100
               </div>
               <div className="text-xs sm:text-sm text-purple-300 font-medium mt-1">
@@ -367,17 +367,17 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                 {summary.anomaliesDetected.map((anomaly, idx) => (
                   <div
                     key={idx}
-                    className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-1.5"
+                    className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-1.5 min-w-0"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-bold text-white">
+                    <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                      <span className="text-sm font-bold text-white break-words">
                         {anomaly.type}
                       </span>
-                      <span className="rounded-lg bg-rose-950/80 border border-rose-500/40 px-2.5 py-0.5 text-xs font-mono font-bold text-rose-300">
+                      <span className="rounded-lg bg-rose-950/80 border border-rose-500/40 px-2.5 py-0.5 text-xs font-mono font-bold text-rose-300 shrink-0">
                         {anomaly.count} hits
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed [overflow-wrap:anywhere]">
                       {anomaly.description}
                     </p>
                   </div>
@@ -432,13 +432,13 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-3 w-full sm:w-auto min-w-0">
                 {/* Search */}
                 <div className="relative w-full sm:w-48 min-w-0">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <Search className="absolute left-3 top-3 sm:top-2.5 h-4 w-4 text-slate-400" />
                   <input
                     type="text"
                     value={searchFilter}
                     onChange={(e) => setSearchFilter(e.target.value)}
                     placeholder="Search ID, account..."
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-2 sm:py-1.5 text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
 
@@ -446,7 +446,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                 <select
                   value={riskFilter}
                   onChange={(e) => setRiskFilter(e.target.value)}
-                  className="w-full sm:w-auto min-w-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
+                  className="w-full sm:w-auto min-w-0 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
                 >
                   <option value="ALL">All Risk Levels</option>
                   <option value="FLAGGED">Only Flagged</option>
@@ -516,7 +516,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
             </div>
 
             {/* Desktop Table (>= 768px) */}
-            <div className="hidden md:block overflow-x-auto">
+            <div className="hidden md:block w-full max-w-full overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-800 text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-400">
