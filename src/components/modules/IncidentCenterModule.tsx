@@ -10,6 +10,8 @@ import {
   ChevronRight,
   Database,
   AlertCircle,
+  ExternalLink,
+  FileText,
 } from 'lucide-react';
 import { IncidentRecord, RiskLevel } from '../../types';
 import { RiskBadge } from '../common/RiskBadge';
@@ -21,6 +23,7 @@ import {
   updateIncidentStatus,
 } from '../../services/storage';
 import { addServerIncidentNote, updateServerIncidentStatus } from '../../services/api';
+import { exportIncidentRecordPdf } from '../../services/transactionCaseHelper';
 import { HolographicPanel } from '../3d/HolographicPanel';
 import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
@@ -30,7 +33,7 @@ interface IncidentCenterModuleProps {
   onRefreshIncidents: () => void;
   onCreateIncident?: (
     incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
-  ) => Promise<void> | void;
+  ) => Promise<IncidentRecord | void> | void;
   onOpenCreateModal?: () => void;
   focusedIncidentId?: string | null;
   onFocusedIncidentHandled?: () => void;
@@ -320,10 +323,10 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
         </DepthCard>
       </div>
 
-      {/* Filter and Case Stream Holographic Panel */}
+      {/* Filter and Fraud Case History Holographic Panel */}
       <HolographicPanel
-        title="Incident Dossier Repository"
-        subtitle={`Showing ${filteredIncidents.length} of ${incidents.length} logged incidents`}
+        title="Fraud Case History & Incident Dossier Repository"
+        subtitle={`Showing ${filteredIncidents.length} of ${incidents.length} logged cases`}
         icon={<Database className="h-5 w-5 text-cyan-400" />}
         glow="cyan"
         headerAction={
@@ -397,6 +400,11 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                       {inc.source}
                     </span>
                     <RiskBadge level={inc.riskLevel} score={inc.riskScore} size="sm" />
+                    {typeof inc.suspectedAmount === 'number' && (
+                      <span className="rounded-lg bg-amber-950/70 border border-amber-500/40 px-2.5 py-0.5 text-xs font-mono font-bold text-amber-300 tabular-nums">
+                        ₹{inc.suspectedAmount.toLocaleString('en-IN')}
+                      </span>
+                    )}
                     <span
                       className={`rounded-lg px-2.5 py-0.5 text-xs font-semibold ${
                         inc.status === 'New'
@@ -418,10 +426,22 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto shrink-0 text-slate-400">
+                <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0 text-slate-400">
                   <span className="text-xs font-mono text-slate-400">
                     {new Date(inc.createdAt).toLocaleDateString()}
                   </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      exportIncidentRecordPdf(inc);
+                    }}
+                    title="Download PDF Case Report"
+                    className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/35 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/50 transition-colors cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>PDF</span>
+                  </button>
                   <ChevronRight className="h-5 w-5 text-cyan-400" />
                 </div>
               </div>
@@ -633,6 +653,30 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
             {/* Case Details */}
             <div className="space-y-4 text-sm sm:text-base text-slate-200">
+              {typeof selectedIncident.suspectedAmount === 'number' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5">
+                  <div>
+                    <div className="text-[11px] font-mono uppercase text-amber-300/80">
+                      Suspected Fraud Amount
+                    </div>
+                    <div className="text-lg font-black font-mono text-amber-300 tabular-nums mt-0.5">
+                      ₹{selectedIncident.suspectedAmount.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                  {selectedIncident.caseReport && (
+                    <div>
+                      <div className="text-[11px] font-mono uppercase text-slate-400">
+                        Suspicious / Total Reviewed
+                      </div>
+                      <div className="text-sm font-bold font-mono text-white mt-1">
+                        {selectedIncident.caseReport.suspiciousCount} suspicious of{' '}
+                        {selectedIncident.caseReport.totalTransactionsReviewed} transactions
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
                   Incident Summary
@@ -641,6 +685,33 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   {selectedIncident.summary}
                 </p>
               </div>
+
+              {selectedIncident.caseReport && (
+                <div className="rounded-xl border border-slate-800 bg-[#060a14] p-3.5 space-y-2 text-xs sm:text-sm">
+                  <div className="flex items-center gap-2 font-mono uppercase text-[11px] font-bold text-cyan-300">
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>Consolidated CSV Evidence Summary</span>
+                  </div>
+                  <div className="text-slate-300">
+                    <span className="text-slate-400 font-mono">Source CSV: </span>
+                    <span className="font-mono">{selectedIncident.caseReport.suspectedFileName}</span>
+                    {selectedIncident.caseReport.supportingFileName && (
+                      <>
+                        {' + '}
+                        <span className="font-mono">{selectedIncident.caseReport.supportingFileName}</span>
+                      </>
+                    )}
+                  </div>
+                  {selectedIncident.caseReport.paymentReferences.length > 0 && (
+                    <div className="text-slate-300 break-all">
+                      <span className="text-slate-400 font-mono">UPI / UTR Refs: </span>
+                      <span className="font-mono">
+                        {selectedIncident.caseReport.paymentReferences.join(' | ')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
@@ -733,16 +804,43 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               </div>
             </div>
 
+            {/* Official Self-Filing Notice */}
+            <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-3 text-xs text-amber-100 leading-relaxed">
+              FinShield AI stores this dossier for your records and prepares a downloadable PDF report. You must review the evidence and submit any official complaint yourself on{' '}
+              <span className="font-mono underline">https://cybercrime.gov.in/</span> (or call 1930 in India).
+            </div>
+
             {/* Modal Actions */}
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-4 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => handlePrintReport(selectedIncident)}
-                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
-              >
-                <Printer className="h-4 w-4" />
-                <span>Print Case Report</span>
-              </button>
+            <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 pt-4 border-t border-slate-800">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => exportIncidentRecordPdf(selectedIncident)}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 rounded-xl border border-cyan-500/45 bg-cyan-950/50 px-4 py-2 text-xs sm:text-sm font-semibold text-cyan-100 hover:bg-cyan-900/60 transition-colors cursor-pointer"
+                >
+                  <Download className="h-4 w-4 text-cyan-300" />
+                  <span>Download PDF Report</span>
+                </button>
+
+                <a
+                  href="https://cybercrime.gov.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/45 bg-rose-600/20 px-4 py-2 text-xs sm:text-sm font-semibold text-rose-100 hover:bg-rose-600/30 transition-colors"
+                >
+                  <ExternalLink className="h-4 w-4 text-rose-300" />
+                  <span>Official Cybercrime Portal</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => handlePrintReport(selectedIncident)}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
+                >
+                  <Printer className="h-4 w-4" />
+                  <span>Print</span>
+                </button>
+              </div>
 
               <ThreeDButton
                 variant="primary"

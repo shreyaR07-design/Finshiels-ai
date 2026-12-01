@@ -23,6 +23,7 @@ db.exec(`
     email TEXT UNIQUE NOT NULL,
     display_name TEXT NOT NULL,
     password_hash TEXT NOT NULL,
+    recovery_hash TEXT,
     created_at TEXT NOT NULL
   );
 
@@ -74,6 +75,33 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_support_requests_user_created
     ON support_requests(user_id, created_at DESC);
 `);
+
+// Idempotent migration for existing SQLite databases missing recovery_hash
+const userColumns = db.prepare('PRAGMA table_info(help_users)').all() as Array<{ name: string }>;
+if (!userColumns.some((col) => col.name === 'recovery_hash')) {
+  db.exec('ALTER TABLE help_users ADD COLUMN recovery_hash TEXT');
+}
+
+const authRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkAuthRateLimit(key: string, maxAttempts = 15, windowMs = 15 * 60 * 1000): boolean {
+  const now = Date.now();
+  const entry = authRateBuckets.get(key);
+  if (!entry || now > entry.resetAt) {
+    authRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxAttempts) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+function getClientIp(req: Request): string {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0]?.trim();
+  return fwd || req.ip || 'local';
+}
 
 export const VALID_COMPLAINT_CATEGORIES = new Set([
   'Phishing / Scam Incident',
@@ -248,15 +276,25 @@ helpCenterRouter.get('/session', (req: Request, res: Response) => {
   });
 });
 
-// Register a Help Center user account
+// Register a Help Center / FinShield user account
 helpCenterRouter.post('/auth/register', (req: Request, res: Response) => {
   if (!verifyCsrfIfCookieAuth(req)) {
     return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
   }
 
+  const clientIp = getClientIp(req);
+  if (!checkAuthRateLimit(`register:${clientIp}`, 20, 15 * 60 * 1000)) {
+    return res.status(429).json({
+      error: 'Too many registration attempts. Please wait a few minutes and try again.',
+      code: 'RATE_LIMITED',
+    });
+  }
+
   const body = req.body ?? {};
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
+  const recoveryPhrase =
+    typeof body.recoveryPhrase === 'string' ? body.recoveryPhrase.trim() : '';
   const displayName =
     typeof body.displayName === 'string' && body.displayName.trim()
       ? body.displayName.trim().slice(0, 60)
@@ -271,6 +309,12 @@ helpCenterRouter.post('/auth/register', (req: Request, res: Response) => {
       code: 'INVALID_PASSWORD',
     });
   }
+  if (recoveryPhrase && (recoveryPhrase.length < 4 || recoveryPhrase.length > 128)) {
+    return res.status(400).json({
+      error: 'Recovery passphrase must be between 4 and 128 characters.',
+      code: 'INVALID_RECOVERY_PHRASE',
+    });
+  }
 
   const existing = db.prepare('SELECT id FROM help_users WHERE email = ?').get(email);
   if (existing) {
@@ -283,10 +327,11 @@ helpCenterRouter.post('/auth/register', (req: Request, res: Response) => {
   const userId = `usr_${crypto.randomUUID()}`;
   const nowIso = new Date().toISOString();
   const passwordHash = hashPassword(password);
+  const recoveryHash = recoveryPhrase ? hashPassword(recoveryPhrase) : null;
 
   db.prepare(
-    'INSERT INTO help_users (id, email, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)'
-  ).run(userId, email, displayName, passwordHash, nowIso);
+    'INSERT INTO help_users (id, email, display_name, password_hash, recovery_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(userId, email, displayName, passwordHash, recoveryHash, nowIso);
 
   const payload: SessionPayload = {
     userId,
@@ -309,7 +354,7 @@ helpCenterRouter.post('/auth/register', (req: Request, res: Response) => {
   });
 });
 
-// Sign in to a Help Center user account
+// Sign in to a Help Center / FinShield user account
 helpCenterRouter.post('/auth/login', (req: Request, res: Response) => {
   if (!verifyCsrfIfCookieAuth(req)) {
     return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
@@ -318,6 +363,14 @@ helpCenterRouter.post('/auth/login', (req: Request, res: Response) => {
   const body = req.body ?? {};
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
+  const clientIp = getClientIp(req);
+
+  if (!checkAuthRateLimit(`login:${clientIp}:${email}`, 25, 15 * 60 * 1000)) {
+    return res.status(429).json({
+      error: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+      code: 'RATE_LIMITED',
+    });
+  }
 
   if (!isValidEmail(email) || !password) {
     return res.status(400).json({
@@ -357,6 +410,95 @@ helpCenterRouter.post('/auth/login', (req: Request, res: Response) => {
       displayName: row.display_name,
     },
     sessionToken: token,
+  });
+});
+
+// Initiate Forgot Password flow (non-enumerating, no unauthenticated token exposure)
+helpCenterRouter.post('/auth/forgot-password', (req: Request, res: Response) => {
+  if (!verifyCsrfIfCookieAuth(req)) {
+    return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
+  }
+
+  const body = req.body ?? {};
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const clientIp = getClientIp(req);
+
+  if (!checkAuthRateLimit(`forgot:${clientIp}`, 20, 15 * 60 * 1000)) {
+    return res.status(429).json({
+      error: 'Too many password reset requests. Please wait a few minutes.',
+      code: 'RATE_LIMITED',
+    });
+  }
+
+  if (!isValidEmail(email)) {
+    return res.status(400).json({
+      error: 'Please enter a valid email address.',
+      code: 'INVALID_EMAIL',
+    });
+  }
+
+  return res.json({
+    ok: true,
+    mode: 'recovery_phrase',
+    message:
+      'Automated email delivery is not configured in this local workspace. If an account exists with a Recovery Passphrase, verify it below to set a new password.',
+  });
+});
+
+// Complete Password Reset using verified Recovery Passphrase
+helpCenterRouter.post('/auth/reset-password', (req: Request, res: Response) => {
+  if (!verifyCsrfIfCookieAuth(req)) {
+    return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
+  }
+
+  const body = req.body ?? {};
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const recoveryPhrase =
+    typeof body.recoveryPhrase === 'string' ? body.recoveryPhrase.trim() : '';
+  const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+  const clientIp = getClientIp(req);
+
+  if (!checkAuthRateLimit(`reset:${clientIp}:${email}`, 12, 15 * 60 * 1000)) {
+    return res.status(429).json({
+      error: 'Too many password reset attempts. Please try again later.',
+      code: 'RATE_LIMITED',
+    });
+  }
+
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.', code: 'INVALID_EMAIL' });
+  }
+  if (!recoveryPhrase || recoveryPhrase.length < 4) {
+    return res.status(400).json({
+      error: 'Recovery passphrase is required (minimum 4 characters).',
+      code: 'INVALID_RECOVERY_PHRASE',
+    });
+  }
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    return res.status(400).json({
+      error: 'New password must be between 8 and 128 characters.',
+      code: 'INVALID_PASSWORD',
+    });
+  }
+
+  const row = db
+    .prepare('SELECT id, recovery_hash FROM help_users WHERE email = ?')
+    .get(email) as { id: string; recovery_hash: string | null } | undefined;
+
+  if (!row || !row.recovery_hash || !verifyPassword(recoveryPhrase, row.recovery_hash)) {
+    return res.status(400).json({
+      error:
+        'Unable to verify that email and recovery passphrase. If this account was created without a recovery passphrase, create a new account or sign in with your existing password.',
+      code: 'RECOVERY_VERIFICATION_FAILED',
+    });
+  }
+
+  const nextPasswordHash = hashPassword(newPassword);
+  db.prepare('UPDATE help_users SET password_hash = ? WHERE id = ?').run(nextPasswordHash, row.id);
+
+  return res.json({
+    ok: true,
+    message: 'Your password has been updated. Please sign in with your new password.',
   });
 });
 

@@ -3936,12 +3936,114 @@ app.get('/api/incidents', (_req: Request, res: Response) => {
   return res.json({ incidents });
 });
 
+function redactIncidentSecrets(text: unknown, maxLen: number): string {
+  if (typeof text !== 'string') return '';
+  return text
+    .replace(
+      /\b(otp|one[- ]time[- ]password|upi\s*pin|atm\s*pin|mpin|cvv|password|passcode)\s*[:=\-#]?\s*[A-Za-z0-9*]{3,18}\b/gi,
+      '$1: [REDACTED]'
+    )
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeOptionalCaseReport(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const suspectedFileName = redactIncidentSecrets(obj.suspectedFileName, 180);
+  const supportingFileName = redactIncidentSecrets(obj.supportingFileName, 180);
+  const batchFingerprint = redactIncidentSecrets(obj.batchFingerprint, 120);
+  if (!suspectedFileName) return undefined;
+
+  const strList = (val: unknown, maxItems: number, maxStrLen: number) =>
+    Array.isArray(val)
+      ? val
+          .map((item) => redactIncidentSecrets(item, maxStrLen))
+          .filter((item) => item.length > 0)
+          .slice(0, maxItems)
+      : [];
+
+  const suspiciousTransactions = Array.isArray(obj.suspiciousTransactions)
+    ? obj.suspiciousTransactions
+        .filter((item) => item && typeof item === 'object')
+        .slice(0, 200)
+        .map((item) => {
+          const row = item as Record<string, unknown>;
+          const amt = Number(row.amount);
+          const score = Number(row.riskScore);
+          const lvl = VALID_RISK_LEVELS.has(String(row.riskLevel))
+            ? (String(row.riskLevel) as 'Low' | 'Medium' | 'High' | 'Critical')
+            : 'High';
+          return {
+            transactionId: redactIncidentSecrets(row.transactionId, 80) || 'TXN-UNKNOWN',
+            timestamp: redactIncidentSecrets(row.timestamp, 80) || 'N/A',
+            accountId: redactIncidentSecrets(row.accountId, 80) || 'N/A',
+            recipientId: redactIncidentSecrets(row.recipientId, 80) || 'N/A',
+            ...(typeof row.upiId === 'string' && row.upiId.trim()
+              ? { upiId: redactIncidentSecrets(row.upiId, 120) }
+              : {}),
+            ...(typeof row.utrRef === 'string' && row.utrRef.trim()
+              ? { utrRef: redactIncidentSecrets(row.utrRef, 120) }
+              : {}),
+            ...(typeof row.bankChannel === 'string' && row.bankChannel.trim()
+              ? { bankChannel: redactIncidentSecrets(row.bankChannel, 120) }
+              : {}),
+            amount: Number.isFinite(amt) && amt >= 0 ? Math.round(amt * 100) / 100 : 0,
+            type: redactIncidentSecrets(row.type, 60) || 'UPI_TRANSFER',
+            status: redactIncidentSecrets(row.status, 40) || 'FLAGGED',
+            riskScore: Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 60,
+            riskLevel: lvl,
+            fraudIndicators: strList(row.fraudIndicators, 20, 200),
+            supportingEvidence: strList(row.supportingEvidence, 20, 300),
+            matchedSupportingRow: Boolean(row.matchedSupportingRow),
+          };
+        })
+    : [];
+
+  const totalReviewedNum = Number(obj.totalTransactionsReviewed);
+  const suspCountNum = Number(obj.suspiciousCount);
+  const amountNum = Number(obj.suspectedFraudAmount);
+
+  return {
+    ...(batchFingerprint ? { batchFingerprint } : {}),
+    suspectedFileName,
+    ...(supportingFileName ? { supportingFileName } : {}),
+    totalTransactionsReviewed: Number.isFinite(totalReviewedNum) && totalReviewedNum >= 0
+      ? Math.round(totalReviewedNum)
+      : suspiciousTransactions.length,
+    suspiciousCount: Number.isFinite(suspCountNum) && suspCountNum >= 0
+      ? Math.round(suspCountNum)
+      : suspiciousTransactions.length,
+    suspectedFraudAmount: Number.isFinite(amountNum) && amountNum >= 0
+      ? Math.round(amountNum * 100) / 100
+      : 0,
+    dateRangeLabel: redactIncidentSecrets(obj.dateRangeLabel, 160) || 'Timestamp not specified',
+    transactionIds: strList(obj.transactionIds, 200, 80),
+    timestamps: strList(obj.timestamps, 200, 80),
+    paymentReferences: strList(obj.paymentReferences, 200, 140),
+    fraudIndicators: strList(obj.fraudIndicators, 50, 240),
+    supportingEvidence: strList(obj.supportingEvidence, 50, 360),
+    suspiciousTransactions,
+    complainantNote: redactIncidentSecrets(obj.complainantNote, 2000),
+    reportText: redactIncidentSecrets(obj.reportText, 24000),
+    ...(obj.portalSubmissionStatus === 'Complaint Successfully Submitted' ||
+    obj.portalSubmissionStatus === 'Ready for Official Submission'
+      ? { portalSubmissionStatus: obj.portalSubmissionStatus }
+      : {}),
+    ...(typeof obj.portalReferenceNumber === 'string' && obj.portalReferenceNumber.trim()
+      ? { portalReferenceNumber: redactIncidentSecrets(obj.portalReferenceNumber, 120) }
+      : {}),
+    ...(typeof obj.portalSubmittedAt === 'string' && obj.portalSubmittedAt.trim()
+      ? { portalSubmittedAt: redactIncidentSecrets(obj.portalSubmittedAt, 80) }
+      : {}),
+  };
+}
+
 app.post('/api/incidents', (req: Request, res: Response) => {
   const body = req.body ?? {};
-  const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
-  const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 2000) : '';
-  const rawDataSnippet =
-    typeof body.rawDataSnippet === 'string' ? body.rawDataSnippet.trim().slice(0, 5000) : '';
+  const title = redactIncidentSecrets(body.title, 160);
+  const summary = redactIncidentSecrets(body.summary, 2000);
+  const rawDataSnippet = redactIncidentSecrets(body.rawDataSnippet, 5000);
   const source = VALID_INCIDENT_SOURCES.has(body.source) ? body.source : 'Manual Report';
   const riskLevel = VALID_RISK_LEVELS.has(body.riskLevel) ? body.riskLevel : 'Medium';
   const numericScore = Number(body.riskScore);
@@ -3949,6 +4051,14 @@ app.post('/api/incidents', (req: Request, res: Response) => {
     ? Math.max(0, Math.min(100, Math.round(numericScore)))
     : 50;
   const status = VALID_INCIDENT_STATUSES.has(body.status) ? body.status : 'New';
+  const sanitizedReport = sanitizeOptionalCaseReport(body.caseReport);
+  const numericSuspectedAmount = Number(body.suspectedAmount);
+  const suspectedAmount =
+    Number.isFinite(numericSuspectedAmount) && numericSuspectedAmount >= 0
+      ? Math.round(numericSuspectedAmount * 100) / 100
+      : sanitizedReport
+      ? sanitizedReport.suspectedFraudAmount
+      : undefined;
 
   if (!title || !summary) {
     return res.status(400).json({
@@ -3958,6 +4068,14 @@ app.post('/api/incidents', (req: Request, res: Response) => {
   }
 
   const current = readIncidentsDb();
+  if (sanitizedReport?.batchFingerprint) {
+    const existing = current.find(
+      (inc) => inc?.caseReport?.batchFingerprint === sanitizedReport.batchFingerprint
+    );
+    if (existing) {
+      return res.status(200).json({ incident: existing, deduplicated: true });
+    }
+  }
   const nowIso = new Date().toISOString();
   const caseIdSuffix = 815 + current.length;
   const newIncident = {
@@ -3968,13 +4086,21 @@ app.post('/api/incidents', (req: Request, res: Response) => {
     riskLevel,
     riskScore,
     status,
+    ...(suspectedAmount !== undefined ? { suspectedAmount } : {}),
+    ...(sanitizedReport ? { caseReport: sanitizedReport } : {}),
     summary,
     rawDataSnippet: rawDataSnippet || summary,
     detectedIndicators: Array.isArray(body.detectedIndicators)
-      ? body.detectedIndicators.filter((i: unknown) => typeof i === 'string' && i.trim().length > 0).slice(0, 20)
+      ? body.detectedIndicators
+          .map((i: unknown) => redactIncidentSecrets(i, 200))
+          .filter((i: string) => i.length > 0)
+          .slice(0, 30)
       : [],
     recommendedActions: Array.isArray(body.recommendedActions)
-      ? body.recommendedActions.filter((a: unknown) => typeof a === 'string' && a.trim().length > 0).slice(0, 20)
+      ? body.recommendedActions
+          .map((a: unknown) => redactIncidentSecrets(a, 300))
+          .filter((a: string) => a.length > 0)
+          .slice(0, 20)
       : [],
     notes: [],
     createdAt: nowIso,
@@ -4049,6 +4175,247 @@ app.post('/api/incidents/:id/notes', (req: Request, res: Response) => {
   current[idx].updatedAt = new Date().toISOString();
   persistIncidentsDb(current);
   return res.json({ incident: current[idx] });
+});
+
+// =============================================================================
+// Authorised National Cyber Crime Reporting Portal Integration Check & Submission
+// =============================================================================
+function isSafeAuthorisedPortalUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getAuthorisedPortalConfig() {
+  const apiUrl = (process.env.CYBERCRIME_PORTAL_API_URL || '').trim();
+  const apiKey = (process.env.CYBERCRIME_PORTAL_API_KEY || '').trim();
+  const configured = Boolean(apiUrl && apiKey && isSafeAuthorisedPortalUrl(apiUrl));
+  return { configured, apiUrl, apiKey };
+}
+
+app.get('/api/cybercrime-portal/status', (_req: Request, res: Response) => {
+  const { configured } = getAuthorisedPortalConfig();
+  return res.json({
+    configured,
+    portalName: 'National Cyber Crime Reporting Portal',
+    officialUrl: 'https://cybercrime.gov.in/',
+  });
+});
+
+app.post('/api/cybercrime-portal/submit', async (req: Request, res: Response) => {
+  const body = req.body ?? {};
+  const title = redactIncidentSecrets(body.title, 160);
+  const summary = redactIncidentSecrets(body.summary, 2000);
+  const rawDataSnippet = redactIncidentSecrets(body.rawDataSnippet, 5000);
+  const riskLevel = VALID_RISK_LEVELS.has(body.riskLevel) ? body.riskLevel : 'High';
+  const numericScore = Number(body.riskScore);
+  const riskScore = Number.isFinite(numericScore)
+    ? Math.max(0, Math.min(100, Math.round(numericScore)))
+    : 65;
+
+  const sanitizedReport = sanitizeOptionalCaseReport(body.caseReport);
+  if (!title || !summary || !sanitizedReport) {
+    return res.status(400).json({
+      error: 'Valid complaint draft details and analyzed CSV summary are required.',
+      code: 'INVALID_COMPLAINT_DRAFT',
+    });
+  }
+
+  const numericSuspectedAmount = Number(body.suspectedAmount);
+  const suspectedAmount =
+    Number.isFinite(numericSuspectedAmount) && numericSuspectedAmount >= 0
+      ? Math.round(numericSuspectedAmount * 100) / 100
+      : sanitizedReport.suspectedFraudAmount;
+
+  const detectedIndicators = Array.isArray(body.detectedIndicators)
+    ? body.detectedIndicators
+        .map((i: unknown) => redactIncidentSecrets(i, 200))
+        .filter((i: string) => i.length > 0)
+        .slice(0, 30)
+    : [];
+
+  const recommendedActions = Array.isArray(body.recommendedActions)
+    ? body.recommendedActions
+        .map((a: unknown) => redactIncidentSecrets(a, 300))
+        .filter((a: string) => a.length > 0)
+        .slice(0, 20)
+    : [];
+
+  const { configured, apiUrl, apiKey } = getAuthorisedPortalConfig();
+  const nowIso = new Date().toISOString();
+
+  const upsertDraftIncident = (
+    portalStatus: 'Ready for Official Submission' | 'Complaint Successfully Submitted',
+    portalRef?: string,
+    portalSubmittedAt?: string
+  ) => {
+    const current = readIncidentsDb();
+    const reportPayload = {
+      ...sanitizedReport,
+      portalSubmissionStatus: portalStatus,
+      ...(portalRef ? { portalReferenceNumber: portalRef } : {}),
+      ...(portalSubmittedAt ? { portalSubmittedAt } : {}),
+    };
+
+    if (sanitizedReport.batchFingerprint) {
+      const existingIdx = current.findIndex(
+        (inc) => inc?.caseReport?.batchFingerprint === sanitizedReport.batchFingerprint
+      );
+      if (existingIdx !== -1) {
+        current[existingIdx] = {
+          ...current[existingIdx],
+          title,
+          riskLevel,
+          riskScore,
+          suspectedAmount,
+          summary,
+          rawDataSnippet: rawDataSnippet || summary,
+          detectedIndicators,
+          recommendedActions,
+          status:
+            portalStatus === 'Complaint Successfully Submitted'
+              ? 'Under Review'
+              : current[existingIdx].status,
+          caseReport: reportPayload,
+          updatedAt: nowIso,
+        };
+        persistIncidentsDb(current);
+        return current[existingIdx];
+      }
+    }
+
+    const caseIdSuffix = 815 + current.length;
+    const created = {
+      id: `inc-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      caseNumber: `CASE-2026-${caseIdSuffix}`,
+      title,
+      source: 'Transaction CSV' as const,
+      riskLevel,
+      riskScore,
+      status:
+        portalStatus === 'Complaint Successfully Submitted'
+          ? ('Under Review' as const)
+          : ('New' as const),
+      suspectedAmount,
+      caseReport: reportPayload,
+      summary,
+      rawDataSnippet: rawDataSnippet || summary,
+      detectedIndicators,
+      recommendedActions,
+      notes: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    persistIncidentsDb([created, ...current]);
+    return created;
+  };
+
+  if (!configured) {
+    const draftIncident = upsertDraftIncident('Ready for Official Submission');
+    return res.status(200).json({
+      submitted: false,
+      configured: false,
+      status: 'Ready for Official Submission',
+      incident: draftIncident,
+      officialUrl: 'https://cybercrime.gov.in/',
+      message:
+        'No authorised National Cyber Crime Reporting Portal API is configured. Complaint saved as a ready-to-submit draft in your Case History; you must complete final submission on https://cybercrime.gov.in/.',
+    });
+  }
+
+  try {
+    const portalResponse = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        title,
+        summary,
+        suspectedAmount,
+        riskLevel,
+        riskScore,
+        transactionIds: sanitizedReport.transactionIds,
+        paymentReferences: sanitizedReport.paymentReferences,
+        fraudIndicators: sanitizedReport.fraudIndicators,
+        supportingEvidence: sanitizedReport.supportingEvidence,
+        suspiciousTransactions: sanitizedReport.suspiciousTransactions,
+        dateRangeLabel: sanitizedReport.dateRangeLabel,
+        complainantNote: sanitizedReport.complainantNote,
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    const portalData = await portalResponse.json().catch(() => ({} as Record<string, unknown>));
+    const rawRef =
+      portalData?.referenceNumber ??
+      portalData?.acknowledgementNumber ??
+      portalData?.complaintId ??
+      portalData?.referenceId ??
+      portalData?.reference_number;
+    const submissionReference =
+      typeof rawRef === 'string' && rawRef.trim().length > 0 ? rawRef.trim().slice(0, 120) : '';
+
+    if (portalResponse.ok && submissionReference) {
+      const submittedIncident = upsertDraftIncident(
+        'Complaint Successfully Submitted',
+        submissionReference,
+        nowIso
+      );
+      return res.status(200).json({
+        submitted: true,
+        configured: true,
+        status: 'Complaint Successfully Submitted',
+        submissionReference,
+        submittedAt: nowIso,
+        incident: submittedIncident,
+        message: 'Complaint Successfully Submitted via authorised portal API.',
+      });
+    }
+
+    const fallbackDraft = upsertDraftIncident('Ready for Official Submission');
+    return res.status(502).json({
+      submitted: false,
+      configured: true,
+      status: 'Ready for Official Submission',
+      incident: fallbackDraft,
+      officialUrl: 'https://cybercrime.gov.in/',
+      error:
+        'Authorised portal API did not return a confirmed submission reference. Your complaint has been saved as a ready-to-submit draft.',
+    });
+  } catch (err: any) {
+    console.error('Cybercrime portal API submission failed:', err?.message || err);
+    const fallbackDraft = upsertDraftIncident('Ready for Official Submission');
+    return res.status(502).json({
+      submitted: false,
+      configured: true,
+      status: 'Ready for Official Submission',
+      incident: fallbackDraft,
+      officialUrl: 'https://cybercrime.gov.in/',
+      error:
+        'Unable to reach authorised portal API. Your complaint has been saved as a ready-to-submit draft.',
+    });
+  }
 });
 
 // Secure Payment Records REST API (SQLite + Session Access Control)

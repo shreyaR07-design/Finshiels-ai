@@ -177,6 +177,8 @@ export interface IncidentRecord {
   riskLevel: RiskLevel;
   riskScore: number;
   status: 'New' | 'Under Review' | 'Resolved' | 'False Positive';
+  suspectedAmount?: number;
+  caseReport?: DualCsvCaseDraftSummary;
   summary: string;
   rawDataSnippet: string;
   detectedIndicators: string[];
@@ -812,5 +814,56 @@ export interface GmailScanMessageInput {
   snippet: string;
   date?: string;
   urls?: string[];
+}
+
+export interface DualCsvSuspiciousTransaction {
+  transactionId: string;
+  timestamp: string;
+  accountId: string;
+  recipientId: string;
+  upiId?: string;
+  utrRef?: string;
+  bankChannel?: string;
+  amount: number;
+  type: string;
+  status: string;
+  riskScore: number;
+  riskLevel: RiskLevel;
+  fraudIndicators: string[];
+  supportingEvidence: string[];
+  matchedSupportingRow?: boolean;
+}
+
+export interface DualCsvCaseDraftSummary {
+  batchFingerprint?: string;
+  suspectedFileName: string;
+  supportingFileName?: string;
+  totalTransactionsReviewed: number;
+  suspiciousCount: number;
+  suspectedFraudAmount: number;
+  dateRangeLabel: string;
+  transactionIds: string[];
+  timestamps: string[];
+  paymentReferences: string[];
+  fraudIndicators: string[];
+  supportingEvidence: string[];
+  suspiciousTransactions: DualCsvSuspiciousTransaction[];
+  complainantNote: string;
+  reportText: string;
+  portalSubmissionStatus?: 'Ready for Official Submission' | 'Complaint Successfully Submitted';
+  portalReferenceNumber?: string;
+  portalSubmittedAt?: string;
+}
+
+export type TransactionFraudCaseStatus =
+  | 'Prepared for Portal Filing'
+  | 'Report Downloaded'
+  | 'Submitted on Portal by User';
+
+export interface TransactionFraudCaseRecord extends DualCsvCaseDraftSummary {
+  id: string;
+  caseRef: string;
+  status: TransactionFraudCaseStatus;
+  createdAt: string;
 }
 

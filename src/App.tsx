@@ -14,7 +14,7 @@ import { AdminIntelligenceModule } from './components/modules/AdminIntelligenceM
 import { HelpCenterModule } from './components/modules/HelpCenterModule';
 import { VideoLibraryModule } from './components/modules/VideoLibraryModule';
 import { RealTimeProtectionModule } from './components/modules/RealTimeProtectionModule';
-import { ReportCyberFraudModule } from './components/modules/ReportCyberFraudModule';
+import { AuthScreen } from './components/auth/AuthScreen';
 import { QuickScanModal } from './components/common/QuickScanModal';
 import { ToastProvider } from './components/common/Toast';
 import {
@@ -28,9 +28,17 @@ import {
 import {
   checkServerHealth,
   createServerIncident,
+  ensureHelpCenterSession,
   fetchServerIncidents,
+  logoutHelpCenterAccount,
 } from './services/api';
-import { IncidentRecord, AppNotification, AiStatusInfo } from './types';
+import { disconnectGmail } from './services/gmailOAuth';
+import {
+  IncidentRecord,
+  AppNotification,
+  AiStatusInfo,
+  HelpCenterSessionInfo,
+} from './types';
 import { Shield } from 'lucide-react';
 import { ImmersiveScene } from './components/3d/ImmersiveScene';
 
@@ -57,6 +65,8 @@ export default function App() {
   const [copilotContextText, setCopilotContextText] = useState<string | undefined>(undefined);
   const [quickScanOpen, setQuickScanOpen] = useState<boolean>(false);
   const [focusedIncidentId, setFocusedIncidentId] = useState<string | null>(null);
+  const [authSession, setAuthSession] = useState<HelpCenterSessionInfo | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
 
   // Lock background scroll, listen for Escape, and auto-close drawer above 768px
   useEffect(() => {
@@ -93,8 +103,30 @@ export default function App() {
     };
   }, [mobileMenuOpen]);
 
-  // Ingest storage, server incidents, and live AI health status
+  // Verify active authenticated session before displaying the workspace
   useEffect(() => {
+    let active = true;
+    ensureHelpCenterSession()
+      .then((session) => {
+        if (!active) return;
+        setAuthSession(session);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthSession({ userId: '', isAuthenticated: false });
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Ingest storage, server incidents, and live AI health status once authenticated
+  useEffect(() => {
+    if (!authSession?.isAuthenticated) return;
+
     const localIncidents = getStoredIncidents();
     setIncidents(localIncidents);
     setNotifications(getStoredNotifications());
@@ -130,11 +162,39 @@ export default function App() {
         setCurrentModule('upi');
       }
     }
-  }, []);
+  }, [authSession?.isAuthenticated]);
+
+  const handleAuthenticated = (session: HelpCenterSessionInfo) => {
+    setAuthSession(session);
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('cf_order_id') || params.get('pay_handoff')) {
+        setCurrentModule('upi');
+        return;
+      }
+    }
+    setCurrentModule('dashboard');
+  };
+
+  const handleLogout = async () => {
+    try {
+      await disconnectGmail();
+    } catch {
+      // Ignore Gmail cleanup errors
+    }
+    try {
+      const guestSession = await logoutHelpCenterAccount();
+      setAuthSession(guestSession);
+    } catch {
+      setAuthSession({ userId: '', isAuthenticated: false });
+    }
+    setMobileMenuOpen(false);
+    setQuickScanOpen(false);
+  };
 
   const handleSaveIncident = async (
     data: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
-  ) => {
+  ): Promise<IncidentRecord> => {
     try {
       const created = await createServerIncident(data);
       const current = getStoredIncidents().filter((inc) => inc.id !== created.id);
@@ -150,11 +210,21 @@ export default function App() {
       }
       setIncidents(next);
       setNotifications(getStoredNotifications());
+      return created;
     } catch {
-      saveIncident(data);
+      const createdLocal = saveIncident(data);
       setIncidents(getStoredIncidents());
       setNotifications(getStoredNotifications());
+      return createdLocal;
     }
+  };
+
+  const handleSyncIncident = (synced: IncidentRecord) => {
+    const current = getStoredIncidents().filter((inc) => inc.id !== synced.id);
+    const next = [synced, ...current];
+    replaceStoredIncidents(next);
+    setIncidents(next);
+    setNotifications(getStoredNotifications());
   };
 
   const handleRefreshIncidents = () => {
@@ -171,6 +241,21 @@ export default function App() {
     setCopilotContextText(contextText);
     setCurrentModule('copilot');
   };
+
+  if (authChecking) {
+    return (
+      <div className="min-h-[100dvh] w-full bg-[#040711] text-slate-200 flex flex-col items-center justify-center gap-3 p-6">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/20">
+          <Shield className="h-6 w-6 text-white animate-pulse" />
+        </div>
+        <div className="text-sm font-mono text-slate-400">Verifying FinShield AI session...</div>
+      </div>
+    );
+  }
+
+  if (!authSession?.isAuthenticated) {
+    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+  }
 
   return (
     <ToastProvider>
@@ -207,6 +292,8 @@ export default function App() {
                 setFocusedIncidentId(incident.id);
                 setCurrentModule('incidents');
               }}
+              authSession={authSession}
+              onLogout={() => void handleLogout()}
             />
 
             {/* Module View Container */}
@@ -230,7 +317,11 @@ export default function App() {
               )}
 
               {currentModule === 'fraud' && (
-                <FinancialFraudModule onSaveAsIncident={handleSaveIncident} />
+                <FinancialFraudModule
+                  incidents={incidents}
+                  onSaveAsIncident={handleSaveIncident}
+                  onSyncIncident={handleSyncIncident}
+                />
               )}
 
               {currentModule === 'url' && (
@@ -271,15 +362,10 @@ export default function App() {
 
               {currentModule === 'protection' && (
                 <RealTimeProtectionModule
-                  onSaveAsIncident={handleSaveIncident}
+                  onSaveAsIncident={async (inc) => {
+                    await handleSaveIncident(inc);
+                  }}
                   onNavigateToCopilot={handleNavigateToCopilotWithContext}
-                />
-              )}
-
-              {currentModule === 'report-fraud' && (
-                <ReportCyberFraudModule
-                  onSaveAsIncident={handleSaveIncident}
-                  onNavigate={(mod) => setCurrentModule(mod)}
                 />
               )}
             </main>

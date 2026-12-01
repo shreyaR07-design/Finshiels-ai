@@ -13,7 +13,6 @@ import {
   LifeBuoy,
   PlaySquare,
   ShieldCheck,
-  FileWarning,
   ChevronLeft,
   ChevronRight,
   Shield,
@@ -123,13 +122,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       shortLabel: 'Real-Time Guard',
       icon: ShieldCheck,
       badge: 'Live',
-    },
-    {
-      id: 'report-fraud',
-      label: '13. Report Cyber Fraud',
-      shortLabel: 'Report Fraud',
-      icon: FileWarning,
-      badge: '1930',
     },
   ];
 

@@ -8,6 +8,7 @@ import {
   CsvReportParseResponse,
   DirectUpiIntentSession,
   DirectUpiIntentStatus,
+  DualCsvCaseDraftSummary,
   GmailScanMessageInput,
   HelpCenterComplaint,
   HelpCenterReview,
@@ -25,6 +26,7 @@ import {
   ProtectionMasterStatus,
   ProtectionNotificationItem,
   RealTimeThreatEvent,
+  RiskLevel,
   ScamAnalysisResult,
   ScamClassification,
   ScreenshotAnalysisResult,
@@ -859,6 +861,7 @@ export async function registerHelpCenterAccount(payload: {
   email: string;
   password: string;
   displayName?: string;
+  recoveryPhrase?: string;
 }): Promise<HelpCenterSessionInfo> {
   const res = await fetch('/api/help-center/auth/register', {
     method: 'POST',
@@ -866,11 +869,39 @@ export async function registerHelpCenterAccount(payload: {
     headers: buildHelpCenterHeaders(true),
     body: JSON.stringify(payload),
   });
-  const data = await parseJsonApiResponse(res, 'Help Center registration');
+  const data = await parseJsonApiResponse(res, 'FinShield registration');
   if (typeof data?.sessionToken === 'string' && data.sessionToken) {
     writeStoredSessionToken(data.sessionToken);
   }
   return data.session as HelpCenterSessionInfo;
+}
+
+export async function requestPasswordReset(email: string): Promise<{
+  ok: boolean;
+  mode: string;
+  message: string;
+}> {
+  const res = await fetch('/api/help-center/auth/forgot-password', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify({ email }),
+  });
+  return parseJsonApiResponse(res, 'Password reset request');
+}
+
+export async function completePasswordReset(payload: {
+  email: string;
+  recoveryPhrase: string;
+  newPassword: string;
+}): Promise<{ ok: boolean; message: string }> {
+  const res = await fetch('/api/help-center/auth/reset-password', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  return parseJsonApiResponse(res, 'Password reset');
 }
 
 export async function loginHelpCenterAccount(payload: {
@@ -1333,4 +1364,40 @@ export async function acknowledgeProtectionNotifications(
   return data as ProtectionDashboardState;
 }
 
+export interface CybercrimePortalSubmitResponse {
+  submitted: boolean;
+  configured: boolean;
+  status: 'Ready for Official Submission' | 'Complaint Successfully Submitted';
+  submissionReference?: string;
+  submittedAt?: string;
+  officialUrl?: string;
+  message?: string;
+  error?: string;
+  incident: IncidentRecord;
+}
 
+export async function submitCybercrimeComplaintToPortal(payload: {
+  title: string;
+  summary: string;
+  rawDataSnippet: string;
+  riskLevel: RiskLevel;
+  riskScore: number;
+  suspectedAmount: number;
+  detectedIndicators: string[];
+  recommendedActions: string[];
+  caseReport: DualCsvCaseDraftSummary;
+}): Promise<CybercrimePortalSubmitResponse> {
+  const res = await fetch('/api/cybercrime-portal/submit', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const raw = await res.json().catch(() => ({}));
+  if (!raw?.incident) {
+    throw new Error(raw?.error || 'Unable to process cybercrime complaint submission.');
+  }
+  return raw as CybercrimePortalSubmitResponse;
+}

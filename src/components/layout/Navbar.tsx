@@ -9,8 +9,9 @@ import {
   ShieldAlert,
   Compass,
   ArrowUpRight,
+  LogOut,
 } from 'lucide-react';
-import { AppNotification, IncidentRecord } from '../../types';
+import { AppNotification, HelpCenterSessionInfo, IncidentRecord } from '../../types';
 import { RiskBadge } from '../common/RiskBadge';
 
 interface SearchableModuleItem {
@@ -23,7 +24,7 @@ interface SearchableModuleItem {
 const SEARCHABLE_MODULES: SearchableModuleItem[] = [
   { id: 'dashboard', name: 'Overview Dashboard', description: 'Threat metrics, recent alerts & cyber health', type: 'Module' },
   { id: 'scam', name: 'AI Scam Message Detection', description: 'Scan WhatsApp/SMS/email text & QR codes', type: 'Scanner' },
-  { id: 'fraud', name: 'Financial Transaction Fraud', description: 'Upload CSV ledgers and flag anomalous payments', type: 'Analytics' },
+  { id: 'fraud', name: 'Financial Transaction Fraud', description: 'Upload CSV ledgers, flag anomalies & file cybercrime case reports', type: 'Analytics' },
   { id: 'url', name: 'URL Safety Scanner', description: 'Check suspicious domains and phishing links', type: 'Scanner' },
   { id: 'upi', name: 'UPI Payment Safety & Secure Pay', description: 'Verify payee UPI ID, QR scan & payment risk', type: 'Payment' },
   { id: 'screenshot', name: 'Screenshot & OCR Analysis', description: 'Extract text from screenshots via local OCR', type: 'OCR' },
@@ -34,7 +35,6 @@ const SEARCHABLE_MODULES: SearchableModuleItem[] = [
   { id: 'help', name: 'Help Center & User Support', description: 'Submit complaints, reviews & support tickets', type: 'Support' },
   { id: 'videos', name: 'Scam Awareness Video Library', description: 'Verified educational videos & quizzes on digital scams', type: 'Library' },
   { id: 'protection', name: 'Real-Time Protection', description: 'Live SMS, Gmail, WhatsApp, Chrome URL & UPI threat guard', type: 'Shield' },
-  { id: 'report-fraud', name: 'Report Cyber Fraud (1930)', description: 'Upload CSV reports, prepare cybercrime dossier & share anonymised alerts', type: 'Reporting' },
 ];
 
 interface NavbarProps {
@@ -55,6 +55,8 @@ interface NavbarProps {
   openQuickScanModal: () => void;
   incidents?: IncidentRecord[];
   onSelectIncident?: (incident: IncidentRecord) => void;
+  authSession?: HelpCenterSessionInfo | null;
+  onLogout?: () => void;
 }
 
 type SearchResultEntry =
@@ -72,6 +74,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   openQuickScanModal,
   incidents = [],
   onSelectIncident,
+  authSession,
+  onLogout,
 }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -85,6 +89,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const userInitials = useMemo(() => {
+    const label = authSession?.displayName || authSession?.email || 'FS';
+    const parts = label.trim().split(/[\s@._-]+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return label.slice(0, 2).toUpperCase() || 'FS';
+  }, [authSession]);
 
   const moduleTitles: Record<string, string> = {
     dashboard: 'Threat Intelligence Overview',
@@ -100,7 +113,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     help: 'Help Center & Support',
     videos: 'Scam Awareness Video Library',
     protection: 'Real-Time Protection Center',
-    'report-fraud': 'Report Cyber Fraud & Community Awareness',
   };
 
   const searchResults = useMemo(() => {
@@ -598,7 +610,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
 
-        {/* Demo Profile Menu */}
+        {/* User Account & Logout Menu */}
         <div className="relative">
           <button
             type="button"
@@ -607,35 +619,37 @@ export const Navbar: React.FC<NavbarProps> = ({
               setShowNotifications(false);
               setDesktopDropdownOpen(false);
             }}
-            aria-label="Open analyst profile menu"
+            aria-label="Open account menu"
             className="flex h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 lg:h-auto lg:w-auto items-center justify-center lg:justify-start gap-2 rounded-lg border border-slate-800 bg-[#0c1427] lg:px-2.5 lg:py-1.5 text-xs text-slate-300 hover:border-slate-700 hover:text-white transition-all cursor-pointer"
           >
             <div className="h-5 w-5 rounded-full bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
-              SA
+              {userInitials}
             </div>
-            <span className="hidden lg:inline font-medium text-[11px]">SecOps Lead</span>
+            <span className="hidden lg:inline font-medium text-[11px] max-w-[120px] truncate">
+              {authSession?.displayName || authSession?.email || 'Account'}
+            </span>
           </button>
 
           {showProfileMenu && (
-            <div className="fixed left-2.5 right-2.5 top-[3.75rem] max-h-[calc(100dvh-4.5rem)] overflow-y-auto sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-64 sm:max-h-[80dvh] rounded-xl border border-slate-800 bg-[#0c1427] shadow-2xl p-3.5 backdrop-blur-2xl z-50 space-y-3 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-center gap-3 pb-2 border-b border-slate-800">
-                <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center font-bold text-white text-xs">
-                  SA
+            <div className="fixed left-2.5 right-2.5 top-[3.75rem] max-h-[calc(100dvh-4.5rem)] overflow-y-auto sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-68 sm:max-h-[80dvh] rounded-xl border border-slate-800 bg-[#0c1427] shadow-2xl p-3.5 backdrop-blur-2xl z-50 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-center gap-3 pb-2 border-b border-slate-800 min-w-0">
+                <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center font-bold text-white text-xs shrink-0">
+                  {userInitials}
                 </div>
-                <div>
-                  <div className="text-xs font-bold text-white">Security Analyst Demo</div>
-                  <div className="text-[10px] text-cyan-400 font-mono">Clearance: DEFCON-1</div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">
+                    {authSession?.displayName || 'FinShield Analyst'}
+                  </div>
+                  <div className="text-[10px] text-cyan-400 font-mono truncate">
+                    {authSession?.email || 'Authenticated Session'}
+                  </div>
                 </div>
               </div>
 
               <div className="space-y-1 text-[11px] text-slate-400 font-mono">
                 <div className="flex justify-between">
                   <span>Session:</span>
-                  <span className="text-slate-200">Authenticated</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Scope:</span>
-                  <span className="text-purple-300">Hackathon Sandbox</span>
+                  <span className="text-emerald-300">Authenticated</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Defense Engine:</span>
@@ -643,7 +657,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-800">
+              <div className="pt-2 border-t border-slate-800 space-y-2">
+                {onLogout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      onLogout();
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/40 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-900/50 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out / Logout</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
@@ -658,6 +686,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           )}
         </div>
+
+        {onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Sign out of FinShield AI"
+            title="Logout"
+            className="hidden sm:flex h-9 items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0c1427] px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:border-rose-500/40 hover:text-rose-200 transition-colors cursor-pointer shrink-0"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Logout</span>
+          </button>
+        )}
 
         {/* Quick Scan CTA */}
         <button
