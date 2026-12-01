@@ -4,10 +4,14 @@ import {
   UpiFraudDatabaseEntry,
   UpiQrParsedDetails,
 } from '../types';
+import type { AppLanguage } from '../i18n/types';
 import {
   isValidUpiOrMobileTarget,
   normalizeIndianMobileTarget,
 } from './securePayRiskLogic';
+
+const engL = (lang: AppLanguage, enText: string, knText: string, hiText: string) =>
+  lang === 'kn' ? knText : lang === 'hi' ? hiText : enText;
 
 const REPORTED_UPI_DB_KEY = 'finshield_reported_upi_db_v1';
 const SECURE_PAY_TXNS_KEY = 'finshield_secure_pay_txns_v1';
@@ -119,6 +123,60 @@ export const MOBILE_PSP_HANDLE_OPTIONS = [
   { handle: 'paytm', label: '@paytm (Paytm)' },
 ];
 
+export function getMobilePspHandleOptions(language: AppLanguage = 'en') {
+  return [
+    {
+      handle: 'upi',
+      label: engL(
+        language,
+        '@upi (Universal NPCI Number Mapper)',
+        '@upi (ಸಾರ್ವತ್ರಿಕ NPCI ಸಂಖ್ಯೆ ಮ್ಯಾಪರ್)',
+        '@upi (सार्वभौमिक NPCI नंबर मैपर)'
+      ),
+    },
+    {
+      handle: 'ybl',
+      label: engL(
+        language,
+        '@ybl (PhonePe / Yes Bank)',
+        '@ybl (PhonePe / ಯೆಸ್ ಬ್ಯಾಂಕ್)',
+        '@ybl (PhonePe / यस बैंक)'
+      ),
+    },
+    {
+      handle: 'okaxis',
+      label: engL(
+        language,
+        '@okaxis (Google Pay / Axis)',
+        '@okaxis (Google Pay / ಆಕ್ಸಿಸ್)',
+        '@okaxis (Google Pay / एक्सिस)'
+      ),
+    },
+    {
+      handle: 'okicici',
+      label: engL(
+        language,
+        '@okicici (Google Pay / ICICI)',
+        '@okicici (Google Pay / ICICI)',
+        '@okicici (Google Pay / ICICI)'
+      ),
+    },
+    {
+      handle: 'oksbi',
+      label: engL(
+        language,
+        '@oksbi (Google Pay / SBI)',
+        '@oksbi (Google Pay / SBI)',
+        '@oksbi (Google Pay / SBI)'
+      ),
+    },
+    {
+      handle: 'paytm',
+      label: '@paytm (Paytm)',
+    },
+  ];
+}
+
 export const SAMPLE_UPI_QR_PRESETS = [
   {
     id: 'qr-safe-merchant',
@@ -139,6 +197,46 @@ export const SAMPLE_UPI_QR_PRESETS = [
     uri: 'upi://pay?pa=kyc.update.sbi@okaxis&pn=SBI%20KYC%20Helpdesk&am=4999&cu=INR&tn=Urgent%20KYC%20verification%20penalty%20avoid%20block&tr=KYCBLOCK99&mode=02',
   },
 ];
+
+export function getSampleUpiQrPresets(language: AppLanguage = 'en') {
+  return [
+    {
+      ...SAMPLE_UPI_QR_PRESETS[0],
+      label: engL(
+        language,
+        'Retail Cafe Merchant QR',
+        'ರಿಟೇಲ್ ಕೆಫೆ ವ್ಯಾಪಾರಿ QR',
+        'रिटेल कैफ़े मर्चेंट QR'
+      ),
+      badge: engL(
+        language,
+        'Safe / Low Risk Test',
+        'ಸುರಕ್ಷಿತ / ಕಡಿಮೆ ಅಪಾಯದ ಪರೀಕ್ಷೆ',
+        'सुरक्षित / कम जोखिम परीक्षण'
+      ),
+    },
+    {
+      ...SAMPLE_UPI_QR_PRESETS[1],
+      label: engL(
+        language,
+        'Unverified Advance Deposit QR',
+        'ಪರಿಶೀಲಿಸದ ಮುಂಗಡ ಠೇವಣಿ QR',
+        'असत्यापित अग्रिम जमा QR'
+      ),
+      badge: engL(language, 'Suspicious Test', 'ಅನುಮಾನಾಸ್ಪದ ಪರೀಕ್ಷೆ', 'संदिग्ध परीक्षण'),
+    },
+    {
+      ...SAMPLE_UPI_QR_PRESETS[2],
+      label: engL(
+        language,
+        'Reported Scam Collect QR',
+        'ವರದಿಯಾದ ವಂಚನೆ ಕಲೆಕ್ಟ್ QR',
+        'रिपोर्ट किया गया घोटाला कलेक्ट QR'
+      ),
+      badge: engL(language, 'High Risk Test', 'ಹೆಚ್ಚಿನ ಅಪಾಯದ ಪರೀಕ್ಷೆ', 'उच्च जोखिम परीक्षण'),
+    },
+  ];
+}
 
 const UPI_VPA_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9.-]{2,64}$/;
 
@@ -171,11 +269,20 @@ export function isKnownNpciHandle(upiId: string): boolean {
  */
 export function parseUpiQrString(
   rawText: string,
-  source: UpiQrParsedDetails['source'] = 'qr_uri'
+  source: UpiQrParsedDetails['source'] = 'qr_uri',
+  language: AppLanguage = 'en'
 ): { ok: true; data: UpiQrParsedDetails } | { ok: false; error: string } {
   const trimmed = rawText.trim();
   if (!trimmed) {
-    return { ok: false, error: 'Scanned payload is empty.' };
+    return {
+      ok: false,
+      error: engL(
+        language,
+        'Scanned payload is empty.',
+        'ಸ್ಕ್ಯಾನ್ ಮಾಡಿದ ಮಾಹಿತಿ ಖಾಲಿಯಾಗಿದೆ.',
+        'स्कैन किया गया पेलोड खाली है।'
+      ),
+    };
   }
 
   // Case 1: Standard NPCI upi://pay?... URI
@@ -188,7 +295,12 @@ export function parseUpiQrString(
       if (!pa || (!isValidUpiId(pa) && !mobilePa)) {
         return {
           ok: false,
-          error: 'QR code contains a UPI link, but the recipient UPI ID (pa) is missing or malformed.',
+          error: engL(
+            language,
+            'QR code contains a UPI link, but the recipient UPI ID (pa) is missing or malformed.',
+            'QR ಕೋಡ್‌ನಲ್ಲಿ UPI ಲಿಂಕ್ ಇದೆ, ಆದರೆ ಸ್ವೀಕರಿಸುವವರ UPI ID (pa) ಕಾಣೆಯಾಗಿದೆ ಅಥವಾ ತಪ್ಪಾಗಿದೆ.',
+            'QR कोड में UPI लिंक है, लेकिन प्राप्तकर्ता UPI ID (pa) गायब या गलत है।'
+          ),
         };
       }
 
@@ -214,7 +326,15 @@ export function parseUpiQrString(
         },
       };
     } catch {
-      return { ok: false, error: 'Unable to parse UPI QR parameters.' };
+      return {
+        ok: false,
+        error: engL(
+          language,
+          'Unable to parse UPI QR parameters.',
+          'UPI QR ವಿವರಗಳನ್ನು ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+          'UPI QR पैरामीटर पार्स करने में असमर्थ।'
+        ),
+      };
     }
   }
 
@@ -222,8 +342,12 @@ export function parseUpiQrString(
   if (/^https?:\/\//i.test(trimmed) || /^javascript:/i.test(trimmed) || /^data:/i.test(trimmed)) {
     return {
       ok: false,
-      error:
+      error: engL(
+        language,
         'This QR code points to a web link rather than an official UPI payment address (upi://pay). Do not open unknown payment links.',
+        'ಈ QR ಕೋಡ್ ಅಧಿಕೃತ UPI ವಿಳಾಸದ ಬದಲು ವೆಬ್ ಲಿಂಕ್‌ಗೆ ನಿರ್ದೇಶಿಸುತ್ತದೆ. ಅಜ್ಞಾತ ಪಾವತಿ ಲಿಂಕ್‌ಗಳನ್ನು ತೆರೆಯಬೇಡಿ.',
+        'यह QR कोड आधिकारिक UPI पते (upi://pay) के बजाय वेब लिंक की ओर ले जाता है। अज्ञात भुगतान लिंक न खोलें।'
+      ),
     };
   }
 
@@ -259,7 +383,12 @@ export function parseUpiQrString(
 
   return {
     ok: false,
-    error: 'QR code does not contain a valid UPI payment payload, VPA (name@bank), or 10-digit mobile number.',
+    error: engL(
+      language,
+      'QR code does not contain a valid UPI payment payload, VPA (name@bank), or 10-digit mobile number.',
+      'QR ಕೋಡ್‌ನಲ್ಲಿ ಮಾನ್ಯವಾದ UPI ಪಾವತಿ ಮಾಹಿತಿ, VPA (name@bank), ಅಥವಾ 10-ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಇಲ್ಲ.',
+      'QR कोड में मान्य UPI भुगतान विवरण, VPA (name@bank), या 10-अंकीय मोबाइल नंबर नहीं है।'
+    ),
   };
 }
 
@@ -377,7 +506,10 @@ export interface ConstructUpiPayUriParams {
  * deep-linking to supported UPI apps on mobile devices.
  * Throws if 'pa' or 'am' fails validation; never includes sensitive credentials.
  */
-export function constructUpiPayUri(params: ConstructUpiPayUriParams): string {
+export function constructUpiPayUri(
+  params: ConstructUpiPayUriParams,
+  language: AppLanguage = 'en'
+): string {
   const rawInput = typeof params.pa === 'string' ? params.pa.trim() : '';
   const mobile = normalizeIndianMobileTarget(rawInput);
   const preferredHandle =
@@ -394,14 +526,24 @@ export function constructUpiPayUri(params: ConstructUpiPayUriParams): string {
 
   if (!cleanVpa || !isValidUpiId(cleanVpa)) {
     throw new Error(
-      'Cannot construct upi://pay URI: recipient UPI ID (pa) or 10-digit mobile number is missing or invalid.'
+      engL(
+        language,
+        'Cannot construct upi://pay URI: recipient UPI ID (pa) or 10-digit mobile number is missing or invalid.',
+        'upi://pay URI ರಚಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: ಸ್ವೀಕರಿಸುವವರ UPI ID ಅಥವಾ 10-ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಅಮಾನ್ಯವಾಗಿದೆ.',
+        'upi://pay URI नहीं बनाया जा सकता: प्राप्तकर्ता UPI ID या 10-अंकीय मोबाइल नंबर गायब या अमान्य है।'
+      )
     );
   }
 
   const numericAmount = Number(params.am);
   if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 10000000) {
     throw new Error(
-      'Cannot construct upi://pay URI: payment amount (am) must be between ₹1 and ₹1,00,00,000.'
+      engL(
+        language,
+        'Cannot construct upi://pay URI: payment amount (am) must be between ₹1 and ₹1,00,00,000.',
+        'upi://pay URI ರಚಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: ಪಾವತಿ ಮೊತ್ತವು ₹1 ಮತ್ತು ₹1,00,00,000 ನಡುವೆ ಇರಬೇಕು.',
+        'upi://pay URI नहीं बनाया जा सकता: भुगतान राशि ₹1 और ₹1,00,00,000 के बीच होनी चाहिए।'
+      )
     );
   }
 
@@ -446,14 +588,17 @@ export function constructUpiPayUri(params: ConstructUpiPayUriParams): string {
  * Validates and builds a strict NPCI-compatible upi://pay URI result object
  * with detailed field metadata for QR generation and deep-linking.
  */
-export function buildValidatedUpiPaymentUri(params: {
-  upiId: string;
-  preferredPspHandle?: string;
-  recipientName?: string;
-  amount: number;
-  transactionNote?: string;
-  transactionRef?: string;
-}): ValidatedUpiUriResult | { ok: false; error: string } {
+export function buildValidatedUpiPaymentUri(
+  params: {
+    upiId: string;
+    preferredPspHandle?: string;
+    recipientName?: string;
+    amount: number;
+    transactionNote?: string;
+    transactionRef?: string;
+  },
+  language: AppLanguage = 'en'
+): ValidatedUpiUriResult | { ok: false; error: string } {
   try {
     const rawInput = typeof params.upiId === 'string' ? params.upiId.trim() : '';
     const mobile = normalizeIndianMobileTarget(rawInput);
@@ -463,15 +608,18 @@ export function buildValidatedUpiPaymentUri(params: {
         ? params.preferredPspHandle.trim().toLowerCase()
         : 'upi';
 
-    const uri = constructUpiPayUri({
-      pa: rawInput,
-      pn: params.recipientName,
-      am: params.amount,
-      cu: 'INR',
-      tn: params.transactionNote,
-      tr: params.transactionRef,
-      preferredPspHandle: preferredHandle,
-    });
+    const uri = constructUpiPayUri(
+      {
+        pa: rawInput,
+        pn: params.recipientName,
+        am: params.amount,
+        cu: 'INR',
+        tn: params.transactionNote,
+        tr: params.transactionRef,
+        preferredPspHandle: preferredHandle,
+      },
+      language
+    );
 
     const queryString = uri.slice('upi://pay?'.length);
     const cleanVpa = isValidUpiId(rawInput) ? rawInput : `${mobile}@${preferredHandle}`;
@@ -507,7 +655,12 @@ export function buildValidatedUpiPaymentUri(params: {
       ok: false,
       error:
         err?.message ||
-        'Cannot generate UPI payment URI: confirmed recipient UPI ID or amount is invalid.',
+        engL(
+          language,
+          'Cannot generate UPI payment URI: confirmed recipient UPI ID or amount is invalid.',
+          'UPI ಪಾವತಿ URI ರಚಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: ಸ್ವೀಕರಿಸುವವರ UPI ID ಅಥವಾ ಮೊತ್ತ ಅಮಾನ್ಯವಾಗಿದೆ.',
+          'UPI भुगतान URI जनरेट नहीं हो सकी: प्राप्तकर्ता UPI ID या राशि अमान्य है।'
+        ),
     };
   }
 }
@@ -517,7 +670,8 @@ export function buildValidatedUpiPaymentUri(params: {
  */
 export function buildSupportedUpiAppLinks(
   validated: ValidatedUpiUriResult,
-  platform: UpiIntentDeviceInfo['platform']
+  platform: UpiIntentDeviceInfo['platform'],
+  language: AppLanguage = 'en'
 ): SupportedUpiAppLink[] {
   const qs = validated.queryString;
   const isAndroid = platform === 'android';
@@ -526,9 +680,19 @@ export function buildSupportedUpiAppLinks(
   return [
     {
       id: 'generic',
-      label: 'All Installed UPI Apps',
-      shortTag: 'Android Chooser',
-      description: 'Opens installed GPay, PhonePe, Paytm, BHIM & bank UPI apps',
+      label: engL(
+        language,
+        'All Installed UPI Apps',
+        'ಎಲ್ಲಾ ಇನ್‌ಸ್ಟಾಲ್ ಆದ UPI ಆ್ಯಪ್‌ಗಳು',
+        'सभी इंस्टॉल किए गए UPI ऐप'
+      ),
+      shortTag: engL(language, 'Android Chooser', 'Android ಆಯ್ಕೆಗಾರ', 'Android चयनकर्ता'),
+      description: engL(
+        language,
+        'Opens installed GPay, PhonePe, Paytm, BHIM & bank UPI apps',
+        'ಇನ್‌ಸ್ಟಾಲ್ ಆಗಿರುವ GPay, PhonePe, Paytm, BHIM ಮತ್ತು ಬ್ಯಾಂಕ್ UPI ಆ್ಯಪ್‌ಗಳನ್ನು ತೆರೆಯುತ್ತದೆ',
+        'इंस्टॉल किए गए GPay, PhonePe, Paytm, BHIM और बैंक UPI ऐप खोलता है'
+      ),
       uri: validated.uri,
       supportedOnPlatform: isAndroid,
     },
@@ -536,7 +700,12 @@ export function buildSupportedUpiAppLinks(
       id: 'gpay',
       label: 'Google Pay',
       shortTag: 'GPay',
-      description: 'Direct Google Pay intent with recipient & amount prefilled',
+      description: engL(
+        language,
+        'Direct Google Pay intent with recipient & amount prefilled',
+        'ಸ್ವೀಕರಿಸುವವರು ಮತ್ತು ಮೊತ್ತದೊಂದಿಗೆ ನೇರ Google Pay ಇಂಟೆಂಟ್',
+        'प्राप्तकर्ता और राशि पहले से भरे हुए सीधा Google Pay इंटेंट'
+      ),
       uri: isIOS ? `gpay://upi/pay?${qs}` : `tez://upi/pay?${qs}`,
       supportedOnPlatform: isAndroid || isIOS,
     },
@@ -544,7 +713,12 @@ export function buildSupportedUpiAppLinks(
       id: 'phonepe',
       label: 'PhonePe',
       shortTag: 'PhonePe',
-      description: 'Direct PhonePe intent with recipient & amount prefilled',
+      description: engL(
+        language,
+        'Direct PhonePe intent with recipient & amount prefilled',
+        'ಸ್ವೀಕರಿಸುವವರು ಮತ್ತು ಮೊತ್ತದೊಂದಿಗೆ ನೇರ PhonePe ಇಂಟೆಂಟ್',
+        'प्राप्तकर्ता और राशि पहले से भरे हुए सीधा PhonePe इंटेंट'
+      ),
       uri: `phonepe://pay?${qs}`,
       supportedOnPlatform: isAndroid || isIOS,
     },
@@ -552,7 +726,12 @@ export function buildSupportedUpiAppLinks(
       id: 'paytm',
       label: 'Paytm',
       shortTag: 'Paytm',
-      description: 'Direct Paytm intent with recipient & amount prefilled',
+      description: engL(
+        language,
+        'Direct Paytm intent with recipient & amount prefilled',
+        'ಸ್ವೀಕರಿಸುವವರು ಮತ್ತು ಮೊತ್ತದೊಂದಿಗೆ ನೇರ Paytm ಇಂಟೆಂಟ್',
+        'प्राप्तकर्ता और राशि पहले से भरे हुए सीधा Paytm इंटेंट'
+      ),
       uri: `paytmmp://pay?${qs}`,
       supportedOnPlatform: isAndroid || isIOS,
     },
@@ -578,16 +757,20 @@ export function buildSafeUpiDeepLink(params: {
 /**
  * Detects whether the current browser is Android, iOS, or Desktop and whether it is inside an iframe.
  */
-export function detectUpiIntentDevice(): UpiIntentDeviceInfo {
+export function detectUpiIntentDevice(language: AppLanguage = 'en'): UpiIntentDeviceInfo {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return {
       platform: 'desktop',
       isMobile: false,
       supportsDirectUpiIntent: false,
       isInIframe: false,
-      label: 'Desktop Browser',
-      unsupportedReason:
+      label: engL(language, 'Desktop Browser', 'ಡೆಸ್ಕ್‌ಟಾಪ್ ಬ್ರೌಸರ್', 'डेस्कटॉप ब्राउज़र'),
+      unsupportedReason: engL(
+        language,
         'Desktop browsers cannot directly open mobile UPI apps. Use the Secure Mobile Handoff QR or Direct UPI QR to pay from your phone.',
+        'ಡೆಸ್ಕ್‌ಟಾಪ್ ಬ್ರೌಸರ್‌ಗಳು ಮೊಬೈಲ್ UPI ಆ್ಯಪ್‌ಗಳನ್ನು ನೇರವಾಗಿ ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ. ನಿಮ್ಮ ಫೋನ್‌ನಿಂದ ಪಾವತಿಸಲು ನೇರ UPI QR ಅಥವಾ ಹ್ಯಾಂಡ್‌ಆಫ್ ಲಿಂಕ್ ಬಳಸಿ.',
+        'डेस्कटॉप ब्राउज़र सीधे मोबाइल UPI ऐप नहीं खोल सकते। फ़ोन से भुगतान करने के लिए मोबाइल हैंडऑफ़ लिंक या डायनामिक UPI QR का उपयोग करें।'
+      ),
     };
   }
 
@@ -610,7 +793,7 @@ export function detectUpiIntentDevice(): UpiIntentDeviceInfo {
       isMobile: true,
       supportsDirectUpiIntent: true,
       isInIframe,
-      label: 'Android Mobile Browser',
+      label: engL(language, 'Android Mobile Browser', 'Android ಮೊಬೈಲ್ ಬ್ರೌಸರ್', 'Android मोबाइल ब्राउज़र'),
     };
   }
 
@@ -620,9 +803,13 @@ export function detectUpiIntentDevice(): UpiIntentDeviceInfo {
       isMobile: true,
       supportsDirectUpiIntent: true,
       isInIframe,
-      label: 'iOS Mobile Browser',
-      unsupportedReason:
+      label: engL(language, 'iOS Mobile Browser', 'iOS ಮೊಬೈಲ್ ಬ್ರೌಸರ್', 'iOS मोबाइल ब्राउज़र'),
+      unsupportedReason: engL(
+        language,
         'iOS Safari/Chrome restricts generic upi://pay links, so choose a specific app button (Google Pay, PhonePe, or Paytm) or scan/copy the UPI details into your payment app.',
+        'iOS Safari/Chrome ಸಾಮಾನ್ಯ upi://pay ಲಿಂಕ್‌ಗಳನ್ನು ನಿರ್ಬಂಧಿಸುತ್ತದೆ, ಆದ್ದರಿಂದ ನಿರ್ದಿಷ್ಟ ಆ್ಯಪ್ ಬಟನ್ (Google Pay, PhonePe, ಅಥವಾ Paytm) ಆಯ್ಕೆಮಾಡಿ.',
+        'iOS Safari/Chrome सामान्य upi://pay लिंक को सीमित करता है, इसलिए Google Pay, PhonePe या Paytm बटन चुनें या UPI विवरण कॉपी करें।'
+      ),
     };
   }
 
@@ -631,9 +818,13 @@ export function detectUpiIntentDevice(): UpiIntentDeviceInfo {
     isMobile: false,
     supportsDirectUpiIntent: false,
     isInIframe,
-    label: 'Desktop / Laptop Browser',
-    unsupportedReason:
+    label: engL(language, 'Desktop / Laptop Browser', 'ಡೆಸ್ಕ್‌ಟಾಪ್ / ಲ್ಯಾಪ್‌ಟಾಪ್ ಬ್ರೌಸರ್', 'डेस्कटॉप / लैपटॉप ब्राउज़र'),
+    unsupportedReason: engL(
+      language,
       'A laptop browser cannot directly open a payment app on your phone. Use the Secure Mobile Handoff Session QR below on your phone, scan the Direct UPI QR inside your payment app, or test separately via Cashfree Sandbox.',
+      'ಲ್ಯಾಪ್‌ಟಾಪ್ ಬ್ರೌಸರ್ ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲಿರುವ ಪಾವತಿ ಆ್ಯಪ್ ಅನ್ನು ನೇರವಾಗಿ ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ. ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲಿ ನೇರ UPI QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಅಥವಾ ಹ್ಯಾಂಡ್‌ಆಫ್ ಲಿಂಕ್ ಬಳಸಿ.',
+      'लैपटॉप ब्राउज़र आपके फ़ोन पर भुगतान ऐप सीधे नहीं खोल सकता। अपने फ़ोन से नीचे दिए गए मोबाइल हैंडऑफ़ लिंक या डायनामिक UPI QR का उपयोग करें।'
+    ),
   };
 }
 

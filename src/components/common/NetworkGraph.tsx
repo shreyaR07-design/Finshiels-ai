@@ -264,7 +264,7 @@ export const NetworkGraph: React.FC = () => {
               <g
                 key={node.id}
                 className="cursor-pointer"
-                onClick={() => setSelectedNode(node)}
+                onClick={() => setSelectedNodeId(node.id)}
               >
                 {/* Outer halo if selected */}
                 {isSelected && (
@@ -321,7 +321,7 @@ export const NetworkGraph: React.FC = () => {
             <button
               key={node.id}
               type="button"
-              onClick={() => setSelectedNode(node)}
+              onClick={() => setSelectedNodeId(node.id)}
               className={`min-h-[38px] px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
                 isSelected
                   ? 'border-cyan-400 bg-cyan-950/80 text-white'

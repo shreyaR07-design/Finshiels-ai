@@ -25,6 +25,7 @@ import {
   Upload,
   Camera,
   Image as ImageIcon,
+  FileAudio,
   X,
 } from 'lucide-react';
 import {
@@ -240,6 +241,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     mimeType: string;
     name: string;
   } | null>(null);
+  const [uploadedAudioMeta, setUploadedAudioMeta] = useState<{
+    fileName?: string;
+    modelName?: string;
+    transcript: string;
+  } | null>(null);
+  const [audioStatusMsg, setAudioStatusMsg] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -571,6 +578,8 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   const handleLoadSample = (sample: (typeof SAMPLE_MESSAGES)[number]) => {
     setInputText(sample.text);
     setContextType(sample.channel);
+    setUploadedAudioMeta(null);
+    setAudioStatusMsg(null);
     setResult(null);
     setActiveHistoryId(null);
     setErrorMsg(null);
@@ -581,6 +590,8 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   const handleClear = () => {
     setInputText('');
     setAttachedImage(null);
+    setUploadedAudioMeta(null);
+    setAudioStatusMsg(null);
     stopCameraStream();
     setCameraError(null);
     setResult(null);
@@ -592,6 +603,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
 
   const handleSelectHistoryEntry = (entry: ScamScanHistoryEntry) => {
     setInputText(entry.messageText);
+    setUploadedAudioMeta(
+      entry.channel === 'Voice Call / Audio'
+        ? { transcript: entry.messageText, modelName: entry.result.modelName }
+        : null
+    );
+    setAudioStatusMsg(null);
     const matchingChannel = CHANNEL_OPTIONS.find((ch) => ch === entry.channel);
     if (matchingChannel) {
       setContextType(matchingChannel);
@@ -816,6 +833,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               value={inputText}
               onChange={(e) => {
                 setInputText(e.target.value);
+                if (!e.target.value.trim()) setUploadedAudioMeta(null);
                 if (validationError) setValidationError(null);
                 if (errorMsg) setErrorMsg(null);
                 if (result) setResult(null);
@@ -943,6 +961,49 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             </div>
           )}
 
+          {audioStatusMsg && (
+            <div className="rounded-xl border border-cyan-500/35 bg-cyan-950/25 px-4 py-3 text-xs sm:text-sm text-cyan-200 flex items-center gap-2.5">
+              <RefreshCw className="h-4 w-4 text-cyan-400 animate-spin shrink-0" />
+              <span>{audioStatusMsg}</span>
+            </div>
+          )}
+
+          {uploadedAudioMeta && !audioStatusMsg && (
+            <div className="rounded-xl border border-purple-500/35 bg-[#060c1d] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="rounded-lg bg-purple-500/15 border border-purple-500/30 p-2 text-purple-300 shrink-0">
+                  <FileAudio className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-mono text-purple-300 font-bold flex flex-wrap items-center gap-1.5">
+                    <span>
+                      {L(
+                        'Uploaded Audio Transcript',
+                        'ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಆಡಿಯೋ ಪ್ರತಿಲೇಖನ',
+                        'अपलोड किया गया ऑडियो ट्रांसक्रिप्ट'
+                      )}
+                    </span>
+                    {uploadedAudioMeta.fileName && (
+                      <span className="truncate text-slate-300">· {uploadedAudioMeta.fileName}</span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5 truncate">
+                    {uploadedAudioMeta.modelName || L('Speech-to-Text Engine', 'ಧ್ವನಿ-ಪಠ್ಯ ಎಂಜಿನ್', 'स्पीच-टू-टेक्स्ट इंजन')}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUploadedAudioMeta(null)}
+                disabled={loading}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:text-rose-300 hover:border-rose-500/40 cursor-pointer self-start sm:self-center"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>{t('common.remove')}</span>
+              </button>
+            </div>
+          )}
+
           {/* Scan Actions */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
             <div className="text-xs sm:text-sm text-slate-400 flex items-center gap-2">
@@ -981,13 +1042,48 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 label={t('scamDetection.recordVoice')}
                 allowFileUpload
                 disabled={loading}
+                onStatusChange={(st) => {
+                  if (st.phase === 'processing' || st.phase === 'requesting') {
+                    setAudioStatusMsg(
+                      st.message ||
+                        L('Processing audio clip...', 'ಆಡಿಯೋ ಕ್ಲಿಪ್ ಪ್ರಕ್ರಿಯೆಗೊಳಿಸಲಾಗುತ್ತಿದೆ...', 'ऑडियो क्लिप प्रोसेस हो रही है...')
+                    );
+                    setValidationError(null);
+                    setErrorMsg(null);
+                  } else {
+                    setAudioStatusMsg(null);
+                  }
+                }}
                 onTranscript={(text, meta) => {
-                  setInputText((prev) => (prev.trim() ? `${prev.trim()}\n${text}` : text));
-                  setContextType('Voice Call / Audio');
+                  setAudioStatusMsg(null);
                   setValidationError(null);
                   setErrorMsg(null);
-                  setResult(null);
                   setActiveHistoryId(null);
+                  if (meta?.source === 'upload') {
+                    setInputText(text);
+                    setContextType('Voice Call / Audio');
+                    setUploadedAudioMeta({
+                      fileName: meta.fileName,
+                      modelName: meta.modelName,
+                      transcript: text,
+                    });
+                    setResult(null);
+                    addToast({
+                      type: 'success',
+                      title: L('Audio Clip Transcribed', 'ಆಡಿಯೋ ಕ್ಲಿಪ್ ಪ್ರತಿಲೇಖನ ಪೂರ್ಣಗೊಂಡಿದೆ', 'ऑडियो क्लिप ट्रांसक्राइब हो गई'),
+                      message: L(
+                        `Transcribed via ${meta?.modelName || 'speech engine'}. Running scam detection...`,
+                        `${meta?.modelName || 'ಧ್ವನಿ ಎಂಜಿನ್'} ಮೂಲಕ ಪ್ರತಿಲೇಖನಗೊಂಡಿದೆ. ವಂಚನೆ ಪತ್ತೆಹಚ್ಚುವಿಕೆ ಪ್ರಾರಂಭವಾಗಿದೆ...`,
+                        `${meta?.modelName || 'स्पीच इंजन'} द्वारा ट्रांसक्राइब किया गया। घोटाला जांच शुरू की जा रही है...`
+                      ),
+                    });
+                    void runAnalysis(text, 'Voice Call / Audio', attachedImage);
+                    return;
+                  }
+
+                  setInputText((prev) => (prev.trim() ? `${prev.trim()}\n${text}` : text));
+                  setContextType('Voice Call / Audio');
+                  setResult(null);
                   addToast({
                     type: 'success',
                     title: L('Speech Transcribed', 'ಧ್ವನಿಯನ್ನು ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಲಾಗಿದೆ', 'ऑडियो को टेक्स्ट में बदला गया'),
@@ -999,6 +1095,8 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   });
                 }}
                 onError={(msg) => {
+                  setAudioStatusMsg(null);
+                  setUploadedAudioMeta(null);
                   setValidationError(msg);
                   addToast({
                     type: 'warning',
@@ -1011,7 +1109,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               <button
                 type="button"
                 onClick={handleClear}
-                disabled={loading || (!inputText && !attachedImage && !result && !errorMsg && !validationError)}
+                disabled={loading || (!inputText && !attachedImage && !uploadedAudioMeta && !result && !errorMsg && !validationError)}
                 className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-800 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:border-slate-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Trash2 className="h-4 w-4" />
@@ -1319,11 +1417,17 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                                 'ಚಿತ್ರದಿಂದ ಪಡೆದ ಪಠ್ಯ (ಎಚ್ಚರಿಕೆ ಪದಗಳು ಹೈಲೈಟ್ ಆಗಿವೆ):',
                                 'छवि से निकाला गया टेक्स्ट (चिह्नित वाक्यांश हाइलाइट):'
                               )
-                            : L(
-                                'Inspected Message (Flagged Phrases Highlighted):',
-                                'ಪರಿಶೀಲಿಸಿದ ಸಂದೇಶ (ಎಚ್ಚರಿಕೆ ಪದಗಳು ಹೈಲೈಟ್ ಆಗಿವೆ):',
-                                'जांचा गया संदेश (चिह्नित वाक्यांश हाइलाइट):'
-                              )}
+                            : uploadedAudioMeta || contextType === 'Voice Call / Audio'
+                              ? L(
+                                  'Detected Audio Transcript (Flagged Phrases Highlighted):',
+                                  'ಪತ್ತೆಯಾದ ಆಡಿಯೋ ಪ್ರತಿಲೇಖನ (ಎಚ್ಚರಿಕೆ ಪದಗಳು ಹೈಲೈಟ್ ಆಗಿವೆ):',
+                                  'पता चला ऑडियो ट्रांसक्रिप्ट (चिह्नित वाक्यांश हाइलाइट):'
+                                )
+                              : L(
+                                  'Inspected Message (Flagged Phrases Highlighted):',
+                                  'ಪರಿಶೀಲಿಸಿದ ಸಂದೇಶ (ಎಚ್ಚರಿಕೆ ಪದಗಳು ಹೈಲೈಟ್ ಆಗಿವೆ):',
+                                  'जांचा गया संदेश (चिह्नित वाक्यांश हाइलाइट):'
+                                )}
                         </span>
                         {highlightPhrases.length > 0 && (
                           <span className="text-[11px] font-mono text-slate-400">

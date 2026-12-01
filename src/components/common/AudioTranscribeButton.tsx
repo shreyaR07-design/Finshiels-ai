@@ -13,7 +13,10 @@ export interface VoiceStatusState {
 }
 
 interface AudioTranscribeButtonProps {
-  onTranscript: (text: string, meta?: { modelName?: string }) => void;
+  onTranscript: (
+    text: string,
+    meta?: { modelName?: string; source?: 'upload' | 'recording'; fileName?: string }
+  ) => void;
   onError?: (message: string) => void;
   onStatusChange?: (status: VoiceStatusState) => void;
   disabled?: boolean;
@@ -276,12 +279,16 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
 
     if (!combined) {
       reportError(
-        'No clear speech was detected. Please check your microphone and speak clearly before stopping.'
+        L(
+          'No clear speech was detected. Please check your microphone and speak clearly before stopping.',
+          'ಸ್ಪಷ್ಟ ಮಾತು ಪತ್ತೆಯಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮೈಕ್ರೊಫೋನ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತು ನಿಲ್ಲಿಸುವ ಮೊದಲು ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ.',
+          'कोई स्पष्ट आवाज़ नहीं मिली। कृपया अपना माइक्रोफ़ोन जांचें और रुकने से पहले स्पष्ट बोलें।'
+        )
       );
       return;
     }
 
-    onTranscript(combined, { modelName: 'Browser Web Speech API' });
+    onTranscript(combined, { modelName: 'Browser Web Speech API', source: 'recording' });
     emitStatus('idle');
   };
 
@@ -291,26 +298,73 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
     options: { isLiveRecording: boolean; fileName?: string; recordedMs?: number }
   ) => {
     if (options.isLiveRecording && typeof options.recordedMs === 'number' && options.recordedMs < 400) {
-      reportError('Recording was too brief. Speak for at least 1 second before stopping.');
+      reportError(
+        L(
+          'Recording was too brief. Speak for at least 1 second before stopping.',
+          'ರೆಕಾರ್ಡಿಂಗ್ ತುಂಬಾ ಚಿಕ್ಕದಾಗಿದೆ. ನಿಲ್ಲಿಸುವ ಮೊದಲು ಕನಿಷ್ಠ 1 ಸೆಕೆಂಡ್ ಮಾತನಾಡಿ.',
+          'रिकॉर्डिंग बहुत छोटी थी। रोकने से पहले कम से कम 1 सेकंड बोलें।'
+        )
+      );
       return;
     }
 
     const minBytes = options.isLiveRecording ? 512 : 128;
     if (blob.size < minBytes) {
-      reportError('Recording was too short or empty. Please speak for at least 1 second.');
+      reportError(
+        options.isLiveRecording
+          ? L(
+              'Recording was too short or empty. Please speak for at least 1 second.',
+              'ರೆಕಾರ್ಡಿಂಗ್ ತುಂಬಾ ಚಿಕ್ಕದಾಗಿದೆ ಅಥವಾ ಖಾಲಿಯಾಗಿದೆ. ಕನಿಷ್ಠ 1 ಸೆಕೆಂಡ್ ಮಾತನಾಡಿ.',
+              'रिकॉर्डिंग बहुत छोटी या खाली थी। कृपया कम से कम 1 सेकंड बोलें।'
+            )
+          : L(
+              'The uploaded audio file is empty or too short. Please choose a valid audio clip.',
+              'ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಆಡಿಯೋ ಫೈಲ್ ಖಾಲಿಯಾಗಿದೆ ಅಥವಾ ತುಂಬಾ ಚಿಕ್ಕದಾಗಿದೆ. ದಯವಿಟ್ಟು ಮಾನ್ಯ ಆಡಿಯೋ ಕ್ಲಿಪ್ ಆಯ್ಕೆಮಾಡಿ.',
+              'अपलोड की गई ऑडियो फ़ाइल खाली या बहुत छोटी है। कृपया एक मान्य ऑडियो क्लिप चुनें।'
+            )
+      );
       return;
     }
 
     if (blob.size > 10 * 1024 * 1024) {
-      reportError('Audio file exceeds the 10 MB limit. Please record or upload a shorter clip.');
+      reportError(
+        L(
+          'Audio file exceeds the 10 MB limit. Please record or upload a shorter clip.',
+          'ಆಡಿಯೋ ಫೈಲ್ 10 MB ಮಿತಿಯನ್ನು ಮೀರಿದೆ. ದಯವಿಟ್ಟು ಚಿಕ್ಕ ಕ್ಲಿಪ್ ರೆಕಾರ್ಡ್ ಮಾಡಿ ಅಥವಾ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+          'ऑडियो फ़ाइल 10 MB की सीमा से अधिक है। कृपया छोटी क्लिप रिकॉर्ड या अपलोड करें।'
+        )
+      );
       return;
     }
 
-    emitStatus('processing', { message: 'Processing audio clip...' });
+    let mimeType = inferAudioMimeType(options.fileName || '', blob.type || fallbackMime);
+    if (!mimeType) {
+      reportError(
+        L(
+          'Unsupported audio file format. Please upload MP3, WAV, M4A, WebM, OGG, AAC, or FLAC audio.',
+          'ಬೆಂಬಲಿತವಲ್ಲದ ಆಡಿಯೋ ಫೈಲ್ ಸ್ವರೂಪ. ದಯವಿಟ್ಟು MP3, WAV, M4A, WebM, OGG, AAC ಅಥವಾ FLAC ಆಡಿಯೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+          'असमर्थित ऑडियो फ़ाइल प्रारूप। कृपया MP3, WAV, M4A, WebM, OGG, AAC या FLAC ऑडियो अपलोड करें।'
+        )
+      );
+      return;
+    }
+
+    emitStatus('processing', {
+      message: options.isLiveRecording
+        ? L(
+            'Transcribing recorded audio...',
+            'ರೆಕಾರ್ಡ್ ಮಾಡಿದ ಆಡಿಯೋವನ್ನು ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಲಾಗುತ್ತಿದೆ...',
+            'रिकॉर्ड किए गए ऑडियो को टेक्स्ट में बदला जा रहा है...'
+          )
+        : L(
+            `Transcribing audio clip (${options.fileName || 'audio'})...`,
+            `ಆಡಿಯೋ ಕ್ಲಿಪ್ (${options.fileName || 'ಆಡಿಯೋ'}) ಅನ್ನು ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಲಾಗುತ್ತಿದೆ...`,
+            `ऑडियो क्लिप (${options.fileName || 'ऑडियो'}) को ट्रांसक्राइब किया जा रहा है...`
+          ),
+    });
     try {
       const arrayBuffer = await blob.arrayBuffer();
       let payloadBytes: Uint8Array = new Uint8Array(arrayBuffer);
-      let mimeType = inferAudioMimeType(options.fileName || '', blob.type || fallbackMime);
 
       const AudioCtx =
         window.AudioContext ||
@@ -321,11 +375,23 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
         try {
           const decoded = await audioCtx.decodeAudioData(arrayBuffer.slice(0));
           if (!decoded || decoded.duration < 0.2 || decoded.length === 0) {
-            reportError('No audible speech was captured. Please speak for at least 1 second and try again.');
+            reportError(
+              L(
+                'No audible speech was captured. Please upload or record a clip with audible speech.',
+                'ಕೇಳಿಸುವ ಮಾತು ಪತ್ತೆಯಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಸ್ಪಷ್ಟ ಮಾತನ್ನು ಹೊಂದಿರುವ ಆಡಿಯೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಅಥವಾ ರೆಕಾರ್ಡ್ ಮಾಡಿ.',
+                'कोई सुनने योग्य आवाज़ नहीं मिली। कृपया स्पष्ट आवाज़ वाली क्लिप अपलोड या रिकॉर्ड करें।'
+              )
+            );
             return;
           }
           if (!hasAudibleSamples(decoded)) {
-            reportError('The audio clip contains only silence. Please check your microphone and retry.');
+            reportError(
+              L(
+                'The audio clip contains only silence. Please upload or record an audible speech clip.',
+                'ಆಡಿಯೋ ಕ್ಲಿಪ್ ಕೇವಲ ಮೌನವನ್ನು ಹೊಂದಿದೆ. ದಯವಿಟ್ಟು ಮಾತು ಇರುವ ಆಡಿಯೋ ಕ್ಲಿಪ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+                'ऑडियो क्लिप में केवल मौन है। कृपया आवाज़ वाली ऑडियो क्लिप अपलोड या रिकॉर्ड करें।'
+              )
+            );
             return;
           }
           if (options.isLiveRecording) {
@@ -334,28 +400,46 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
           }
         } catch {
           if (options.isLiveRecording) {
-            reportError('Could not capture valid audio frames from your microphone. Check permissions and retry.');
+            reportError(
+              L(
+                'Could not capture valid audio frames from your microphone. Check permissions and retry.',
+                'ನಿಮ್ಮ ಮೈಕ್ರೊಫೋನ್‌ನಿಂದ ಮಾನ್ಯ ಆಡಿಯೋ ಫ್ರೇಮ್‌ಗಳನ್ನು ಸೆರೆಹಿಡಿಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಅನುಮತಿಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+                'आपके माइक्रोफ़ोन से मान्य ऑडियो फ़्रेम कैप्चर नहीं हो सके। अनुमतियाँ जांचें और पुनः प्रयास करें।'
+              )
+            );
             return;
           }
         } finally {
           void audioCtx.close().catch(() => {});
         }
       } else if (options.isLiveRecording && blob.size < 1500) {
-        reportError('Recording did not capture enough audio data. Please speak for at least 1 second.');
-        return;
-      }
-
-      if (!mimeType) {
-        reportError('Unsupported audio file format. Upload WAV, MP3, M4A, WebM, OGG, AAC, or FLAC.');
+        reportError(
+          L(
+            'Recording did not capture enough audio data. Please speak for at least 1 second.',
+            'ರೆಕಾರ್ಡಿಂಗ್ ಸಾಕಷ್ಟು ಆಡಿಯೋ ಡೇಟಾವನ್ನು ಸೆರೆಹಿಡಿಯಲಿಲ್ಲ. ಕನಿಷ್ಠ 1 ಸೆಕೆಂಡ್ ಮಾತನಾಡಿ.',
+            'रिकॉर्डिंग में पर्याप्त ऑडियो डेटा कैप्चर नहीं हुआ। कृपया कम से कम 1 सेकंड बोलें।'
+          )
+        );
         return;
       }
 
       const base64Payload = uint8ArrayToBase64(payloadBytes);
       const res = await transcribeAudio(base64Payload, mimeType);
-      onTranscript(res.transcript, { modelName: res.modelName });
+      onTranscript(res.transcript, {
+        modelName: res.modelName,
+        source: options.isLiveRecording ? 'recording' : 'upload',
+        fileName: options.fileName,
+      });
       emitStatus('idle');
     } catch (err: any) {
-      reportError(err?.message || 'Unable to transcribe audio right now.');
+      reportError(
+        err?.message ||
+          L(
+            'Unable to transcribe audio right now.',
+            'ಈಗ ಆಡಿಯೋವನ್ನು ಪ್ರತಿಲೇಖನ ಮಾಡಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ.',
+            'अभी ऑडियो ट्रांसक्राइब करने में असमर्थ।'
+          )
+      );
     }
   };
 
@@ -739,7 +823,7 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="audio/*"
+            accept=".mp3,.wav,.m4a,.mp4,.ogg,.oga,.opus,.aac,.flac,.webm,audio/*"
             onChange={handleFileChange}
             className="hidden"
           />
@@ -749,7 +833,7 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
             disabled={disabled || isBusy}
             aria-label={L('Upload audio clip to transcribe', 'ಆಡಿಯೋ ಕ್ಲಿಪ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', 'ऑडियो क्लिप अपलोड करें')}
             className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            title={L('Upload audio clip', 'ಆಡಿಯೋ ಕ್ಲಿಪ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', 'ऑडियो क्लिप अपलोड करें')}
+            title={L('Upload audio clip (MP3, WAV, M4A)', 'ಆಡಿಯೋ ಕ್ಲಿಪ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ (MP3, WAV, M4A)', 'ऑडियो क्लिप अपलोड करें (MP3, WAV, M4A)')}
           >
             <Upload className="h-4 w-4 shrink-0" />
             <span className="hidden sm:inline">{L('Audio Clip', 'ಆಡಿಯೋ ಕ್ಲಿಪ್', 'ऑडियो क्लिप')}</span>

@@ -47,6 +47,7 @@ async function parseJsonApiResponse(
   res: Response,
   serviceLabel: string
 ): Promise<any> {
+  const lang = getStoredAppLanguage();
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
   const rawText = await res.text();
   const trimmed = rawText.trim();
@@ -56,7 +57,11 @@ async function parseJsonApiResponse(
     (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html') || trimmed.startsWith('<'))
   ) {
     throw new Error(
-      `${serviceLabel} received HTML instead of JSON (HTTP ${res.status}). Ensure the FinShield backend server is running.`
+      lang === 'kn'
+        ? `${serviceLabel} JSON ಬದಲಿಗೆ HTML ಪ್ರತಿಕ್ರಿಯೆ ಪಡೆದಿದೆ (HTTP ${res.status}). FinShield ಬ್ಯಾಕೆಂಡ್ ಸರ್ವರ್ ಚಾಲನೆಯಲ್ಲಿದೆ ಎಂದು ಖಚಿತಪಡಿಸಿ.`
+        : lang === 'hi'
+          ? `${serviceLabel} को JSON के बजाय HTML प्राप्त हुआ (HTTP ${res.status})। सुनिश्चित करें कि FinShield बैकएंड सर्वर चल रहा है।`
+          : `${serviceLabel} received HTML instead of JSON (HTTP ${res.status}). Ensure the FinShield backend server is running.`
     );
   }
 
@@ -66,17 +71,34 @@ async function parseJsonApiResponse(
       data = JSON.parse(trimmed);
     } catch {
       throw new Error(
-        `${serviceLabel} returned malformed JSON (HTTP ${res.status}). Please retry.`
+        lang === 'kn'
+          ? `${serviceLabel} ಅಮಾನ್ಯ JSON ಹಿಂತಿರುಗಿಸಿದೆ (HTTP ${res.status}). ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.`
+          : lang === 'hi'
+            ? `${serviceLabel} ने अमान्य JSON लौटाया (HTTP ${res.status})। कृपया पुनः प्रयास करें।`
+            : `${serviceLabel} returned malformed JSON (HTTP ${res.status}). Please retry.`
       );
     }
   }
 
   if (!res.ok) {
-    throw new Error(data?.error || `${serviceLabel} failed (HTTP ${res.status}).`);
+    throw new Error(
+      data?.error ||
+        (lang === 'kn'
+          ? `${serviceLabel} ವಿಫಲವಾಗಿದೆ (HTTP ${res.status}).`
+          : lang === 'hi'
+            ? `${serviceLabel} विफल रहा (HTTP ${res.status})।`
+            : `${serviceLabel} failed (HTTP ${res.status}).`)
+    );
   }
 
   if (!data || typeof data !== 'object') {
-    throw new Error(`${serviceLabel} returned an empty JSON payload (HTTP ${res.status}).`);
+    throw new Error(
+      lang === 'kn'
+        ? `${serviceLabel} ಖಾಲಿ ಪ್ರತಿಕ್ರಿಯೆಯನ್ನು ಹಿಂತಿರುಗಿಸಿದೆ (HTTP ${res.status}).`
+        : lang === 'hi'
+          ? `${serviceLabel} ने खाली प्रतिक्रिया लौटाई (HTTP ${res.status})।`
+          : `${serviceLabel} returned an empty JSON payload (HTTP ${res.status}).`
+    );
   }
 
   return data;
@@ -325,10 +347,19 @@ export async function transcribeAudio(
     body: JSON.stringify({ audioBase64, mimeType, language: lang }),
   });
 
-  const data = await parseJsonApiResponse(res, 'Audio transcription');
+  const data = await parseJsonApiResponse(
+    res,
+    lang === 'kn' ? 'ಆಡಿಯೋ ಲಿಪ್ಯಂತರ' : lang === 'hi' ? 'ऑडियो ट्रांसक्रिप्शन' : 'Audio transcription'
+  );
 
   if (typeof data?.transcript !== 'string' || !data.transcript.trim()) {
-    throw new Error('Transcription service returned empty text. Please try recording again.');
+    throw new Error(
+      lang === 'kn'
+        ? 'ಲಿಪ್ಯಂತರ ಸೇವೆ ಖಾಲಿ ಪಠ್ಯವನ್ನು ಹಿಂತಿರುಗಿಸಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+        : lang === 'hi'
+          ? 'ट्रांसक्रिप्शन सेवा ने खाली टेक्स्ट लौटाया। कृपया पुनः प्रयास करें।'
+          : 'Transcription service returned empty text. Please try recording again.'
+    );
   }
 
   return {
@@ -681,6 +712,7 @@ export async function claimMobileHandoffSession(
   token?: string,
   claimProof?: string
 ): Promise<{ session: MobileHandoffSession; claimProof?: string }> {
+  const lang = getStoredAppLanguage();
   const res = await fetch(
     `/api/secure-pay/handoff/${encodeURIComponent(handoffId.trim())}/claim`,
     {
@@ -689,6 +721,7 @@ export async function claimMobileHandoffSession(
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        'X-FinShield-Language': lang,
         ...(claimProof ? { 'x-handoff-claim': claimProof } : {}),
       },
       body: JSON.stringify({
@@ -714,6 +747,7 @@ export async function updateMobileHandoffSession(
   },
   claimProof?: string
 ): Promise<MobileHandoffSession> {
+  const lang = getStoredAppLanguage();
   const res = await fetch(
     `/api/secure-pay/handoff/${encodeURIComponent(handoffId.trim())}`,
     {
@@ -722,6 +756,7 @@ export async function updateMobileHandoffSession(
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        'X-FinShield-Language': lang,
         ...(claimProof ? { 'x-handoff-claim': claimProof } : {}),
       },
       body: JSON.stringify({
@@ -841,6 +876,7 @@ function buildHelpCenterHeaders(includeJson = true): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'X-Requested-With': 'FinShield-UI',
+    'X-FinShield-Language': getStoredAppLanguage(),
   };
   if (includeJson) {
     headers['Content-Type'] = 'application/json';

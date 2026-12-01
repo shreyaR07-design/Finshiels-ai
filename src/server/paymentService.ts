@@ -5,6 +5,21 @@ import {
   classifyRiskScore,
   evaluateDeterministicUpiRisk,
 } from '../services/securePayRiskLogic';
+import type { AppLanguage } from '../i18n/types';
+
+function extractPaymentRequestLanguage(req: Request): AppLanguage {
+  const headerLang = String(req.headers['x-finshield-language'] || '').trim().toLowerCase();
+  const bodyLang = String((req.body as any)?.language || '').trim().toLowerCase();
+  const queryLang = String(req.query?.lang || '').trim().toLowerCase();
+  const candidate = headerLang || bodyLang || queryLang;
+  if (candidate.startsWith('kn')) return 'kn';
+  if (candidate.startsWith('hi')) return 'hi';
+  return 'en';
+}
+
+function payMsg(lang: AppLanguage, en: string, kn: string, hi: string): string {
+  return lang === 'kn' ? kn : lang === 'hi' ? hi : en;
+}
 
 export type PaymentLifecycleStatus =
   | 'Created'
@@ -380,22 +395,44 @@ paymentsRouter.get('/', (req: Request, res: Response) => {
 
 // Get single payment record (strictly owned by current user/session)
 paymentsRouter.get('/:id', (req: Request, res: Response) => {
+  const lang = extractPaymentRequestLanguage(req);
   const session = requireSession(req, res);
   if (!session) return;
 
   const id = String(req.params.id || '').trim();
   if (!id) {
-    return res.status(400).json({ error: 'Payment record ID is required.', code: 'INVALID_PAYMENT_ID' });
+    return res.status(400).json({
+      error: payMsg(
+        lang,
+        'Payment record ID is required.',
+        'ಪಾವತಿ ದಾಖಲೆ ID ಅಗತ್ಯವಿದೆ.',
+        'भुगतान रिकॉर्ड ID आवश्यक है।'
+      ),
+      code: 'INVALID_PAYMENT_ID',
+    });
   }
 
   const row = getPaymentRecordRowById(id);
   if (!row) {
-    return res.status(404).json({ error: 'Payment record not found.', code: 'PAYMENT_NOT_FOUND' });
+    return res.status(404).json({
+      error: payMsg(
+        lang,
+        'Payment record not found.',
+        'ಪಾವತಿ ದಾಖಲೆ ಕಂಡುಬಂದಿಲ್ಲ.',
+        'भुगतान रिकॉर्ड नहीं मिला।'
+      ),
+      code: 'PAYMENT_NOT_FOUND',
+    });
   }
 
   if (row.user_id !== session.userId) {
     return res.status(403).json({
-      error: 'Access denied: you can only view your own payment records.',
+      error: payMsg(
+        lang,
+        'Access denied: you can only view your own payment records.',
+        'ಪ್ರವೇಶ ನಿರಾಕರಿಸಲಾಗಿದೆ: ನೀವು ನಿಮ್ಮ ಸ್ವಂತ ಪಾವತಿ ದಾಖಲೆಗಳನ್ನು ಮಾತ್ರ ವೀಕ್ಷಿಸಬಹುದು.',
+        'पहुंच अस्वीकृत: आप केवल अपने स्वयं के भुगतान रिकॉर्ड देख सकते हैं।'
+      ),
       code: 'FORBIDDEN',
     });
   }
@@ -405,8 +442,17 @@ paymentsRouter.get('/:id', (req: Request, res: Response) => {
 
 // Create a payment record (or prepare Risk Check Completed / Awaiting Payment)
 paymentsRouter.post('/', (req: Request, res: Response) => {
+  const lang = extractPaymentRequestLanguage(req);
   if (!verifyCsrfIfCookieAuth(req)) {
-    return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
+    return res.status(403).json({
+      error: payMsg(
+        lang,
+        'Invalid request origin.',
+        'ಅಮಾನ್ಯ ವಿನಂತಿ ಮೂಲ.',
+        'अमान्य अनुरोध मूल।'
+      ),
+      code: 'CSRF_BLOCKED',
+    });
   }
 
   const session = requireSession(req, res);
@@ -415,7 +461,12 @@ paymentsRouter.post('/', (req: Request, res: Response) => {
   const sensitiveField = findProhibitedSensitivePayloadField(req.body);
   if (sensitiveField) {
     return res.status(400).json({
-      error: 'Security Policy Violation: FinShield never collects or stores UPI PINs, OTPs, or banking passwords.',
+      error: payMsg(
+        lang,
+        'Security Policy Violation: FinShield never collects or stores UPI PINs, OTPs, or banking passwords.',
+        'ಭದ್ರತಾ ನೀತಿ ಉಲ್ಲಂಘನೆ: FinShield ಎಂದಿಗೂ UPI PIN, OTP ಅಥವಾ ಬ್ಯಾಂಕಿಂಗ್ ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ.',
+        'सुरक्षा नीति उल्लंघन: FinShield कभी भी UPI PIN, OTP या बैंकिंग पासवर्ड संग्रहीत नहीं करता है।'
+      ),
       code: 'SENSITIVE_DATA_NOT_ALLOWED',
     });
   }
@@ -447,11 +498,19 @@ paymentsRouter.post('/', (req: Request, res: Response) => {
     transactionRef: typeof transactionRef === 'string' ? transactionRef.slice(0, 35) : undefined,
     reportedDbMatch:
       localDatabaseMatch && typeof localDatabaseMatch === 'object' ? localDatabaseMatch : null,
+    language: lang,
   });
 
   if (!deterministicCheck.valid) {
     return res.status(400).json({
-      error: deterministicCheck.validationError || 'Valid recipient UPI ID and amount are required.',
+      error:
+        deterministicCheck.validationError ||
+        payMsg(
+          lang,
+          'Valid recipient UPI ID and amount are required.',
+          'ಮಾನ್ಯ ಸ್ವೀಕರಿಸುವವರ UPI ID ಮತ್ತು ಮೊತ್ತ ಅಗತ್ಯವಿದೆ.',
+          'मान्य प्राप्तकर्ता UPI ID और राशि आवश्यक है।'
+        ),
       code: 'INVALID_PAYMENT_INPUT',
     });
   }
@@ -467,8 +526,12 @@ paymentsRouter.post('/', (req: Request, res: Response) => {
 
   if (requestedStatus === 'Successful') {
     return res.status(403).json({
-      error:
+      error: payMsg(
+        lang,
         'Payment records cannot be created as Successful without server-side gateway verification.',
+        'ಸರ್ವರ್-ಸೈಡ್ ಗೇಟ್‌ವೇ ಪರಿಶೀಲನೆಯಿಲ್ಲದೆ ಪಾವತಿ ದಾಖಲೆಗಳನ್ನು ಯಶಸ್ವಿ ಎಂದು ರಚಿಸಲಾಗುವುದಿಲ್ಲ.',
+        'सर्वर-साइड गेटवे सत्यापन के बिना भुगतान रिकॉर्ड को सफल के रूप में नहीं बनाया जा सकता।'
+      ),
       code: 'VERIFICATION_REQUIRED',
     });
   }
@@ -490,7 +553,12 @@ paymentsRouter.post('/', (req: Request, res: Response) => {
     method !== 'Manual UTR Record'
   ) {
     return res.status(422).json({
-      error: 'High-Risk recipients are blocked from entering Awaiting Payment.',
+      error: payMsg(
+        lang,
+        'High-Risk recipients are blocked from entering Awaiting Payment.',
+        'ಹೆಚ್ಚಿನ ಅಪಾಯದ ಸ್ವೀಕರಿಸುವವರಿಗೆ ಪಾವತಿ ಪ್ರಕ್ರಿಯೆಯನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ.',
+        'उच्च-जोखिम वाले प्राप्तकर्ताओं के लिए भुगतान प्रक्रिया अवरुद्ध है।'
+      ),
       code: 'HIGH_RISK_BLOCKED',
     });
   }
@@ -500,7 +568,12 @@ paymentsRouter.post('/', (req: Request, res: Response) => {
     const trimmedUtr = utrRef.trim();
     if (!/^[A-Za-z0-9_-]{6,35}$/.test(trimmedUtr)) {
       return res.status(400).json({
-        error: 'UTR / Reference ID must be 6–35 alphanumeric characters.',
+        error: payMsg(
+          lang,
+          'UTR / Reference ID must be 6–35 alphanumeric characters.',
+          'UTR / ಉಲ್ಲೇಖ ID 6–35 ಅಕ್ಷರ-ಅಂಕಿಗಳನ್ನು ಹೊಂದಿರಬೇಕು.',
+          'UTR / संदर्भ ID 6–35 अक्षर-अंकों का होना चाहिए।'
+        ),
         code: 'INVALID_UTR_FORMAT',
       });
     }
@@ -523,10 +596,25 @@ paymentsRouter.post('/', (req: Request, res: Response) => {
     typeof statusMessage === 'string' && statusMessage.trim()
       ? statusMessage.trim().slice(0, 300)
       : requestedStatus === 'Risk Check Completed'
-        ? `Risk screening completed (${computedVerdict}, score ${computedScore}/100).`
+        ? payMsg(
+            lang,
+            `Risk screening completed (${computedVerdict}, score ${computedScore}/100).`,
+            `ಅಪಾಯ ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಂಡಿದೆ (${computedScore}/100).`,
+            `जोखिम जांच पूर्ण हुई (${computedScore}/100)।`
+          )
         : requestedStatus === 'Awaiting Payment'
-          ? `Ready via ${method}. Awaiting customer action.`
-          : `Payment record ${requestedStatus}.`;
+          ? payMsg(
+              lang,
+              `Ready via ${method}. Awaiting customer action.`,
+              `${method} ಮೂಲಕ ಸಿದ್ಧವಾಗಿದೆ. ಗ್ರಾಹಕರ ಕ್ರಮಕ್ಕಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ.`,
+              `${method} के माध्यम से तैयार। ग्राहक की कार्रवाई की प्रतीक्षा है।`
+            )
+          : payMsg(
+              lang,
+              `Payment record ${requestedStatus}.`,
+              `ಪಾವತಿ ದಾಖಲೆ ${requestedStatus}.`,
+              `भुगतान रिकॉर्ड ${requestedStatus}।`
+            );
 
   const nowIso = new Date().toISOString();
 
@@ -537,7 +625,12 @@ paymentsRouter.post('/', (req: Request, res: Response) => {
     if (existing) {
       if (existing.user_id !== session.userId) {
         return res.status(403).json({
-          error: 'Access denied: cannot modify another user’s payment record.',
+          error: payMsg(
+            lang,
+            'Access denied: cannot modify another user’s payment record.',
+            'ಪ್ರವೇಶ ನಿರಾಕರಿಸಲಾಗಿದೆ: ಬೇರೆಯವರ ಪಾವತಿ ದಾಖಲೆಯನ್ನು ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.',
+            'पहुंच अस्वीकृत: किसी अन्य उपयोगकर्ता का भुगतान रिकॉर्ड संशोधित नहीं किया जा सकता।'
+          ),
           code: 'FORBIDDEN',
         });
       }
@@ -608,8 +701,17 @@ paymentsRouter.post('/', (req: Request, res: Response) => {
 
 // Update payment status (enforces ownership + prohibits fake 'Successful' without provider verification)
 paymentsRouter.patch('/:id/status', (req: Request, res: Response) => {
+  const lang = extractPaymentRequestLanguage(req);
   if (!verifyCsrfIfCookieAuth(req)) {
-    return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
+    return res.status(403).json({
+      error: payMsg(
+        lang,
+        'Invalid request origin.',
+        'ಅಮಾನ್ಯ ವಿನಂತಿ ಮೂಲ.',
+        'अमान्य अनुरोध मूल।'
+      ),
+      code: 'CSRF_BLOCKED',
+    });
   }
 
   const session = requireSession(req, res);
@@ -618,7 +720,12 @@ paymentsRouter.patch('/:id/status', (req: Request, res: Response) => {
   const sensitiveField = findProhibitedSensitivePayloadField(req.body);
   if (sensitiveField) {
     return res.status(400).json({
-      error: 'Security Policy Violation: FinShield never collects or stores UPI PINs, OTPs, or banking passwords.',
+      error: payMsg(
+        lang,
+        'Security Policy Violation: FinShield never collects or stores UPI PINs, OTPs, or banking passwords.',
+        'ಭದ್ರತಾ ನೀತಿ ಉಲ್ಲಂಘನೆ: FinShield ಎಂದಿಗೂ UPI PIN, OTP ಅಥವಾ ಬ್ಯಾಂಕಿಂಗ್ ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ.',
+        'सुरक्षा नीति उल्लंघन: FinShield कभी भी UPI PIN, OTP या बैंकिंग पासवर्ड संग्रहीत नहीं करता है।'
+      ),
       code: 'SENSITIVE_DATA_NOT_ALLOWED',
     });
   }
@@ -626,12 +733,25 @@ paymentsRouter.patch('/:id/status', (req: Request, res: Response) => {
   const id = String(req.params.id || '').trim();
   const existing = getPaymentRecordRowById(id);
   if (!existing) {
-    return res.status(404).json({ error: 'Payment record not found.', code: 'PAYMENT_NOT_FOUND' });
+    return res.status(404).json({
+      error: payMsg(
+        lang,
+        'Payment record not found.',
+        'ಪಾವತಿ ದಾಖಲೆ ಕಂಡುಬಂದಿಲ್ಲ.',
+        'भुगतान रिकॉर्ड नहीं मिला।'
+      ),
+      code: 'PAYMENT_NOT_FOUND',
+    });
   }
 
   if (existing.user_id !== session.userId) {
     return res.status(403).json({
-      error: 'Access denied: you can only update your own payment records.',
+      error: payMsg(
+        lang,
+        'Access denied: you can only update your own payment records.',
+        'ಪ್ರವೇಶ ನಿರಾಕರಿಸಲಾಗಿದೆ: ನೀವು ನಿಮ್ಮ ಸ್ವಂತ ಪಾವತಿ ದಾಖಲೆಗಳನ್ನು ಮಾತ್ರ ನವೀಕರಿಸಬಹುದು.',
+        'पहुंच अस्वीकृत: आप केवल अपने स्वयं के भुगतान रिकॉर्ड अपडेट कर सकते हैं।'
+      ),
       code: 'FORBIDDEN',
     });
   }
@@ -639,7 +759,12 @@ paymentsRouter.patch('/:id/status', (req: Request, res: Response) => {
   const { paymentStatus, paymentMethod, utrRef, statusMessage } = req.body ?? {};
   if (!VALID_PAYMENT_STATUSES.has(paymentStatus)) {
     return res.status(400).json({
-      error: 'Invalid payment status value.',
+      error: payMsg(
+        lang,
+        'Invalid payment status value.',
+        'ಅಮಾನ್ಯ ಪಾವತಿ ಸ್ಥಿತಿ ಮೌಲ್ಯ.',
+        'अमान्य भुगतान स्थिति मान।'
+      ),
       code: 'INVALID_PAYMENT_STATUS',
     });
   }
@@ -649,8 +774,18 @@ paymentsRouter.patch('/:id/status', (req: Request, res: Response) => {
     return res.status(403).json({
       error:
         existing.payment_method === 'Cashfree Secure Checkout'
-          ? 'Cashfree payments can only be marked Successful after server-side Cashfree verification or a signed Cashfree webhook.'
-          : 'External UPI QR / Intent payments cannot be marked server-verified Successful without a payment provider confirmation. Use Pending Verification instead.',
+          ? payMsg(
+              lang,
+              'Cashfree payments can only be marked Successful after server-side Cashfree verification or a signed Cashfree webhook.',
+              'ಸರ್ವರ್-ಸೈಡ್ Cashfree ಪರಿಶೀಲನೆ ಅಥವಾ ಸಹಿ ಮಾಡಿದ Cashfree ವೆಬ್‌ಹುಕ್ ನಂತರ ಮಾತ್ರ Cashfree ಪಾವತಿಗಳನ್ನು ಯಶಸ್ವಿ ಎಂದು ಗುರುತಿಸಬಹುದು.',
+              'सर्वर-साइड Cashfree सत्यापन या हस्ताक्षरित Cashfree वेबहुक के बाद ही Cashfree भुगतान को सफल के रूप में चिह्नित किया जा सकता है।'
+            )
+          : payMsg(
+              lang,
+              'External UPI QR / Intent payments cannot be marked server-verified Successful without a payment provider confirmation. Use Pending Verification instead.',
+              'ಪಾವತಿ ಪೂರೈಕೆದಾರರ ದೃಢೀಕರಣವಿಲ್ಲದೆ ಬಾಹ್ಯ UPI QR / ಇಂಟೆಂಟ್ ಪಾವತಿಗಳನ್ನು ಸರ್ವರ್-ಪರಿಶೀಲಿತ ಯಶಸ್ವಿ ಎಂದು ಗುರುತಿಸಲಾಗುವುದಿಲ್ಲ. ಬದಲಿಗೆ ಪರಿಶೀಲನೆ ಬಾಕಿ ಬಳಸಿ.',
+              'भुगतान प्रदाता की पुष्टि के बिना बाहरी UPI QR / इंटेंट भुगतान को सर्वर-सत्यापित सफल के रूप में चिह्नित नहीं किया जा सकता। इसके बजाय लंबित सत्यापन का उपयोग करें।'
+            ),
       code: 'VERIFICATION_REQUIRED',
     });
   }
@@ -658,7 +793,12 @@ paymentsRouter.patch('/:id/status', (req: Request, res: Response) => {
   // Do not downgrade an already server-verified Successful payment via client PATCH
   if (existing.server_verified === 1 && existing.payment_status === 'Successful') {
     return res.status(409).json({
-      error: 'Server-verified Successful payment status cannot be overwritten from the client.',
+      error: payMsg(
+        lang,
+        'Server-verified Successful payment status cannot be overwritten from the client.',
+        'ಸರ್ವರ್-ಪರಿಶೀಲಿತ ಯಶಸ್ವಿ ಪಾವತಿ ಸ್ಥಿತಿಯನ್ನು ಕ್ಲೈಂಟ್‌ನಿಂದ ಬದಲಾಯಿಸಲಾಗುವುದಿಲ್ಲ.',
+        'सर्वर-सत्यापित सफल भुगतान स्थिति को क्लाइंट से ओवरराइट नहीं किया जा सकता।'
+      ),
       code: 'IMMUTABLE_VERIFIED_STATUS',
     });
   }
@@ -668,7 +808,12 @@ paymentsRouter.patch('/:id/status', (req: Request, res: Response) => {
     const trimmedUtr = utrRef.trim();
     if (!/^[A-Za-z0-9_-]{6,35}$/.test(trimmedUtr)) {
       return res.status(400).json({
-        error: 'UTR / Reference ID must be 6–35 alphanumeric characters.',
+        error: payMsg(
+          lang,
+          'UTR / Reference ID must be 6–35 alphanumeric characters.',
+          'UTR / ಉಲ್ಲೇಖ ID 6–35 ಅಕ್ಷರ-ಅಂಕಿಗಳನ್ನು ಹೊಂದಿರಬೇಕು.',
+          'UTR / संदर्भ ID 6–35 अक्षर-अंकों का होना चाहिए।'
+        ),
         code: 'INVALID_UTR_FORMAT',
       });
     }

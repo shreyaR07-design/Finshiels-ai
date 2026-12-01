@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppLanguage, getStoredAppLanguage } from '../i18n/types';
 import {
   constructUpiPayUri,
   detectUpiIntentDevice,
@@ -10,6 +11,20 @@ import {
   evaluateDeterministicUpiRisk,
 } from '../services/securePayRiskLogic';
 import { SecurePayRiskVerdict } from '../types';
+
+function hookL(lang: AppLanguage, enText: string, knText: string, hiText: string): string {
+  return lang === 'kn' ? knText : lang === 'hi' ? hiText : enText;
+}
+
+function localizeVerdictLabel(lang: AppLanguage, verdict?: SecurePayRiskVerdict | null): string {
+  if (verdict === 'High Risk') {
+    return hookL(lang, 'High Risk', 'ಹೆಚ್ಚಿನ ಅಪಾಯ', 'उच्च जोखिम');
+  }
+  if (verdict === 'Suspicious') {
+    return hookL(lang, 'Suspicious', 'ಸಂಶಯಾಸ್ಪದ', 'संदिग्ध');
+  }
+  return hookL(lang, 'Low Risk', 'ಕಡಿಮೆ ಅಪಾಯ', 'कम जोखिम');
+}
 
 export interface UpiIntentPaymentInput {
   pa: string;
@@ -74,6 +89,7 @@ export type UpiIntentTriggerResult =
 
 export interface UseUpiIntentOptions {
   validationTarget?: UpiIntentPaymentInput;
+  language?: AppLanguage;
 }
 
 export interface UseUpiIntentReturn {
@@ -88,7 +104,10 @@ export interface UseUpiIntentReturn {
   resetIntent: () => void;
 }
 
-export function evaluateUpiIntentValidation(input: UpiIntentPaymentInput): {
+export function evaluateUpiIntentValidation(
+  input: UpiIntentPaymentInput,
+  language: AppLanguage = getStoredAppLanguage()
+): {
   validFormat: boolean;
   blocked: boolean;
   error: string | null;
@@ -110,7 +129,12 @@ export function evaluateUpiIntentValidation(input: UpiIntentPaymentInput): {
     return {
       validFormat: false,
       blocked: false,
-      error: 'Enter a valid recipient UPI ID (e.g. merchant@okhdfcbank) and positive INR amount.',
+      error: hookL(
+        language,
+        'Enter a valid recipient UPI ID (e.g. merchant@okhdfcbank) and positive INR amount.',
+        'ಮಾನ್ಯವಾದ ಸ್ವೀಕರಿಸುವವರ UPI ID (ಉದಾ. merchant@okhdfcbank) ಮತ್ತು ಧನಾತ್ಮಕ INR ಮೊತ್ತವನ್ನು ನಮೂದಿಸಿ.',
+        'मान्य प्राप्तकर्ता UPI ID (जैसे merchant@okhdfcbank) और सकारात्मक INR राशि दर्ज करें।'
+      ),
       riskScore: null,
       verdict: null,
       payload: null,
@@ -118,28 +142,38 @@ export function evaluateUpiIntentValidation(input: UpiIntentPaymentInput): {
   }
 
   const reportedMatch = matchReportedUpiDatabase(trimmedPa);
-  const riskCheck = evaluateDeterministicUpiRisk({
-    upiId: trimmedPa,
-    preferredPspHandle: input.preferredPspHandle,
-    recipientName: cleanPn || undefined,
-    amount: numericAm,
-    transactionNote: cleanTn || undefined,
-    transactionRef: cleanTr || undefined,
-    reportedDbMatch: reportedMatch
-      ? {
-          matched: true,
-          reportCount: reportedMatch.reportCount,
-          reportedReason: reportedMatch.reportedReason,
-          lastReported: reportedMatch.lastReported,
-        }
-      : { matched: false },
-  });
+  const riskCheck = evaluateDeterministicUpiRisk(
+    {
+      upiId: trimmedPa,
+      preferredPspHandle: input.preferredPspHandle,
+      recipientName: cleanPn || undefined,
+      amount: numericAm,
+      transactionNote: cleanTn || undefined,
+      transactionRef: cleanTr || undefined,
+      reportedDbMatch: reportedMatch
+        ? {
+            matched: true,
+            reportCount: reportedMatch.reportCount,
+            reportedReason: reportedMatch.reportedReason,
+            lastReported: reportedMatch.lastReported,
+          }
+        : { matched: false },
+    },
+    language
+  );
 
   if (!riskCheck.valid) {
     return {
       validFormat: false,
       blocked: false,
-      error: riskCheck.validationError || 'Invalid UPI ID or payment amount.',
+      error:
+        riskCheck.validationError ||
+        hookL(
+          language,
+          'Invalid UPI ID or payment amount.',
+          'ಅಮಾನ್ಯ UPI ID ಅಥವಾ ಪಾವತಿ ಮೊತ್ತ.',
+          'अमान्य UPI ID या भुगतान राशि।'
+        ),
       riskScore: null,
       verdict: null,
       payload: null,
@@ -154,7 +188,12 @@ export function evaluateUpiIntentValidation(input: UpiIntentPaymentInput): {
       blocked: true,
       error:
         riskCheck.warnings[0]?.explanation ||
-        'Blocked: this recipient UPI ID triggered high-risk fraud indicators.',
+        hookL(
+          language,
+          'Blocked: this recipient UPI ID triggered high-risk fraud indicators.',
+          'ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ: ಈ ಸ್ವೀಕರಿಸುವವರ UPI ID ಹೆಚ್ಚಿನ ಅಪಾಯದ ವಂಚನೆ ಸೂಚನೆಗಳನ್ನು ಪ್ರಚೋದಿಸಿದೆ.',
+          'अवरुद्ध: इस प्राप्तकर्ता UPI ID ने उच्च-जोखिम धोखाधड़ी संकेतों को ट्रिगर किया है।'
+        ),
       riskScore: riskCheck.deterministicScore,
       verdict,
       payload: null,
@@ -162,15 +201,18 @@ export function evaluateUpiIntentValidation(input: UpiIntentPaymentInput): {
   }
 
   try {
-    const uri = constructUpiPayUri({
-      pa: trimmedPa,
-      pn: cleanPn || undefined,
-      am: numericAm,
-      cu: cleanCu,
-      tn: cleanTn || undefined,
-      tr: cleanTr || undefined,
-      preferredPspHandle: input.preferredPspHandle,
-    });
+    const uri = constructUpiPayUri(
+      {
+        pa: trimmedPa,
+        pn: cleanPn || undefined,
+        am: numericAm,
+        cu: cleanCu,
+        tn: cleanTn || undefined,
+        tr: cleanTr || undefined,
+        preferredPspHandle: input.preferredPspHandle,
+      },
+      language
+    );
 
     return {
       validFormat: true,
@@ -192,7 +234,14 @@ export function evaluateUpiIntentValidation(input: UpiIntentPaymentInput): {
     return {
       validFormat: false,
       blocked: false,
-      error: err?.message || 'Unable to construct UPI deep link.',
+      error:
+        err?.message ||
+        hookL(
+          language,
+          'Unable to construct UPI deep link.',
+          'UPI ಡೀಪ್ ಲಿಂಕ್ ರಚಿಸಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ.',
+          'UPI डीप लिंक बनाने में असमर्थ।'
+        ),
       riskScore: riskCheck.deterministicScore,
       verdict,
       payload: null,
@@ -207,10 +256,11 @@ export function evaluateUpiIntentValidation(input: UpiIntentPaymentInput): {
 export function executeUpiIntentPayment(
   input: UpiIntentPaymentInput,
   deviceInfo: UpiIntentDeviceInfo,
-  navigateToUri?: (uri: string) => void
+  navigateToUri?: (uri: string) => void,
+  language: AppLanguage = getStoredAppLanguage()
 ): UpiIntentTriggerResult {
   const mode: UpiIntentMode = deviceInfo.isMobile ? 'mobile' : 'desktop';
-  const evaluated = evaluateUpiIntentValidation(input);
+  const evaluated = evaluateUpiIntentValidation(input, language);
 
   if (!evaluated.validFormat || !evaluated.payload) {
     return {
@@ -218,7 +268,14 @@ export function executeUpiIntentPayment(
       blocked: evaluated.blocked,
       mode,
       redirected: false,
-      error: evaluated.error || 'Invalid UPI ID or payment amount.',
+      error:
+        evaluated.error ||
+        hookL(
+          language,
+          'Invalid UPI ID or payment amount.',
+          'ಅಮಾನ್ಯ UPI ID ಅಥವಾ ಪಾವತಿ ಮೊತ್ತ.',
+          'अमान्य UPI ID या भुगतान राशि।'
+        ),
     };
   }
 
@@ -246,39 +303,49 @@ export function executeUpiIntentPayment(
   };
 }
 
-const INITIAL_VALIDATION: UpiValidationSnapshot = {
-  isValidating: false,
-  stage: 'idle',
-  progress: 0,
-  stageLabel: 'Enter recipient UPI ID and amount to validate.',
-  ready: false,
-  blocked: false,
-  error: null,
-  riskScore: null,
-  verdict: null,
-  effectiveVpa: null,
-  formattedAmount: null,
-  uri: null,
-};
+function makeInitialValidation(language: AppLanguage): UpiValidationSnapshot {
+  return {
+    isValidating: false,
+    stage: 'idle',
+    progress: 0,
+    stageLabel: hookL(
+      language,
+      'Enter recipient UPI ID and amount to validate.',
+      'ಪರಿಶೀಲಿಸಲು ಸ್ವೀಕರಿಸುವವರ UPI ID ಮತ್ತು ಮೊತ್ತವನ್ನು ನಮೂದಿಸಿ.',
+      'सत्यापित करने के लिए प्राप्तकर्ता UPI ID और राशि दर्ज करें।'
+    ),
+    ready: false,
+    blocked: false,
+    error: null,
+    riskScore: null,
+    verdict: null,
+    effectiveVpa: null,
+    formattedAmount: null,
+    uri: null,
+  };
+}
 
 export function useUpiIntent(
   initialDeviceInfo?: UpiIntentDeviceInfo,
   options?: UseUpiIntentOptions
 ): UseUpiIntentReturn {
+  const language: AppLanguage = options?.language ?? getStoredAppLanguage();
   const [deviceInfo, setDeviceInfo] = useState<UpiIntentDeviceInfo>(
-    () => initialDeviceInfo ?? detectUpiIntentDevice()
+    () => initialDeviceInfo ?? detectUpiIntentDevice(language)
   );
   const [payload, setPayload] = useState<UpiQrPayload | null>(null);
   const [status, setStatus] = useState<UpiIntentStatus>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [validation, setValidation] = useState<UpiValidationSnapshot>(INITIAL_VALIDATION);
+  const [validation, setValidation] = useState<UpiValidationSnapshot>(() =>
+    makeInitialValidation(language)
+  );
   const validationSeqRef = useRef(0);
 
   useEffect(() => {
     if (!initialDeviceInfo && typeof window !== 'undefined') {
-      setDeviceInfo(detectUpiIntentDevice());
+      setDeviceInfo(detectUpiIntentDevice(language));
     }
-  }, [initialDeviceInfo]);
+  }, [initialDeviceInfo, language]);
 
   const targetPa = options?.validationTarget?.pa ?? '';
   const targetPn = options?.validationTarget?.pn ?? '';
@@ -289,14 +356,19 @@ export function useUpiIntent(
   const targetPsp = options?.validationTarget?.preferredPspHandle ?? '';
 
   useEffect(() => {
-    if (!options?.validationTarget) return;
+    if (!options?.validationTarget) {
+      setValidation((prev) =>
+        prev.stage === 'idle' ? makeInitialValidation(language) : prev
+      );
+      return;
+    }
 
     const seq = ++validationSeqRef.current;
     const trimmedPa = targetPa.trim();
     const trimmedAm = targetAm.trim();
 
     if (!trimmedPa && !trimmedAm) {
-      setValidation(INITIAL_VALIDATION);
+      setValidation(makeInitialValidation(language));
       return;
     }
 
@@ -304,7 +376,12 @@ export function useUpiIntent(
       isValidating: true,
       stage: 'checking_format',
       progress: 35,
-      stageLabel: 'Validating UPI ID / mobile format & NPCI parameters...',
+      stageLabel: hookL(
+        language,
+        'Validating UPI ID / mobile format & NPCI parameters...',
+        'UPI ID / ಮೊಬೈಲ್ ಸ್ವರೂಪ ಮತ್ತು NPCI ನಿಯತಾಂಕಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...',
+        'UPI ID / मोबाइल प्रारूप और NPCI पैरामीटर सत्यापित किए जा रहे हैं...'
+      ),
       ready: false,
       blocked: false,
       error: null,
@@ -325,27 +402,40 @@ export function useUpiIntent(
         isValidating: true,
         stage: 'scoring_risk',
         progress: 75,
-        stageLabel: 'Screening fraud database & calculating risk score...',
+        stageLabel: hookL(
+          language,
+          'Screening fraud database & calculating risk score...',
+          'ವಂಚನೆ ಡೇಟಾಬೇಸ್ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ ಮತ್ತು ಅಪಾಯದ ಅಂಕ ಲೆಕ್ಕಿಸಲಾಗುತ್ತಿದೆ...',
+          'धोखाधड़ी डेटाबेस की जांच और जोखिम स्कोर की गणना की जा रही है...'
+        ),
       }));
 
       timerComplete = window.setTimeout(() => {
         if (validationSeqRef.current !== seq) return;
-        const result = evaluateUpiIntentValidation({
-          pa: targetPa,
-          pn: targetPn || undefined,
-          am: targetAm,
-          cu: targetCu,
-          tn: targetTn || undefined,
-          tr: targetTr || undefined,
-          preferredPspHandle: targetPsp || undefined,
-        });
+        const result = evaluateUpiIntentValidation(
+          {
+            pa: targetPa,
+            pn: targetPn || undefined,
+            am: targetAm,
+            cu: targetCu,
+            tn: targetTn || undefined,
+            tr: targetTr || undefined,
+            preferredPspHandle: targetPsp || undefined,
+          },
+          language
+        );
 
         if (result.blocked) {
           setValidation({
             isValidating: false,
             stage: 'blocked',
             progress: 100,
-            stageLabel: `Blocked · Risk Score ${result.riskScore ?? 100}/100 (${result.verdict || 'High Risk'})`,
+            stageLabel: hookL(
+              language,
+              `Blocked · Risk Score ${result.riskScore ?? 100}/100 (${localizeVerdictLabel(language, result.verdict || 'High Risk')})`,
+              `ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ · ಅಪಾಯದ ಅಂಕ ${result.riskScore ?? 100}/100 (${localizeVerdictLabel(language, result.verdict || 'High Risk')})`,
+              `अवरुद्ध · जोखिम स्कोर ${result.riskScore ?? 100}/100 (${localizeVerdictLabel(language, result.verdict || 'High Risk')})`
+            ),
             ready: false,
             blocked: true,
             error: result.error,
@@ -366,7 +456,12 @@ export function useUpiIntent(
             isValidating: false,
             stage: 'invalid',
             progress: 100,
-            stageLabel: 'Format check failed — review recipient or amount',
+            stageLabel: hookL(
+              language,
+              'Format check failed — review recipient or amount',
+              'ಸ್ವರೂಪ ಪರಿಶೀಲನೆ ವಿಫಲವಾಗಿದೆ — ಸ್ವೀಕರಿಸುವವರು ಅಥವಾ ಮೊತ್ತವನ್ನು ಪರಿಶೀಲಿಸಿ',
+              'प्रारूप जांच विफल — प्राप्तकर्ता या राशि की समीक्षा करें'
+            ),
             ready: false,
             blocked: false,
             error: result.error,
@@ -386,7 +481,12 @@ export function useUpiIntent(
           isValidating: false,
           stage: 'ready',
           progress: 100,
-          stageLabel: `Validated · Risk Score ${result.riskScore ?? 0}/100 (${result.verdict || 'Low Risk'})`,
+          stageLabel: hookL(
+            language,
+            `Validated · Risk Score ${result.riskScore ?? 0}/100 (${localizeVerdictLabel(language, result.verdict || 'Low Risk')})`,
+            `ಪರಿಶೀಲಿಸಲಾಗಿದೆ · ಅಪಾಯದ ಅಂಕ ${result.riskScore ?? 0}/100 (${localizeVerdictLabel(language, result.verdict || 'Low Risk')})`,
+            `सत्यापित · जोखिम स्कोर ${result.riskScore ?? 0}/100 (${localizeVerdictLabel(language, result.verdict || 'Low Risk')})`
+          ),
           ready: true,
           blocked: false,
           error: null,
@@ -415,6 +515,7 @@ export function useUpiIntent(
     targetTr,
     targetPsp,
     deviceInfo.isMobile,
+    language,
   ]);
 
   const resetIntent = useCallback(() => {
@@ -425,7 +526,7 @@ export function useUpiIntent(
 
   const triggerPayment = useCallback(
     (input: UpiIntentPaymentInput): UpiIntentTriggerResult => {
-      const result = executeUpiIntentPayment(input, deviceInfo);
+      const result = executeUpiIntentPayment(input, deviceInfo, undefined, language);
 
       if (!result.ok) {
         setPayload(null);
@@ -439,7 +540,7 @@ export function useUpiIntent(
       setError(null);
       return result;
     },
-    [deviceInfo]
+    [deviceInfo, language]
   );
 
   return {

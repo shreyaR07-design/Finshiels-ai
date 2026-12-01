@@ -75,6 +75,8 @@ export function getUpiDemoScenarios(lang: AppLanguage = 'en'): UpiScenario[] {
         ...UPI_DEMO_SCENARIOS[0],
         title: 'OLX / ಮಾರ್ಕೆಟ್‌ಪ್ಲೇಸ್ "ಹಣ ಪಡೆಯಲು QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ" ವಂಚನೆ',
         category: 'ಮಾರ್ಕೆಟ್‌ಪ್ಲೇಸ್ ಖರೀದಿದಾರರ ವಂಚನೆ',
+        promptText:
+          'OLX ನಲ್ಲಿ ಖರೀದಿದಾರರೊಬ್ಬರು ಚೌಕಾಶಿ ಇಲ್ಲದೆ ₹8,000 ಗೆ ನನ್ನ ಹಳೆಯ ಸೈಕಲ್ ಖರೀದಿಸಲು ಒಪ್ಪಿದ್ದಾರೆ. ಅವರು WhatsApp ನಲ್ಲಿ QR ಕೋಡ್ ಕಳುಹಿಸಿ: "ನಾನು ಸೇನೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತೇನೆ. Google Pay ತೆರೆದು ಈ QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಮತ್ತು ₹8,000 ಹಣ ಪಡೆಯಲು ನಿಮ್ಮ UPI PIN ನಮೂದಿಸಿ" ಎನ್ನುತ್ತಿದ್ದಾರೆ.',
         attackerTechnique: 'ರಿವರ್ಸ್ ವಂಚನೆ ಮತ್ತು QR ಬಲೆ',
         warningSigns: [
           'ಹಣ ಪಡೆಯಲು UPI PIN ನಮೂದಿಸಬೇಕು ಎಂದು ಹೇಳುವುದು (UPI ನಲ್ಲಿ ಅಸಾಧ್ಯ).',
@@ -89,6 +91,8 @@ export function getUpiDemoScenarios(lang: AppLanguage = 'en'): UpiScenario[] {
         ...UPI_DEMO_SCENARIOS[1],
         title: 'PhonePe / GPay ನಲ್ಲಿ ನಕಲಿ "ಮರುಪಾವತಿ (Refund)" ಕಲೆಕ್ಟ್ ವಿನಂತಿ',
         category: 'ನಕಲಿ ಮರುಪಾವತಿ ಕಲೆಕ್ಟ್ ವಿನಂತಿ',
+        promptText:
+          'ನನಗೆ PhonePe ನಲ್ಲಿ ಅಧಿಸೂಚನೆ ಬಂದಿದೆ: "merchant_refund_desk@ybl ನಿಂದ ₹4,999 ಗೆ ಕಲೆಕ್ಟ್ ವಿನಂತಿ (Collect Request) — ಟಿಪ್ಪಣಿ: ನಿಮ್ಮ Amazon ಮರುಪಾವತಿ (Refund) ಅನುಮೋದಿಸಲಾಗಿದೆ. ಹಣ ಪಡೆಯಲು Pay ಒತ್ತಿ UPI PIN ನಮೂದಿಸಿ."',
         attackerTechnique: 'ಮೋಸದ ಕಲೆಕ್ಟ್ ಅಧಿಸೂಚನೆ',
         warningSigns: [
           '"Refund" ಎಂಬ ಮೋಸದ ಟಿಪ್ಪಣಿಯೊಂದಿಗೆ ಹಣ ಕೇಳುವ ಕಲೆಕ್ಟ್ ವಿನಂತಿ.',
@@ -103,6 +107,8 @@ export function getUpiDemoScenarios(lang: AppLanguage = 'en'): UpiScenario[] {
         ...UPI_DEMO_SCENARIOS[2],
         title: 'ವಿದ್ಯುತ್ ಬಿಲ್ ಸಂಪರ್ಕ ಕಡಿತದ ತುರ್ತು ಬೆದರಿಕೆ',
         category: 'ಯುಟಿಲಿಟಿ ಫಿಶಿಂಗ್',
+        promptText:
+          'SMS ಬಂದಿದೆ: "ಪ್ರಿಯ ಗ್ರಾಹಕರೇ, ಬಾಕಿ ಬಿಲ್ #9921 ಕಾರಣದಿಂದ ಇಂದು ರಾತ್ರಿ 9:30 ಕ್ಕೆ ನಿಮ್ಮ ವಿದ್ಯುತ್ ಸಂಪರ್ಕ ಕಡಿತಗೊಳ್ಳಲಿದೆ. ತಕ್ಷಣ ನಮ್ಮ ಅಧಿಕಾರಿಗೆ 98112-XXXX ನಲ್ಲಿ ಕರೆ ಮಾಡಿ ಅಥವಾ ತಕ್ಷಣ ₹10 UPI ಪಾವತಿಸಿ."',
         attackerTechnique: 'ಭಯ ಹುಟ್ಟಿಸುವ ತಂತ್ರ',
         warningSigns: [
           'ಇಂದು ರಾತ್ರಿಯೇ ವಿದ್ಯುತ್ ಕಡಿತಗೊಳ್ಳುತ್ತದೆ ಎಂಬ ಬೆದರಿಕೆ.',
@@ -117,6 +123,8 @@ export function getUpiDemoScenarios(lang: AppLanguage = 'en'): UpiScenario[] {
         ...UPI_DEMO_SCENARIOS[3],
         title: '"ತಪ್ಪಾಗಿ ಹಣ ಕಳುಹಿಸಿದ್ದೇನೆ" ಭಾವನಾತ್ಮಕ ಬಲೆ',
         category: 'ರಿವರ್ಸ್ ವರ್ಗಾವಣೆ ವಂಚನೆ',
+        promptText:
+          'ಅಪರಿಚಿತರೊಬ್ಬರು ಅಳುತ್ತಾ ಕರೆ ಮಾಡಿ ಹೇಳುತ್ತಾರೆ: "ಸರ್, ನಾನು ನನ್ನ ಸಹೋದರನ ಆಸ್ಪತ್ರೆ ಬಿಲ್‌ಗೆ ಬದಲಾಗಿ ತಪ್ಪಾಗಿ ನಿಮ್ಮ UPI ಸಂಖ್ಯೆಗೆ ₹25,000 ಕಳುಹಿಸಿದ್ದೇನೆ! ದಯವಿಟ್ಟು ತಕ್ಷಣ ಈ ಬೇರೆ UPI ID ಗೆ ಹಣ ಮರಳಿ ಕಳುಹಿಸಿ, ನನ್ನ ಸಹೋದರ ICU ನಲ್ಲಿದ್ದಾನೆ."',
         attackerTechnique: 'ಭಾವನಾತ್ಮಕ ಬ್ಲ್ಯಾಕ್‌ಮೇಲ್ ಮತ್ತು ಮ್ಯೂಲ್ ವಂಚನೆ',
         warningSigns: [
           'ತುರ್ತು ಆಸ್ಪತ್ರೆ ಪರಿಸ್ಥಿತಿಯ ಕಥೆ ಹೇಳಿ ತರಾತುರಿ ಮಾಡಿಸುವುದು.',
@@ -135,6 +143,8 @@ export function getUpiDemoScenarios(lang: AppLanguage = 'en'): UpiScenario[] {
         ...UPI_DEMO_SCENARIOS[0],
         title: 'OLX / मार्केटप्लेस "पैसे पाने के लिए QR स्कैन करें" घोटाला',
         category: 'मार्केटप्लेस खरीदार घोटाला',
+        promptText:
+          'OLX पर एक खरीदार बिना मोलभाव किए ₹8,000 में मेरी पुरानी साइकिल खरीदने को तैयार हो गया। वह WhatsApp पर QR कोड भेजकर कहता है: "मैं सेना/सरकारी विभाग में काम करता हूँ। Google Pay खोलें, यह QR कोड स्कैन करें और ₹8,000 अपने खाते में प्राप्त करने के लिए तुरंत UPI PIN दर्ज करें।"',
         attackerTechnique: 'रिवर्सल धोखाधड़ी और QR जाल',
         warningSigns: [
           'दावा करता है कि पैसे पाने के लिए UPI PIN दर्ज करना ज़रूरी है (UPI में असंभव)।',
@@ -149,6 +159,8 @@ export function getUpiDemoScenarios(lang: AppLanguage = 'en'): UpiScenario[] {
         ...UPI_DEMO_SCENARIOS[1],
         title: 'PhonePe / GPay पर नकली "रिफ़ंड" कलेक्ट रिक्वेस्ट',
         category: 'नकली रिफ़ंड कलेक्ट रिक्वेस्ट',
+        promptText:
+          'मुझे PhonePe पर नोटिफ़िकेशन मिला: "merchant_refund_desk@ybl से ₹4,999 की कलेक्ट रिक्वेस्ट (Collect Request) — नोट: आपका Amazon रिफ़ंड स्वीकृत। पैसे पाने के लिए Pay दबाएं और UPI PIN दर्ज करें।"',
         attackerTechnique: 'भ्रामक कलेक्ट नोटिफ़िकेशन',
         warningSigns: [
           'भ्रामक "Refund" संदेश के साथ पैसे निकालने की कलेक्ट रिक्वेस्ट।',
@@ -163,6 +175,8 @@ export function getUpiDemoScenarios(lang: AppLanguage = 'en'): UpiScenario[] {
         ...UPI_DEMO_SCENARIOS[2],
         title: 'बिजली / यूटिलिटी बिल कनेक्शन काटने की धमकी',
         category: 'यूटिलिटी फ़िशिंग',
+        promptText:
+          'SMS प्राप्त हुआ: "प्रिय उपभोक्ता, बकाया बिल #9921 के कारण आज रात 9:30 बजे आपकी बिजली काट दी जाएगी। ब्लैकआउट रोकने के लिए तुरंत हमारे अधिकारी को 98112-XXXX पर कॉल करें या UPI द्वारा ₹10 तुरंत भेजें।"',
         attackerTechnique: 'डर और जल्दबाज़ी का दबाव',
         warningSigns: [
           'आज रात तुरंत बिजली काटने की धमकी।',
@@ -177,6 +191,8 @@ export function getUpiDemoScenarios(lang: AppLanguage = 'en'): UpiScenario[] {
         ...UPI_DEMO_SCENARIOS[3],
         title: '"गलती से पैसे भेज दिए" भावनात्मक जाल',
         category: 'रिवर्स ट्रांसफ़र सोशल इंजीनियरिंग',
+        promptText:
+          'एक अनजान व्यक्ति रोते हुए कॉल करके कहता है: "सर, मैंने गलती से अपने भाई के अस्पताल बिल के बजाय आपके UPI नंबर पर ₹25,000 भेज दिए हैं! कृपया तुरंत इस दूसरे UPI ID पर पैसे वापस भेजें, मेरा भाई ICU में है।"',
         attackerTechnique: 'भावनात्मक ब्लैकमेल और म्यूल लॉन्ड्रिंग',
         warningSigns: [
           'अस्पताल की नकली इमरजेंसी बताकर सोचने का समय न देना।',
@@ -307,8 +323,11 @@ export function analyzeUpiScenario(text: string, language: AppLanguage = 'en'): 
   let score = 5;
 
   // 1. PIN to receive money
-  if (/(enter|type|input|share|put).*(pin|upi\s*pin).*(receive|credit|accept|claim|refund|win|cashback|prize|deposit|reward)/i.test(text) ||
-      /(receive|credit|get|claim).*(pin|upi\s*pin)/i.test(text)) {
+  if (
+    /(enter|type|input|share|put).*(pin|upi\s*pin).*(receive|credit|accept|claim|refund|win|cashback|prize|deposit|reward)/i.test(text) ||
+    /(receive|credit|get|claim).*(pin|upi\s*pin)/i.test(text) ||
+    (/(pin|ಪಿನ್|पिन)/i.test(text) && /(ಹಣ ಪಡೆಯ|ಮರುಪಾವತಿ|प्राप्त करने|पैसे पाने|रिफ़ंड|रिफंड)/i.test(text))
+  ) {
     score += 50;
     signals.push({
       title: L(
@@ -333,8 +352,11 @@ export function analyzeUpiScenario(text: string, language: AppLanguage = 'en'): 
   }
 
   // 2. QR Code to receive money
-  if (/(scan|open|camera).*(qr|qr\s*code).*(receive|credit|payment|refund)/i.test(text) ||
-      /(send|sent).*(qr\s*code).*(money|cash|advance)/i.test(text)) {
+  if (
+    /(scan|open|camera).*(qr|qr\s*code).*(receive|credit|payment|refund)/i.test(text) ||
+    /(send|sent).*(qr\s*code).*(money|cash|advance)/i.test(text) ||
+    (/qr/i.test(text) && /(ಸ್ಕ್ಯಾನ್|ಹಣ ಪಡೆಯ|स्कैन|प्राप्त करने|पैसे पाने)/i.test(text))
+  ) {
     score += 35;
     signals.push({
       title: L('QR Code Reversal Trap', 'QR ಕೋಡ್ ರಿವರ್ಸ್ ವಂಚನೆ ಬಲೆ', 'QR कोड रिवर्सल जाल'),
@@ -355,7 +377,12 @@ export function analyzeUpiScenario(text: string, language: AppLanguage = 'en'): 
   }
 
   // 3. Collect Request Disguised as Refund
-  if (/collect\s*request/i.test(lower) || /declined\s*or\s*pay/i.test(lower) || /refund.*pay/i.test(lower)) {
+  if (
+    /collect\s*request/i.test(lower) ||
+    /declined\s*or\s*pay/i.test(lower) ||
+    /refund.*pay/i.test(lower) ||
+    /ಕಲೆಕ್ಟ್\s*ವಿನಂತಿ|ಮರುಪಾವತಿ.*pay|कलेक्ट\s*रिक्वेस्ट|रिफ़ंड.*pay/i.test(lower)
+  ) {
     score += 30;
     signals.push({
       title: L(
@@ -373,7 +400,7 @@ export function analyzeUpiScenario(text: string, language: AppLanguage = 'en'): 
   }
 
   // 4. Remote Desktop / Screen Share
-  if (/anydesk|teamviewer|rustdesk|quicksupport|screen\s*share/i.test(lower)) {
+  if (/anydesk|teamviewer|rustdesk|quicksupport|screen\s*share|ಸ್ಕ್ರೀನ್\s*ಶೇರ್|स्क्रीन\s*शेयर/i.test(lower)) {
     score += 45;
     signals.push({
       title: L(
@@ -398,7 +425,7 @@ export function analyzeUpiScenario(text: string, language: AppLanguage = 'en'): 
   }
 
   // 5. Urgency / Utility Disconnection / Legal Threats
-  if (/disconnect|electricity|bill\s*due|police|arrest|legal\s*notice|immediately/i.test(lower)) {
+  if (/disconnect|electricity|bill\s*due|police|arrest|legal\s*notice|immediately|ವಿದ್ಯುತ್|ಕಡಿತ|ತಕ್ಷಣ|बिजली|काट दी|तुरंत/i.test(lower)) {
     score += 20;
     signals.push({
       title: L(

@@ -110,6 +110,94 @@ export const SEEDED_REPORTED_UPI_DB: Record<string, DeterministicFraudDbEntry> =
   },
 };
 
+const LOCALIZED_SEEDED_DB_TEXT: Record<
+  string,
+  { kn: { category: string; reportedReason: string }; hi: { category: string; reportedReason: string } }
+> = {
+  'refund_helpdesk99@ybl': {
+    kn: {
+      category: 'ನಕಲಿ ಮರುಪಾವತಿ ಕಲೆಕ್ಟ್ ಬಲೆ',
+      reportedReason:
+        'ಹೆಚ್ಚುವರಿ ಡೆಲಿವರಿ ಮರುಪಾವತಿ ಹೆಸರಿನಲ್ಲಿ ನಕಲಿ PhonePe/GPay ಕಲೆಕ್ಟ್ ವಿನಂತಿಗಳಲ್ಲಿ ಬಳಸಲಾಗಿದೆ.',
+    },
+    hi: {
+      category: 'नकली रिफ़ंड कलेक्ट जाल',
+      reportedReason:
+        'ई-कॉमर्स रिफ़ंड के नाम पर धोखाधड़ी वाली PhonePe/GPay कलेक्ट रिक्वेस्ट में उपयोग किया गया।',
+    },
+  },
+  'kyc.update.sbi@okaxis': {
+    kn: {
+      category: 'ಬ್ಯಾಂಕ್ KYC ನಕಲು ವಂಚನೆ',
+      reportedReason:
+        'SBI KYC ಪರಿಶೀಲನಾ ಅಧಿಕಾರಿ ಎಂದು ನಟಿಸಿ ₹10 ಶುಲ್ಕ ಕೇಳುವ ಅಥವಾ ಫಿಶಿಂಗ್ ಮೂಲಕ ಹಣ ಸಂಗ್ರಹಿಸುವ ವಂಚನೆ.',
+    },
+    hi: {
+      category: 'बैंक KYC नकल धोखाधड़ी',
+      reportedReason:
+        'SBI KYC अधिकारी बनकर ₹10 टोकन शुल्क माँगने या फ़िशिंग द्वारा पैसे निकालने का घोटाला।',
+    },
+  },
+  'army.canteen.pay@paytm': {
+    kn: {
+      category: 'OLX / ಮಾರ್ಕೆಟ್‌ಪ್ಲೇಸ್ QR ರಿವರ್ಸ್ ವಂಚನೆ',
+      reportedReason:
+        'ಸೇನಾ ಅಧಿಕಾರಿ ಖರೀದಿದಾರನೆಂದು ನಟಿಸಿ ಮುಂಗಡ ಹಣ ಪಡೆಯಲು ಪಾವತಿ QR ಕಳುಹಿಸುವ ವಂಚನೆ.',
+    },
+    hi: {
+      category: 'OLX / मार्केटप्लेस QR रिवर्सल घोटाला',
+      reportedReason:
+        'सशस्त्र बल खरीदार बनकर एडवांस भेजने के बहाने भुगतान QR कोड भेजकर पैसे निकालने का जाल।',
+    },
+  },
+  'electricity.discom1@ibl': {
+    kn: {
+      category: 'ವಿದ್ಯುತ್ ಕಡಿತದ ಬೆದರಿಕೆ ವಂಚನೆ',
+      reportedReason:
+        'ರಾತ್ರಿ 9:30ಕ್ಕೆ ವಿದ್ಯುತ್ ಕಡಿತಗೊಳಿಸುವುದಾಗಿ ಬೆದರಿಸಿ ತಕ್ಷಣ ಸಣ್ಣ ಪಾವತಿ ಕೇಳುವ ವಂಚನೆ.',
+    },
+    hi: {
+      category: 'बिजली काटने की धमकी वसूली',
+      reportedReason:
+        'रात 9:30 बजे बिजली काटने की धमकी देकर तुरंत छोटा भुगतान माँगने का घोटाला।',
+    },
+  },
+  'lottery.claim.win@okicici': {
+    kn: {
+      category: 'ಮುಂಗಡ ಶುಲ್ಕ / ಲಾಟರಿ ವಂಚನೆ',
+      reportedReason:
+        'ಸುಳ್ಳು ಬಹುಮಾನದ ಆಮಿಷವೊಡ್ಡಿ GST/ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ ವಸೂಲಿ ಮಾಡುವ ವಂಚನೆ.',
+    },
+    hi: {
+      category: 'अग्रिम शुल्क / लॉटरी घोटाला',
+      reportedReason:
+        'फर्जी इनाम का झांसा देकर GST या प्रोसेसिंग शुल्क के नाम पर पैसे वसूलता है।',
+    },
+  },
+  'mule.settlement9912@axl': {
+    kn: {
+      category: 'ಮ್ಯೂಲ್ ಖಾತೆ ವಂಚನೆ',
+      reportedReason:
+        'ತಡರಾತ್ರಿ ವೇಳೆ ವೇಗದ ₹99,990 ಮಿತಿಯ ಶಂಕಿತ ವರ್ಗಾವಣೆಗಳಲ್ಲಿ ಗುರುತಿಸಲ್ಪಟ್ಟಿದೆ.',
+    },
+    hi: {
+      category: 'म्यूल खाता संरचना घोटाला',
+      reportedReason:
+        'गैर-कामकाजी घंटों में तेज़ गति वाले ₹99,990 सीमा लेनदेन में चिह्नित।',
+    },
+  },
+};
+
+export function getLocalizedSeededDbReason(
+  upiId: string,
+  entry: DeterministicFraudDbEntry,
+  language: AppLanguage = 'en'
+): string {
+  if (language === 'en') return entry.reportedReason;
+  const localized = LOCALIZED_SEEDED_DB_TEXT[upiId.toLowerCase()];
+  return localized ? localized[language].reportedReason : entry.reportedReason;
+}
+
 export const STRICT_UPI_VPA_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9.-]{2,64}$/;
 export const INDIAN_MOBILE_REGEX = /^[6-9]\d{9}$/;
 
@@ -251,8 +339,12 @@ export function evaluateDeterministicUpiRisk(
     };
   }
 
-  const serverDbHit =
-    SEEDED_REPORTED_UPI_DB[cleanUpiId] || SEEDED_REPORTED_UPI_DB[effectiveVpa] || null;
+  const serverDbHitKey = SEEDED_REPORTED_UPI_DB[cleanUpiId]
+    ? cleanUpiId
+    : SEEDED_REPORTED_UPI_DB[effectiveVpa]
+      ? effectiveVpa
+      : '';
+  const serverDbHit = serverDbHitKey ? SEEDED_REPORTED_UPI_DB[serverDbHitKey] : null;
   const localHit =
     input.reportedDbMatch && input.reportedDbMatch.matched ? input.reportedDbMatch : null;
 
@@ -261,7 +353,7 @@ export function evaluateDeterministicUpiRisk(
         matched: true,
         matchType: 'exact' as const,
         reportCount: serverDbHit.reportCount,
-        reportedReason: serverDbHit.reportedReason,
+        reportedReason: getLocalizedSeededDbReason(serverDbHitKey, serverDbHit, language),
         lastReported: serverDbHit.lastReported,
       }
     : localHit

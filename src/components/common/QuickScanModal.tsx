@@ -99,7 +99,7 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
     if (!result) return;
     onSaveIncident({
       title: result.scamTypeDetected || L('Quick Triage Case', 'ತ್ವರಿತ ಸ್ಕ್ಯಾನ್ ಪ್ರಕರಣ', 'त्वरित स्कैन मामला'),
-      source: scanType === 'message' ? 'SMS' : 'URL',
+      source: scanType === 'message' ? 'Message Scanner' : 'URL Scanner',
       riskLevel: result.riskCategory,
       riskScore: result.riskScore,
       status: 'New',
