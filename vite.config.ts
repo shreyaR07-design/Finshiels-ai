@@ -8,7 +8,7 @@ export default defineConfig(() => {
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {
@@ -17,9 +17,16 @@ export default defineConfig(() => {
       allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
-      hmr: process.env.DISABLE_HMR !== 'true',
+      hmr: process.env.DISABLE_HMR !== 'true' && !process.env.NGINX_PORT,
+      ws:
+        process.env.DISABLE_HMR === 'true' || Boolean(process.env.NGINX_PORT)
+          ? (false as const)
+          : undefined,
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      watch:
+        process.env.DISABLE_HMR === 'true' || process.env.NGINX_PORT
+          ? null
+          : { ignored: ['**/android/**', '**/data/**'] },
     },
   };
 });

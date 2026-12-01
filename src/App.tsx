@@ -13,6 +13,8 @@ import { AwarenessSimulatorModule } from './components/modules/AwarenessSimulato
 import { AdminIntelligenceModule } from './components/modules/AdminIntelligenceModule';
 import { HelpCenterModule } from './components/modules/HelpCenterModule';
 import { VideoLibraryModule } from './components/modules/VideoLibraryModule';
+import { RealTimeProtectionModule } from './components/modules/RealTimeProtectionModule';
+import { ReportCyberFraudModule } from './components/modules/ReportCyberFraudModule';
 import { QuickScanModal } from './components/common/QuickScanModal';
 import { ToastProvider } from './components/common/Toast';
 import {
@@ -266,6 +268,20 @@ export default function App() {
               {currentModule === 'help' && <HelpCenterModule />}
 
               {currentModule === 'videos' && <VideoLibraryModule />}
+
+              {currentModule === 'protection' && (
+                <RealTimeProtectionModule
+                  onSaveAsIncident={handleSaveIncident}
+                  onNavigateToCopilot={handleNavigateToCopilotWithContext}
+                />
+              )}
+
+              {currentModule === 'report-fraud' && (
+                <ReportCyberFraudModule
+                  onSaveAsIncident={handleSaveIncident}
+                  onNavigate={(mod) => setCurrentModule(mod)}
+                />
+              )}
             </main>
 
             {/* Platform Footer */}

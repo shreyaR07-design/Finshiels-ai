@@ -12,6 +12,8 @@ import {
   SlidersHorizontal,
   LifeBuoy,
   PlaySquare,
+  ShieldCheck,
+  FileWarning,
   ChevronLeft,
   ChevronRight,
   Shield,
@@ -114,6 +116,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
       shortLabel: 'Video Library',
       icon: PlaySquare,
       badge: 'New',
+    },
+    {
+      id: 'protection',
+      label: '12. Real-Time Protection',
+      shortLabel: 'Real-Time Guard',
+      icon: ShieldCheck,
+      badge: 'Live',
+    },
+    {
+      id: 'report-fraud',
+      label: '13. Report Cyber Fraud',
+      shortLabel: 'Report Fraud',
+      icon: FileWarning,
+      badge: '1930',
     },
   ];
 

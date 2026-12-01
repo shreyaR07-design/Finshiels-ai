@@ -1,21 +1,30 @@
 import {
+  AnonymizedPatternPreview,
   CashfreeConfigStatus,
   CashfreeCreateOrderResponse,
   CashfreeServerTransaction,
   CashfreeVerifyOrderResponse,
+  CommunityAwarenessReport,
+  CsvReportParseResponse,
   DirectUpiIntentSession,
   DirectUpiIntentStatus,
+  GmailScanMessageInput,
   HelpCenterComplaint,
   HelpCenterReview,
   HelpCenterReviewSummary,
   HelpCenterSessionInfo,
   HelpCenterSupportRequest,
   IncidentRecord,
+  IntegrationSourceId,
   MobileHandoffSession,
   MobileHandoffStatus,
   PaymentLifecycleStatus,
   PaymentMethodType,
   PaymentRecord,
+  ProtectionDashboardState,
+  ProtectionMasterStatus,
+  ProtectionNotificationItem,
+  RealTimeThreatEvent,
   ScamAnalysisResult,
   ScamClassification,
   ScreenshotAnalysisResult,
@@ -23,6 +32,7 @@ import {
   UpiPaymentRiskAnalysis,
   VideoAvailabilityStatus,
   VideoLibraryProgressSummary,
+  VideoSearchResponse,
   VideoUserProgressRecord,
 } from '../types';
 
@@ -1074,4 +1084,253 @@ export async function checkVideoAvailability(
   const data = await parseJsonApiResponse(res, 'Verify video availability');
   return data as VideoAvailabilityStatus;
 }
+
+export async function searchVideoLibrary(params: {
+  q?: string;
+  category?: string;
+  language?: string;
+}): Promise<VideoSearchResponse> {
+  const qs = new URLSearchParams();
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.category && params.category !== 'All') qs.set('category', params.category);
+  if (params.language && params.language !== 'All') qs.set('language', params.language);
+
+  const res = await fetch(`/api/video-library/search?${qs.toString()}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  const data = await parseJsonApiResponse(res, 'Search video library');
+  return data as VideoSearchResponse;
+}
+
+// =============================================================================
+// Cybercrime Incident Reporting & Anonymised Community Awareness API
+// =============================================================================
+
+export const CYBERCRIME_CSV_TEMPLATE_URL = '/api/cybercrime-reports/template';
+
+export async function parseCybercrimeCsvFile(payload: {
+  fileName: string;
+  csvContent: string;
+}): Promise<CsvReportParseResponse> {
+  const res = await fetch('/api/cybercrime-reports/parse-csv', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Cybercrime CSV parser');
+  return data as CsvReportParseResponse;
+}
+
+export async function previewCybercrimeAnonymization(payload: {
+  incidentType: string;
+  incidentDateTime?: string;
+  suspectedAmount?: string;
+  transactionRef?: string;
+  suspectedContact?: string;
+  description: string;
+}): Promise<AnonymizedPatternPreview> {
+  const res = await fetch('/api/cybercrime-reports/preview-anonymization', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Anonymization preview');
+  return data.preview as AnonymizedPatternPreview;
+}
+
+export async function fetchCommunityAwarenessReports(params?: {
+  category?: string;
+  q?: string;
+}): Promise<CommunityAwarenessReport[]> {
+  const qs = new URLSearchParams();
+  if (params?.category && params.category !== 'All') qs.set('category', params.category);
+  if (params?.q?.trim()) qs.set('q', params.q.trim());
+
+  const query = qs.toString();
+  const res = await fetch(`/api/cybercrime-reports/awareness${query ? `?${query}` : ''}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  const data = await parseJsonApiResponse(res, 'Community awareness feed');
+  return Array.isArray(data?.reports) ? (data.reports as CommunityAwarenessReport[]) : [];
+}
+
+export async function publishCommunityAwarenessReport(payload: {
+  incidentType: string;
+  incidentDateTime?: string;
+  suspectedAmount?: string;
+  transactionRef?: string;
+  suspectedContact?: string;
+  description: string;
+  consentToShareAnonymized: boolean;
+}): Promise<{
+  report: CommunityAwarenessReport;
+  preview: AnonymizedPatternPreview;
+}> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/cybercrime-reports/awareness', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Publish anonymised scam pattern');
+  return {
+    report: data.report as CommunityAwarenessReport,
+    preview: data.preview as AnonymizedPatternPreview,
+  };
+}
+
+// =============================================================================
+// Real-Time Protection API (/api/protection)
+// =============================================================================
+
+export async function fetchProtectionState(): Promise<ProtectionDashboardState> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/protection/state', {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'Real-Time Protection state');
+  return data as ProtectionDashboardState;
+}
+
+export async function updateProtectionSettings(payload: {
+  masterStatus?: ProtectionMasterStatus;
+  smsEnabled?: boolean;
+  gmailEnabled?: boolean;
+  whatsappEnabled?: boolean;
+  urlEnabled?: boolean;
+  upiEnabled?: boolean;
+}): Promise<ProtectionDashboardState> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/protection/status', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Update protection settings');
+  return data as ProtectionDashboardState;
+}
+
+export async function generateCompanionPairingToken(
+  integrationId: 'android' | 'chrome',
+  consentGranted = true
+): Promise<{
+  pairingToken: string;
+  tokenPrefix: string;
+  integrationId: 'android' | 'chrome';
+  state: ProtectionDashboardState;
+}> {
+  await ensureHelpCenterSession();
+  const res = await fetch(
+    `/api/protection/integrations/${encodeURIComponent(integrationId)}/pair`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(true),
+      body: JSON.stringify({ consentGranted }),
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Generate companion pairing token');
+  return {
+    pairingToken: String(data.pairingToken),
+    tokenPrefix: String(data.tokenPrefix),
+    integrationId: data.integrationId,
+    state: data.state as ProtectionDashboardState,
+  };
+}
+
+export async function confirmGmailConnectedInProtection(
+  emailAddress: string
+): Promise<ProtectionDashboardState> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/protection/integrations/gmail/connect', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify({ emailAddress }),
+  });
+  const data = await parseJsonApiResponse(res, 'Connect Gmail monitor');
+  return data as ProtectionDashboardState;
+}
+
+export async function syncBrowserNotificationPermissionInProtection(
+  permission: 'granted' | 'denied' | 'default'
+): Promise<ProtectionDashboardState> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/protection/integrations/browser_notifications/status', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify({ permission }),
+  });
+  const data = await parseJsonApiResponse(res, 'Sync browser notification consent');
+  return data as ProtectionDashboardState;
+}
+
+export async function disconnectProtectionIntegration(
+  integrationId: IntegrationSourceId
+): Promise<ProtectionDashboardState> {
+  await ensureHelpCenterSession();
+  const res = await fetch(
+    `/api/protection/integrations/${encodeURIComponent(integrationId)}/disconnect`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(true),
+      body: JSON.stringify({}),
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Disconnect integration');
+  return data as ProtectionDashboardState;
+}
+
+export async function scanGmailMessagesInProtection(
+  messages: GmailScanMessageInput[]
+): Promise<{
+  scannedCount: number;
+  newEvents: RealTimeThreatEvent[];
+  newNotifications: ProtectionNotificationItem[];
+  state: ProtectionDashboardState;
+}> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/protection/scan-gmail', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify({ messages }),
+  });
+  const data = await parseJsonApiResponse(res, 'Scan Gmail inbox');
+  return {
+    scannedCount: Number(data.scannedCount || 0),
+    newEvents: Array.isArray(data.newEvents) ? data.newEvents : [],
+    newNotifications: Array.isArray(data.newNotifications) ? data.newNotifications : [],
+    state: data.state as ProtectionDashboardState,
+  };
+}
+
+export async function acknowledgeProtectionNotifications(
+  notificationId?: string
+): Promise<ProtectionDashboardState> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/protection/notifications/ack', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(notificationId ? { notificationId } : {}),
+  });
+  const data = await parseJsonApiResponse(res, 'Acknowledge protection notifications');
+  return data as ProtectionDashboardState;
+}
+
 

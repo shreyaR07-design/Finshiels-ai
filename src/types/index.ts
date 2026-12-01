@@ -581,13 +581,15 @@ export interface HelpCenterSupportRequest {
 }
 
 export type VideoScamCategory =
-  | 'UPI Scams'
-  | 'Phishing'
-  | 'Fake Jobs'
-  | 'Investment Fraud'
-  | 'OTP Scams'
-  | 'Digital Arrest'
-  | 'Deepfake Scams';
+  | 'UPI and QR code scams'
+  | 'Phishing and fake websites'
+  | 'OTP and banking fraud'
+  | 'WhatsApp and social media scams'
+  | 'Online shopping fraud'
+  | 'Identity theft'
+  | 'Investment and job scams'
+  | 'Cyberbullying and online safety'
+  | 'AI-generated scams and deepfakes';
 
 export type VideoLanguage = 'English' | 'Hindi' | 'Bilingual' | 'Gujarati';
 
@@ -617,6 +619,24 @@ export interface ScamAwarenessVideo {
   quiz: VideoQuizQuestion[];
 }
 
+export interface ExternalCyberVideoResult {
+  youtubeId: string;
+  title: string;
+  channelName: string;
+  thumbnailUrl: string;
+  videoUrl: string;
+  embedUrl: string;
+  publishedAt?: string;
+  description?: string;
+}
+
+export interface VideoSearchResponse {
+  videos: ScamAwarenessVideo[];
+  externalResults: ExternalCyberVideoResult[];
+  youtubeApiConfigured: boolean;
+  rejectedCount: number;
+}
+
 export interface VideoUserProgressRecord {
   videoId: string;
   watched: boolean;
@@ -643,5 +663,154 @@ export interface VideoAvailabilityStatus {
   authorName?: string;
   thumbnailUrl?: string;
   reason?: string;
+}
+
+// =============================================================================
+// Cybercrime Incident Reporting & Anonymised Community Awareness Types
+// =============================================================================
+
+export type CybercrimeIncidentType =
+  | 'UPI and QR code scams'
+  | 'Phishing and fake websites'
+  | 'OTP and banking fraud'
+  | 'WhatsApp and social media scams'
+  | 'Online shopping fraud'
+  | 'Identity theft'
+  | 'Investment and job scams'
+  | 'Cyberbullying and online safety'
+  | 'AI-generated scams and deepfakes'
+  | 'Other Financial Cyber Fraud';
+
+export interface CybercrimeReportDraft {
+  rowNumber?: number;
+  incidentType: string;
+  incidentDateTime: string;
+  suspectedAmount: string;
+  transactionRef: string;
+  suspectedContact: string;
+  description: string;
+  warnings?: string[];
+}
+
+export interface CsvReportParseResponse {
+  fileName: string;
+  totalRowsParsed: number;
+  detectedColumns: string[];
+  warnings: string[];
+  reports: CybercrimeReportDraft[];
+}
+
+export interface AnonymizedPatternPreview {
+  incidentType: string;
+  timeframeLabel: string;
+  amountBand: string;
+  anonymizedIndicator: string;
+  anonymizedSummary: string;
+  redactedFieldsCount: number;
+  redactionNotes: string[];
+}
+
+export interface CommunityAwarenessReport {
+  id: string;
+  incidentType: string;
+  timeframeLabel: string;
+  amountBand: string;
+  anonymizedIndicator: string;
+  anonymizedSummary: string;
+  redactionNotes: string[];
+  createdAt: string;
+}
+
+// =============================================================================
+// Real-Time Protection Module Types
+// =============================================================================
+
+export type ProtectionMasterStatus = 'active' | 'paused';
+
+export type ProtectionChannel = 'sms' | 'gmail' | 'whatsapp' | 'browser_url' | 'upi';
+
+export type IntegrationSourceId = 'android' | 'gmail' | 'chrome' | 'browser_notifications';
+
+export type IntegrationConnectionStatus =
+  | 'connected'
+  | 'paused'
+  | 'not_connected'
+  | 'permission_denied';
+
+export type ThreatClassification = 'Safe' | 'Suspicious' | 'High Risk';
+
+export interface ProtectionIntegrationState {
+  id: IntegrationSourceId;
+  name: string;
+  status: IntegrationConnectionStatus;
+  consentGranted: boolean;
+  permissions: string[];
+  channelsSupported: ProtectionChannel[];
+  accountLabel?: string;
+  tokenPrefix?: string;
+  connectedAt?: string;
+  lastHeartbeatAt?: string;
+  lastEventAt?: string;
+  eventsProcessed: number;
+}
+
+export interface ProtectionSettingsState {
+  masterStatus: ProtectionMasterStatus;
+  smsEnabled: boolean;
+  gmailEnabled: boolean;
+  whatsappEnabled: boolean;
+  urlEnabled: boolean;
+  upiEnabled: boolean;
+  updatedAt: string;
+}
+
+export interface RealTimeThreatEvent {
+  id: string;
+  channel: ProtectionChannel;
+  integrationSource: IntegrationSourceId;
+  senderOrSource: string;
+  subjectOrTarget: string;
+  contentSnippet: string;
+  classification: ThreatClassification;
+  riskScore: number;
+  indicators: string[];
+  explanation: string;
+  recommendedAction: string;
+  detectedAt: string;
+}
+
+export interface ProtectionNotificationItem {
+  id: string;
+  eventId?: string;
+  channel: ProtectionChannel;
+  classification: ThreatClassification;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface ProtectionDashboardState {
+  settings: ProtectionSettingsState;
+  integrations: ProtectionIntegrationState[];
+  recentEvents: RealTimeThreatEvent[];
+  notifications: ProtectionNotificationItem[];
+  stats: {
+    totalScanned: number;
+    safeCount: number;
+    suspiciousCount: number;
+    highRiskCount: number;
+    unreadNotifications: number;
+  };
+}
+
+export interface GmailScanMessageInput {
+  messageId: string;
+  threadId?: string;
+  from: string;
+  subject: string;
+  snippet: string;
+  date?: string;
+  urls?: string[];
 }
 

@@ -16,6 +16,19 @@ import { analyzeMessageHeuristically } from './src/services/scamHeuristics';
 import { generateRuleBasedCopilotReply } from './src/services/copilotFallback';
 import { helpCenterRouter } from './src/server/helpCenterService';
 import { videoLibraryRouter } from './src/server/videoLibraryService';
+import { cybercrimeReportRouter } from './src/server/cybercrimeReportService';
+import { realTimeProtectionRouter } from './src/server/realTimeProtectionService';
+import {
+  AndroidIncidentInput,
+  AndroidSmsEngineInput,
+  createAndroidCompanionRouter,
+} from './src/server/androidCompanionService';
+import {
+  createMobileApiRouter,
+  MobileHealthSnapshot,
+  MobileTransactionEngineInput,
+  MobileTransactionEngineOutcome,
+} from './src/server/mobileApiService';
 import {
   extractSessionFromRequest,
   requireSession,
@@ -29,14 +42,41 @@ import {
   upsertCashfreePaymentRecordInDb,
 } from './src/server/paymentService';
 
+import http from 'http';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, '.env') });
 dotenv.config({ path: path.resolve(__dirname, '.env.local'), override: false });
 
+function resolveServerPort(): number {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg.startsWith('--port=')) {
+      const parsed = Number(arg.slice('--port='.length));
+      if (Number.isInteger(parsed) && parsed > 0) return parsed;
+    } else if ((arg === '--port' || arg === '-p') && i + 1 < args.length) {
+      const parsed = Number(args[i + 1]);
+      if (Number.isInteger(parsed) && parsed > 0) return parsed;
+    }
+  }
+
+  const envPort = Number(process.env.PORT);
+  const nginxPort = Number(process.env.NGINX_PORT);
+  const isProd = process.env.NODE_ENV === 'production';
+
+  // In AI Studio dev containers Nginx listens on NGINX_PORT (8080) and proxies to DEFAULT_APP_PORT (3000).
+  if (!isProd && nginxPort > 0 && envPort === nginxPort) {
+    return Number(process.env.DEFAULT_APP_PORT) || 3000;
+  }
+
+  return Number.isInteger(envPort) && envPort > 0 ? envPort : 3000;
+}
+
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = resolveServerPort();
 const GEMINI_MODEL = 'gemini-4-hydrogen';
 const TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
 const GROQ_TEXT_MODEL = 'llama-3.3-70b-versatile';
@@ -483,8 +523,8 @@ function recordGeminiFailure(error: unknown): string {
   return mapped.message;
 }
 
-// Health & status endpoint (checks Groq / OpenRouter / Gemini; reports Rule-Based + Local OCR readiness)
-app.get('/api/health', async (_req: Request, res: Response) => {
+// Shared Health & AI readiness probe used by /api/health and /api/mobile/health
+async function getAiHealthSnapshot(): Promise<MobileHealthSnapshot> {
   const fingerprint = getProviderFingerprint();
   const now = Date.now();
 
@@ -493,7 +533,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     cachedHealthProbe.fingerprint === fingerprint &&
     now - cachedHealthProbe.checkedAt < (cachedHealthProbe.aiAvailable ? 60000 : 20000)
   ) {
-    return res.json({
+    return {
       status: 'ok',
       aiAvailable: cachedHealthProbe.aiAvailable,
       provider: cachedHealthProbe.provider,
@@ -502,7 +542,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
       localOcrReady: true,
       ...(cachedHealthProbe.reason ? { reason: cachedHealthProbe.reason } : {}),
       timestamp: new Date().toISOString(),
-    });
+    };
   }
 
   const reasons: string[] = [];
@@ -511,7 +551,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     try {
       const probe = await callGroqChat({
         messages: [{ role: 'user', content: 'Reply with OK.' }],
-        timeoutMs: 6000,
+        timeoutMs: 2500,
       });
       cachedHealthProbe = {
         fingerprint,
@@ -520,7 +560,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
         model: probe.modelName,
         checkedAt: Date.now(),
       };
-      return res.json({
+      return {
         status: 'ok',
         aiAvailable: true,
         provider: 'groq',
@@ -528,7 +568,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
         ruleBasedReady: true,
         localOcrReady: true,
         timestamp: new Date().toISOString(),
-      });
+      };
     } catch (err: any) {
       reasons.push(`Groq probe failed: ${err?.message || 'unreachable'}`);
     }
@@ -538,7 +578,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     try {
       const probe = await callOpenRouterChat({
         messages: [{ role: 'user', content: 'Reply with OK.' }],
-        timeoutMs: 6000,
+        timeoutMs: 2500,
       });
       cachedHealthProbe = {
         fingerprint,
@@ -547,7 +587,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
         model: probe.modelName,
         checkedAt: Date.now(),
       };
-      return res.json({
+      return {
         status: 'ok',
         aiAvailable: true,
         provider: 'openrouter',
@@ -555,7 +595,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
         ruleBasedReady: true,
         localOcrReady: true,
         timestamp: new Date().toISOString(),
-      });
+      };
     } catch (err: any) {
       reasons.push(`OpenRouter probe failed: ${err?.message || 'unreachable'}`);
     }
@@ -573,7 +613,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           },
         }),
-        6000,
+        2500,
         'Gemini health probe'
       );
       cachedHealthProbe = {
@@ -583,7 +623,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
         model: 'Gemini 4 Hydrogen',
         checkedAt: Date.now(),
       };
-      return res.json({
+      return {
         status: 'ok',
         aiAvailable: true,
         provider: 'gemini',
@@ -591,7 +631,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
         ruleBasedReady: true,
         localOcrReady: true,
         timestamp: new Date().toISOString(),
-      });
+      };
     } catch (err) {
       reasons.push(recordGeminiFailure(err));
     }
@@ -612,7 +652,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     checkedAt: Date.now(),
   };
 
-  return res.json({
+  return {
     status: 'ok',
     aiAvailable: false,
     provider: 'rule-based',
@@ -621,7 +661,13 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     localOcrReady: true,
     reason: fallbackReason,
     timestamp: new Date().toISOString(),
-  });
+  };
+}
+
+// Health & status endpoint (checks Groq / OpenRouter / Gemini; reports Rule-Based + Local OCR readiness)
+app.get('/api/health', async (_req: Request, res: Response) => {
+  const snapshot = await getAiHealthSnapshot();
+  return res.json(snapshot);
 });
 
 // Helper: execute JSON Scam Analysis across Groq -> OpenRouter -> Gemini -> Rule-Based + Local OCR
@@ -630,8 +676,15 @@ async function runAiScamAnalysis(params: {
   channelLabel: string;
   normalizedImage: { data: string; mimeType: string } | null;
   cleanQrPayload: string;
+  allowPaidGemini?: boolean;
 }): Promise<{ parsed: any; modelName: string } | { fallbackReason: string }> {
-  const { trimmedMessage, channelLabel, normalizedImage, cleanQrPayload } = params;
+  const {
+    trimmedMessage,
+    channelLabel,
+    normalizedImage,
+    cleanQrPayload,
+    allowPaidGemini = true,
+  } = params;
   const systemInstruction = `You are FinShield AI, an expert financial fraud and social-engineering security analyst.
 Evaluate user-submitted SMS messages, emails, WhatsApp/Telegram chats, payment requests, and images accurately.
 Return ONLY valid JSON matching this schema:
@@ -710,8 +763,8 @@ Distinguish genuine bank alerts / safe content (riskScore 0-29, Safe) from real 
     }
   }
 
-  // 3. Optional Gemini if configured and not billing-blocked
-  const geminiClient = getGeminiClient();
+  // 3. Optional Gemini if configured, allowed, and not billing-blocked
+  const geminiClient = allowPaidGemini ? getGeminiClient() : null;
   if (geminiClient) {
     try {
       const parts: any[] = [];
@@ -929,6 +982,72 @@ app.post('/api/gemini/analyze-scam', async (req: Request, res: Response) => {
     ...(ocrExtracted ? { extractedText: ocrExtracted } : cleanQrPayload ? { extractedText: cleanQrPayload } : {}),
   });
 });
+
+// Shared adapter connecting Android & Mobile screening to FinShield's existing AI Scam Detection engine
+async function evaluateAndroidScamWithExistingEngine(
+  input: AndroidSmsEngineInput,
+  allowPaidGemini = false
+) {
+  const trimmedMessage = input.trimmedMessage.trim();
+  const channelLabel = input.channelLabel || 'SMS';
+
+  const aiAttempt = await runAiScamAnalysis({
+    trimmedMessage,
+    channelLabel,
+    normalizedImage: null,
+    cleanQrPayload: '',
+    allowPaidGemini,
+  });
+
+  if ('parsed' in aiAttempt) {
+    const { parsed, modelName } = aiAttempt;
+    const numericScore = Number(parsed?.riskScore);
+    const riskScore = Math.max(0, Math.min(100, Math.round(numericScore)));
+    const classification: 'Safe' | 'Suspicious' | 'High Risk' =
+      riskScore >= 70 ? 'High Risk' : riskScore >= 30 ? 'Suspicious' : 'Safe';
+    const riskCategory: 'Low' | 'Medium' | 'High' | 'Critical' =
+      riskScore >= 85
+        ? 'Critical'
+        : riskScore >= 70
+          ? 'High'
+          : riskScore >= 30
+            ? 'Medium'
+            : 'Low';
+
+    return {
+      classification,
+      riskCategory,
+      riskScore,
+      scamTypeDetected:
+        typeof parsed.scamTypeDetected === 'string' && parsed.scamTypeDetected.trim()
+          ? parsed.scamTypeDetected.trim()
+          : classification === 'Safe'
+            ? 'Legitimate / Low-Risk Content'
+            : 'Suspected Social-Engineering Scam',
+      summary:
+        typeof parsed.summary === 'string' && parsed.summary.trim()
+          ? parsed.summary.trim()
+          : 'AI security evaluation completed.',
+      suspiciousKeywords: Array.isArray(parsed.suspiciousKeywords)
+        ? parsed.suspiciousKeywords.filter((k: unknown) => typeof k === 'string' && k.trim().length > 0)
+        : [],
+      detectedIndicators: Array.isArray(parsed.detectedIndicators) ? parsed.detectedIndicators : [],
+      recommendedActions: Array.isArray(parsed.recommendedActions)
+        ? parsed.recommendedActions.filter((a: unknown) => typeof a === 'string' && a.trim().length > 0)
+        : [],
+      safeToEngage: classification === 'Safe',
+      aiPowered: true,
+      analysisMode: 'ai' as const,
+      modelName,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  return analyzeMessageHeuristically(trimmedMessage, {
+    channel: channelLabel,
+    fallbackReason: aiAttempt.fallbackReason,
+  });
+}
 
 // Endpoint: AI Financial Safety Copilot Chat (Free AI + Rule-Based Advisory Fallback)
 app.post('/api/gemini/copilot-chat', async (req: Request, res: Response) => {
@@ -1563,17 +1682,9 @@ app.post('/api/gemini/transcribe-audio', async (req: Request, res: Response) => 
   });
 });
 
-// FinShield Secure Pay: Server-side UPI Risk Database & AI + Rule-Based Payment Protection
-app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) => {
-  const sensitiveField = findProhibitedSensitiveField(req.body);
-  if (sensitiveField) {
-    return res.status(400).json({
-      error:
-        'Security Policy Violation: FinShield never collects or processes UPI PINs, OTPs, or banking passwords.',
-      code: 'SENSITIVE_DATA_NOT_ALLOWED',
-    });
-  }
-
+async function evaluateUpiPaymentWithExistingEngine(
+  input: MobileTransactionEngineInput & { localDatabaseMatch?: any }
+) {
   const {
     upiId,
     preferredPspHandle,
@@ -1584,7 +1695,7 @@ app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) 
     qrMode,
     qrSource,
     localDatabaseMatch,
-  } = req.body ?? {};
+  } = input;
 
   const cleanTr =
     typeof transactionRef === 'string'
@@ -1607,13 +1718,15 @@ app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) 
   });
 
   if (!deterministic.valid) {
-    return res.status(400).json({
+    return {
+      ok: false as const,
+      status: 400,
       error: deterministic.validationError || 'Invalid UPI payment input.',
       code:
         deterministic.pspHandle === '' && !isValidUpiOrMobileTarget(String(upiId || '').trim())
           ? 'INVALID_UPI_ID'
           : 'INVALID_PAYMENT_INPUT',
-    });
+    };
   }
 
   const cleanUpiId = deterministic.cleanUpiId;
@@ -1788,15 +1901,68 @@ STRICT TRUTHFULNESS RULES:
           category: String(w.category || 'AI Pattern Assessment'),
           title: String(w.title || 'AI Payment Risk Note'),
           explanation: String(w.explanation || ''),
-          severity:
+          severity: (
             w.severity === 'Critical' || w.severity === 'High' || w.severity === 'Medium'
               ? w.severity
-              : 'Low',
+              : 'Low'
+          ) as 'Low' | 'Medium' | 'High' | 'Critical',
           evidenceSource: 'AI Risk Estimate' as const,
         }))
       : [];
 
-    return res.json({
+    return {
+      ok: true as const,
+      payload: {
+        upiId: cleanUpiId,
+        effectiveVpa,
+        inputType: deterministic.inputType,
+        recipientName: cleanRecipientName || undefined,
+        amount: numericAmount,
+        transactionNote: cleanNote || undefined,
+        transactionRef: cleanTr || undefined,
+        riskScore: finalScore,
+        riskCategory,
+        verdict,
+        paymentBlocked,
+        databaseMatch: deterministic.databaseMatch,
+        verifiedFacts: deterministic.verifiedInformation,
+        verifiedInformation: deterministic.verifiedInformation,
+        unverifiedInformation: deterministic.unverifiedInformation,
+        scoreBreakdown,
+        warnings: [...deterministic.warnings, ...aiWarnings],
+        aiSummary:
+          typeof parsed.summary === 'string' && parsed.summary.trim()
+            ? parsed.summary.trim()
+            : `Assigned risk score ${finalScore}/100 based on ${scoreBreakdown.length} deterministic and AI factors.`,
+        recommendedActions: Array.isArray(parsed.recommendedActions)
+          ? parsed.recommendedActions.filter((a: unknown) => typeof a === 'string' && a.trim().length > 0)
+          : [
+              'Verify the bank-registered recipient name inside your official UPI app before confirming.',
+              'Never enter your UPI PIN if someone claims you are receiving money or a refund.',
+            ],
+        aiPowered: true,
+        analysisMode: 'ai' as const,
+        modelName: aiModelUsed,
+        unreportedDisclaimer: deterministic.databaseMatch.matched
+          ? 'Matched FinShield reported fraud database. Payment initiation is blocked inside FinShield.'
+          : 'Unverified Recipient Notice: Zero prior reports do NOT prove safety. FinShield does not have live bank or NPCI account-holder verification.',
+        analyzedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  // Deterministic Rule-Based UPI Risk Fallback (never fakes AI)
+  const finalScore = deterministic.deterministicScore;
+  const { verdict, riskCategory } = classifyRiskScore(finalScore);
+  const paymentBlocked = deterministic.paymentBlocked || verdict === 'High Risk';
+
+  const ruleSummary = deterministic.databaseMatch.matched
+    ? `Rule-Based Analysis blocked this payment (${finalScore}/100): "${cleanUpiId}" matched ${deterministic.databaseMatch.reportCount} reported fraud record(s) in FinShield's database.`
+    : `Rule-Based Analysis assigned ${finalScore}/100 (${verdict === 'Low Risk' ? 'Safe / Low Risk' : verdict}) using ${deterministic.inputType === 'mobile' ? 'mobile number' : 'VPA'} syntax, PSP handle lookup (${deterministic.knownNpciHandleListMatch ? 'known PSP handle' : 'unrecognized PSP handle'}), keyword patterns, and transfer amount. FinShield does not have live bank or NPCI ownership verification, so recipient identity remains unverified.`;
+
+  return {
+    ok: true as const,
+    payload: {
       upiId: cleanUpiId,
       effectiveVpa,
       inputType: deterministic.inputType,
@@ -1812,77 +1978,70 @@ STRICT TRUTHFULNESS RULES:
       verifiedFacts: deterministic.verifiedInformation,
       verifiedInformation: deterministic.verifiedInformation,
       unverifiedInformation: deterministic.unverifiedInformation,
-      scoreBreakdown,
-      warnings: [...deterministic.warnings, ...aiWarnings],
-      aiSummary:
-        typeof parsed.summary === 'string' && parsed.summary.trim()
-          ? parsed.summary.trim()
-          : `Assigned risk score ${finalScore}/100 based on ${scoreBreakdown.length} deterministic and AI factors.`,
-      recommendedActions: Array.isArray(parsed.recommendedActions)
-        ? parsed.recommendedActions.filter((a: unknown) => typeof a === 'string' && a.trim().length > 0)
+      scoreBreakdown: deterministic.scoreBreakdown,
+      warnings: deterministic.warnings,
+      aiSummary: ruleSummary,
+      recommendedActions: paymentBlocked
+        ? [
+            'Do NOT initiate or approve any UPI or gateway payment to this flagged recipient.',
+            'Never enter your UPI PIN to claim a refund, cashback, or prize.',
+            'Log this recipient in FinShield Incident Center or report to 1930 / cybercrime.gov.in.',
+          ]
         : [
-            'Verify the bank-registered recipient name inside your official UPI app before confirming.',
-            'Never enter your UPI PIN if someone claims you are receiving money or a refund.',
+            'Confirm the bank-registered account name inside your official UPI app before entering your UPI PIN.',
+            'Use Cashfree Hosted Checkout (TEST Sandbox) separately if you want server-verified sandbox gateway testing.',
           ],
-      aiPowered: true,
-      analysisMode: 'ai',
-      modelName: aiModelUsed,
+      aiPowered: false,
+      analysisMode: 'rule-based' as const,
+      modelName: 'FinShield Deterministic Risk Engine',
+      fallbackReason:
+        failureNotes[0] ||
+        'Evaluated deterministically via FinShield Rule-Based UPI Risk Engine (no external AI required).',
       unreportedDisclaimer: deterministic.databaseMatch.matched
         ? 'Matched FinShield reported fraud database. Payment initiation is blocked inside FinShield.'
         : 'Unverified Recipient Notice: Zero prior reports do NOT prove safety. FinShield does not have live bank or NPCI account-holder verification.',
       analyzedAt: new Date().toISOString(),
+    },
+  };
+}
+
+async function evaluateMobileTransactionWithExistingEngine(
+  input: MobileTransactionEngineInput
+): Promise<MobileTransactionEngineOutcome> {
+  const outcome = await evaluateUpiPaymentWithExistingEngine(input);
+  if (!outcome.ok) {
+    return {
+      valid: false,
+      status: outcome.status,
+      error: outcome.error,
+      code: outcome.code,
+    };
+  }
+  return {
+    valid: true,
+    result: outcome.payload,
+  };
+}
+
+// FinShield Secure Pay: Server-side UPI Risk Database & AI + Rule-Based Payment Protection
+app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) => {
+  const sensitiveField = findProhibitedSensitiveField(req.body);
+  if (sensitiveField) {
+    return res.status(400).json({
+      error:
+        'Security Policy Violation: FinShield never collects or processes UPI PINs, OTPs, or banking passwords.',
+      code: 'SENSITIVE_DATA_NOT_ALLOWED',
     });
   }
 
-  // Deterministic Rule-Based UPI Risk Fallback (never fakes AI)
-  const finalScore = deterministic.deterministicScore;
-  const { verdict, riskCategory } = classifyRiskScore(finalScore);
-  const paymentBlocked = deterministic.paymentBlocked || verdict === 'High Risk';
-
-  const ruleSummary = deterministic.databaseMatch.matched
-    ? `Rule-Based Analysis blocked this payment (${finalScore}/100): "${cleanUpiId}" matched ${deterministic.databaseMatch.reportCount} reported fraud record(s) in FinShield's database.`
-    : `Rule-Based Analysis assigned ${finalScore}/100 (${verdict === 'Low Risk' ? 'Safe / Low Risk' : verdict}) using ${deterministic.inputType === 'mobile' ? 'mobile number' : 'VPA'} syntax, PSP handle lookup (${deterministic.knownNpciHandleListMatch ? 'known PSP handle' : 'unrecognized PSP handle'}), keyword patterns, and transfer amount. FinShield does not have live bank or NPCI ownership verification, so recipient identity remains unverified.`;
-
-  return res.json({
-    upiId: cleanUpiId,
-    effectiveVpa,
-    inputType: deterministic.inputType,
-    recipientName: cleanRecipientName || undefined,
-    amount: numericAmount,
-    transactionNote: cleanNote || undefined,
-    transactionRef: cleanTr || undefined,
-    riskScore: finalScore,
-    riskCategory,
-    verdict,
-    paymentBlocked,
-    databaseMatch: deterministic.databaseMatch,
-    verifiedFacts: deterministic.verifiedInformation,
-    verifiedInformation: deterministic.verifiedInformation,
-    unverifiedInformation: deterministic.unverifiedInformation,
-    scoreBreakdown: deterministic.scoreBreakdown,
-    warnings: deterministic.warnings,
-    aiSummary: ruleSummary,
-    recommendedActions: paymentBlocked
-      ? [
-          'Do NOT initiate or approve any UPI or gateway payment to this flagged recipient.',
-          'Never enter your UPI PIN to claim a refund, cashback, or prize.',
-          'Log this recipient in FinShield Incident Center or report to 1930 / cybercrime.gov.in.',
-        ]
-      : [
-          'Confirm the bank-registered account name inside your official UPI app before entering your UPI PIN.',
-          'Use Cashfree Hosted Checkout (TEST Sandbox) separately if you want server-verified sandbox gateway testing.',
-        ],
-    aiPowered: false,
-    analysisMode: 'rule-based',
-    modelName: 'FinShield Deterministic Risk Engine',
-    fallbackReason:
-      failureNotes[0] ||
-      'Evaluated deterministically via FinShield Rule-Based UPI Risk Engine (no external AI required).',
-    unreportedDisclaimer: deterministic.databaseMatch.matched
-      ? 'Matched FinShield reported fraud database. Payment initiation is blocked inside FinShield.'
-      : 'Unverified Recipient Notice: Zero prior reports do NOT prove safety. FinShield does not have live bank or NPCI account-holder verification.',
-    analyzedAt: new Date().toISOString(),
-  });
+  const outcome = await evaluateUpiPaymentWithExistingEngine(req.body ?? {});
+  if (!outcome.ok) {
+    return res.status(outcome.status).json({
+      error: outcome.error,
+      code: outcome.code,
+    });
+  }
+  return res.json(outcome.payload);
 });
 
 
@@ -3736,6 +3895,42 @@ const VALID_INCIDENT_SOURCES = new Set([
 const VALID_RISK_LEVELS = new Set(['Low', 'Medium', 'High', 'Critical']);
 const VALID_INCIDENT_STATUSES = new Set(['New', 'Under Review', 'Resolved', 'False Positive']);
 
+function appendIncidentFromTrustedSource(input: AndroidIncidentInput) {
+  const current = readIncidentsDb();
+  const deterministicId = input.externalRef
+    ? `inc-rt-${crypto.createHash('sha256').update(input.externalRef).digest('hex').slice(0, 12)}`
+    : `inc-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+
+  if (input.externalRef) {
+    const existing = current.find((inc) => inc.id === deterministicId);
+    if (existing) {
+      return { incident: existing, created: false };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const caseIdSuffix = 815 + current.length;
+  const newIncident = {
+    id: deterministicId,
+    caseNumber: `CASE-2026-${caseIdSuffix}`,
+    title: input.title.trim().slice(0, 160),
+    source: VALID_INCIDENT_SOURCES.has(input.source) ? input.source : 'Message Scanner',
+    riskLevel: VALID_RISK_LEVELS.has(input.riskLevel) ? input.riskLevel : 'Medium',
+    riskScore: Math.max(0, Math.min(100, Math.round(Number(input.riskScore) || 50))),
+    status: 'New' as const,
+    summary: input.summary.trim().slice(0, 2000),
+    rawDataSnippet: input.rawDataSnippet.trim().slice(0, 5000),
+    detectedIndicators: input.detectedIndicators.slice(0, 20),
+    recommendedActions: input.recommendedActions.slice(0, 20),
+    notes: [],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  persistIncidentsDb([newIncident, ...current]);
+  return { incident: newIncident, created: true };
+}
+
 app.get('/api/incidents', (_req: Request, res: Response) => {
   const incidents = readIncidentsDb();
   return res.json({ incidents });
@@ -3865,6 +4060,32 @@ app.use('/api/help-center', helpCenterRouter);
 // Scam Awareness Video Library REST API (Per-User Progress, Quizzes, Availability Check)
 app.use('/api/video-library', videoLibraryRouter);
 
+// Cybercrime Incident Reporting & Anonymised Community Awareness API
+app.use('/api/cybercrime-reports', cybercrimeReportRouter);
+
+// Real-Time Protection REST API (Master Status, Integrations, Companion Ingest, Threat Alerts)
+app.use('/api/protection', realTimeProtectionRouter);
+
+// Dedicated Android Companion REST API (Device Registration, Auth, Status, Permissions, SMS Screening -> Incident Center)
+app.use(
+  '/api/android',
+  createAndroidCompanionRouter({
+    evaluateScamMessage: (input) => evaluateAndroidScamWithExistingEngine(input, false),
+    reportConfirmedThreatIncident: appendIncidentFromTrustedSource,
+  })
+);
+
+// Unified Mobile Integration REST API for Native Kotlin Android App (Message, Email, URL, Transaction, Alerts, Health)
+app.use(
+  '/api/mobile',
+  createMobileApiRouter({
+    evaluateScamMessage: (input) => evaluateAndroidScamWithExistingEngine(input, true),
+    evaluateTransaction: evaluateMobileTransactionWithExistingEngine,
+    reportConfirmedThreatIncident: appendIncidentFromTrustedSource,
+    getHealthSnapshot: getAiHealthSnapshot,
+  })
+);
+
 // Prevent unmatched /api/* routes from falling through to Vite/SPA HTML (HTTP 200)
 app.use('/api', (req: Request, res: Response) => {
   return res.status(404).json({
@@ -3897,13 +4118,23 @@ app.use('/api', (err: any, _req: Request, res: Response, _next: express.NextFunc
 // Vite Middleware for Development / Static serve in Production
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
+  const httpServer = http.createServer(app);
+  const disableHmr =
+    process.env.DISABLE_HMR === 'true' || Boolean(process.env.NGINX_PORT);
+
+  let viteServer: Awaited<ReturnType<typeof createViteServer>> | null = null;
 
   if (!isProd) {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
+    viteServer = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: disableHmr ? false : { server: httpServer },
+        ws: disableHmr ? false : undefined,
+        watch: disableHmr ? null : { ignored: ['**/android/**', '**/data/**'] },
+      },
       appType: 'spa',
     });
-    app.use(vite.middlewares);
+    app.use(viteServer.middlewares);
   } else {
     app.use(express.static(path.resolve(__dirname, 'dist')));
     app.get('*', (req: Request, res: Response) => {
@@ -3917,11 +4148,26 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const shutdown = () => {
+    httpServer.close(() => {
+      if (viteServer) {
+        viteServer.close().finally(() => process.exit(0));
+      } else {
+        process.exit(0);
+      }
+    });
+    setTimeout(() => process.exit(0), 1500).unref();
+  };
+
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[FinShield AI] Server running on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
   console.error('Failed to start server:', err);
+  process.exit(1);
 });

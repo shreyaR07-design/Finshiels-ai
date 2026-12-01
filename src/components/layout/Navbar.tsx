@@ -33,6 +33,8 @@ const SEARCHABLE_MODULES: SearchableModuleItem[] = [
   { id: 'admin', name: 'Admin Intelligence', description: 'Model precision, recall & benchmarking metrics', type: 'Admin' },
   { id: 'help', name: 'Help Center & User Support', description: 'Submit complaints, reviews & support tickets', type: 'Support' },
   { id: 'videos', name: 'Scam Awareness Video Library', description: 'Verified educational videos & quizzes on digital scams', type: 'Library' },
+  { id: 'protection', name: 'Real-Time Protection', description: 'Live SMS, Gmail, WhatsApp, Chrome URL & UPI threat guard', type: 'Shield' },
+  { id: 'report-fraud', name: 'Report Cyber Fraud (1930)', description: 'Upload CSV reports, prepare cybercrime dossier & share anonymised alerts', type: 'Reporting' },
 ];
 
 interface NavbarProps {
@@ -97,6 +99,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     admin: 'Admin Analytics & Benchmarking Center',
     help: 'Help Center & Support',
     videos: 'Scam Awareness Video Library',
+    protection: 'Real-Time Protection Center',
+    'report-fraud': 'Report Cyber Fraud & Community Awareness',
   };
 
   const searchResults = useMemo(() => {

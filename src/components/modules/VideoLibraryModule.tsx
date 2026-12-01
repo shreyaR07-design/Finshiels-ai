@@ -41,9 +41,11 @@ import {
   logoutHelpCenterAccount,
   markVideoWatched,
   registerHelpCenterAccount,
+  searchVideoLibrary,
   submitVideoQuiz,
 } from '../../services/api';
 import {
+  ExternalCyberVideoResult,
   HelpCenterSessionInfo,
   ScamAwarenessVideo,
   VideoAvailabilityStatus,
@@ -64,37 +66,47 @@ function getCategoryAccent(category: VideoScamCategory): {
   dot: string;
 } {
   switch (category) {
-    case 'UPI Scams':
+    case 'UPI and QR code scams':
       return {
         badge: 'border-cyan-500/40 bg-cyan-950/60 text-cyan-200',
         dot: 'bg-cyan-400',
       };
-    case 'Phishing':
+    case 'Phishing and fake websites':
       return {
         badge: 'border-amber-500/40 bg-amber-950/60 text-amber-200',
         dot: 'bg-amber-400',
       };
-    case 'Fake Jobs':
-      return {
-        badge: 'border-orange-500/40 bg-orange-950/60 text-orange-200',
-        dot: 'bg-orange-400',
-      };
-    case 'Investment Fraud':
-      return {
-        badge: 'border-rose-500/40 bg-rose-950/60 text-rose-200',
-        dot: 'bg-rose-400',
-      };
-    case 'OTP Scams':
+    case 'OTP and banking fraud':
       return {
         badge: 'border-emerald-500/40 bg-emerald-950/60 text-emerald-200',
         dot: 'bg-emerald-400',
       };
-    case 'Digital Arrest':
+    case 'WhatsApp and social media scams':
+      return {
+        badge: 'border-teal-500/40 bg-teal-950/60 text-teal-200',
+        dot: 'bg-teal-400',
+      };
+    case 'Online shopping fraud':
+      return {
+        badge: 'border-sky-500/40 bg-sky-950/60 text-sky-200',
+        dot: 'bg-sky-400',
+      };
+    case 'Identity theft':
+      return {
+        badge: 'border-indigo-500/40 bg-indigo-950/60 text-indigo-200',
+        dot: 'bg-indigo-400',
+      };
+    case 'Investment and job scams':
+      return {
+        badge: 'border-orange-500/40 bg-orange-950/60 text-orange-200',
+        dot: 'bg-orange-400',
+      };
+    case 'Cyberbullying and online safety':
       return {
         badge: 'border-purple-500/40 bg-purple-950/60 text-purple-200',
         dot: 'bg-purple-400',
       };
-    case 'Deepfake Scams':
+    case 'AI-generated scams and deepfakes':
       return {
         badge: 'border-fuchsia-500/40 bg-fuchsia-950/60 text-fuchsia-200',
         dot: 'bg-fuchsia-400',
@@ -133,6 +145,9 @@ export const VideoLibraryModule: React.FC = () => {
   const [selectedLanguage, setSelectedLanguage] = useState<'All' | VideoLanguage>('All');
   const [watchFilter, setWatchFilter] = useState<WatchFilter>('all');
   const [brokenThumbIds, setBrokenThumbIds] = useState<Record<string, boolean>>({});
+  const [serverFilteredIds, setServerFilteredIds] = useState<Set<string> | null>(null);
+  const [externalResults, setExternalResults] = useState<ExternalCyberVideoResult[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
 
   // Detail View State
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
@@ -444,9 +459,50 @@ export const VideoLibraryModule: React.FC = () => {
     setLatestQuizScore(null);
   };
 
+  // Backend cybersecurity relevance search & optional filtered YouTube Data API search
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed && selectedCategory === 'All' && selectedLanguage === 'All') {
+      setServerFilteredIds(null);
+      setExternalResults([]);
+      setSearchLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await searchVideoLibrary({
+          q: trimmed,
+          category: selectedCategory,
+          language: selectedLanguage,
+        });
+        if (cancelled) return;
+        setServerFilteredIds(new Set(res.videos.map((v) => v.id)));
+        setExternalResults(res.externalResults || []);
+      } catch {
+        if (!cancelled) {
+          setServerFilteredIds(null);
+          setExternalResults([]);
+        }
+      } finally {
+        if (!cancelled) setSearchLoading(false);
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, selectedCategory, selectedLanguage]);
+
   const filteredVideos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return SCAM_AWARENESS_VIDEOS.filter((video) => {
+      if (serverFilteredIds !== null && !serverFilteredIds.has(video.id)) {
+        return false;
+      }
       if (selectedCategory !== 'All' && video.category !== selectedCategory) {
         return false;
       }
@@ -469,7 +525,7 @@ export const VideoLibraryModule: React.FC = () => {
         video.preventionTips.some((p) => p.toLowerCase().includes(q))
       );
     });
-  }, [searchQuery, selectedCategory, selectedLanguage, watchFilter, progressMap]);
+  }, [searchQuery, selectedCategory, selectedLanguage, watchFilter, progressMap, serverFilteredIds]);
 
   const categoryStats = useMemo(() => {
     return VIDEO_CATEGORIES.map((category) => {
@@ -505,10 +561,10 @@ export const VideoLibraryModule: React.FC = () => {
         <div className="min-w-0">
           <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
             <PlaySquare className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
-            <span>Scam Awareness Video Library</span>
+            <span>Cybersecurity Awareness Video Library</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
-            Verified awareness briefings from CyberDost (I4C MHA), RBI, SBI, HDFC Bank, and CDSL with red-flag breakdowns and knowledge quizzes.
+            Curated, strictly filtered digital safety briefings from RBI, CyberDost (I4C MHA), CISA, FTC, and cybersecurity educators with red-flag breakdowns and quizzes.
           </p>
         </div>
 
@@ -1166,7 +1222,7 @@ export const VideoLibraryModule: React.FC = () => {
         /* GALLERY VIEW */
         <div className="space-y-6">
           {/* Category Completion Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
             {categoryStats.map((item) => {
               const active = selectedCategory === item.category;
               const accent = getCategoryAccent(item.category);
@@ -1187,7 +1243,7 @@ export const VideoLibraryModule: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <span className={`h-2 w-2 rounded-full shrink-0 ${accent.dot}`} />
-                    <span className="text-[11px] font-mono font-bold text-slate-300">
+                    <span className="text-[11px] font-mono font-bold text-slate-300 tabular-nums">
                       {item.watched}/{item.total}
                     </span>
                   </div>
@@ -1214,8 +1270,8 @@ export const VideoLibraryModule: React.FC = () => {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    aria-label="Search scam awareness videos"
-                    placeholder="Search UPI, CyberDost, Digital Arrest, OTP, Deepfake..."
+                    aria-label="Search cybersecurity awareness videos"
+                    placeholder="Search UPI, QR, phishing, OTP, identity theft, deepfake..."
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-4 py-2 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
@@ -1287,14 +1343,21 @@ export const VideoLibraryModule: React.FC = () => {
           </HolographicPanel>
 
           {/* Responsive Video Gallery Grid */}
-          {filteredVideos.length === 0 ? (
+          {searchLoading ? (
+            <div className="rounded-2xl border border-slate-800 bg-[#0c1427]/70 p-10 text-center space-y-3">
+              <RefreshCw className="h-8 w-8 text-cyan-400 animate-spin mx-auto" />
+              <div className="text-sm font-semibold text-slate-200">
+                Filtering verified cybersecurity briefings...
+              </div>
+            </div>
+          ) : filteredVideos.length === 0 && externalResults.length === 0 ? (
             <div className="rounded-2xl border border-slate-800 bg-[#0c1427]/70 p-10 text-center space-y-3">
               <Film className="h-10 w-10 text-slate-500 mx-auto" />
               <div className="text-base font-bold text-white">
-                No videos match your active filters
+                No relevant cybersecurity awareness videos found
               </div>
-              <p className="text-xs sm:text-sm text-slate-400">
-                Try clearing the search term or switching category, language, or watch status filters.
+              <p className="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto leading-relaxed">
+                FinShield strictly filters out unrelated entertainment, music, rhymes, and unverified feeds. Try clearing your search term or selecting one of the 9 cybersecurity scam categories.
               </p>
               <button
                 type="button"
@@ -1389,7 +1452,7 @@ export const VideoLibraryModule: React.FC = () => {
                     <div className="flex flex-1 flex-col justify-between p-4 space-y-3 min-w-0">
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-cyan-300">
-                          <span className="truncate">{video.sourceBadge}</span>
+                          <span className="truncate font-semibold">{video.sourceChannel}</span>
                           {hasBestScore && (
                             <span className="shrink-0 rounded bg-purple-950/70 border border-purple-500/40 px-1.5 py-0.5 text-[10px] text-purple-200 font-bold">
                               Quiz: {prog?.quizBestScore}/{prog?.quizTotal}
@@ -1404,18 +1467,82 @@ export const VideoLibraryModule: React.FC = () => {
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setSelectedVideoId(video.id)}
-                        className="inline-flex w-full min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-950/40 px-3.5 py-2 text-xs font-bold text-cyan-200 hover:border-cyan-400 hover:bg-cyan-900/50 hover:text-white transition-all cursor-pointer"
-                      >
-                        <span>Watch Briefing &amp; Take Quiz</span>
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVideoId(video.id)}
+                          className="inline-flex flex-1 min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-950/40 px-3.5 py-2 text-xs font-bold text-cyan-200 hover:border-cyan-400 hover:bg-cyan-900/50 hover:text-white transition-all cursor-pointer"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                          <span>Watch Video &amp; Quiz</span>
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                        <a
+                          href={video.videoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Open directly on YouTube"
+                          aria-label={`Watch ${video.title} on YouTube`}
+                          className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-cyan-400 hover:text-white transition-colors shrink-0"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
                     </div>
                   </article>
                 );
               })}
+
+              {externalResults.map((ext) => (
+                <article
+                  key={ext.youtubeId}
+                  className="group flex flex-col rounded-2xl border border-emerald-500/35 bg-[#0a1122]/90 overflow-hidden shadow-lg hover:border-emerald-400 transition-all min-w-0"
+                >
+                  <a
+                    href={ext.videoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="relative aspect-video w-full overflow-hidden bg-slate-950 block"
+                  >
+                    <img
+                      src={ext.thumbnailUrl}
+                      alt={ext.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                    <div className="absolute top-2.5 left-2.5">
+                      <span className="rounded-md border border-emerald-500/40 bg-emerald-950/75 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-200 backdrop-blur-md">
+                        Verified YouTube Search
+                      </span>
+                    </div>
+                  </a>
+                  <div className="flex flex-1 flex-col justify-between p-4 space-y-3 min-w-0">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="text-[11px] font-mono text-emerald-300 truncate font-semibold">
+                        {ext.channelName}
+                      </div>
+                      <h3 className="text-sm sm:text-base font-bold text-white leading-snug line-clamp-2 [overflow-wrap:anywhere]">
+                        {ext.title}
+                      </h3>
+                      {ext.description && (
+                        <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed [overflow-wrap:anywhere]">
+                          {ext.description}
+                        </p>
+                      )}
+                    </div>
+                    <a
+                      href={ext.videoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-950/45 px-3.5 py-2 text-xs font-bold text-emerald-100 hover:bg-emerald-900/55 transition-colors"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>Watch Video on YouTube</span>
+                    </a>
+                  </div>
+                </article>
+              ))}
             </div>
           )}
         </div>

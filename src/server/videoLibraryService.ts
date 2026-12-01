@@ -1,8 +1,10 @@
 import express, { Request, Response } from 'express';
 import { SCAM_AWARENESS_VIDEOS } from '../data/scamVideos';
 import {
+  ExternalCyberVideoResult,
   VideoAvailabilityStatus,
   VideoLibraryProgressSummary,
+  VideoSearchResponse,
   VideoUserProgressRecord,
 } from '../types';
 import {
@@ -290,6 +292,200 @@ videoLibraryRouter.post('/quiz', (req: Request, res: Response) => {
   });
 });
 
+const BLOCKED_ENTERTAINMENT_PATTERNS: RegExp[] = [
+  /\b(nursery rhymes?|rhymes for kids|kids songs?|baby shark|cocomelon|chu\s*chu\s*tv)\b/i,
+  /\b(official music video|lyric video|full video song|audio song|dj remix|dance video|cover song|karaoke|album)\b/i,
+  /\b(cartoons?|anime episode|movie trailer|full movie|standup comedy|comedy sketch|prank video|unboxing|vlog)\b/i,
+  /\b(rickroll|rick astley|never gonna give you up|gangnam style|despacito|big buck bunny|me at the zoo)\b/i,
+  /\b(gameplay|minecraft|fortnite|free fire|pubg|bgmi)\b/i,
+];
+
+const CYBER_POSITIVE_PATTERNS: RegExp[] = [
+  /\b(scam|scams|scammer|fraud|frauds|phishing|smishing|vishing|cybercrime|cyber\s*crime|cybersecurity|cyber\s*security|cyber\s*safety|online safety|digital safety)\b/i,
+  /\b(upi|qr code|otp|kyc|banking fraud|identity theft|deepfake|voice clone|ai scam|malware|spyware|ransomware|apk|sim swap)\b/i,
+  /\b(cyberbullying|cyber bullying|cyber abuse|harassment|sextortion|doxxing|digital arrest|money mule|investment scam|job scam|shopping scam|fake store|fake website)\b/i,
+  /\b(rbi|reserve bank|cisa|ftc|cyberdost|i4c|cert-in|ncsc|1930|cybercrime\.gov\.in)\b/i,
+];
+
+const TRUSTED_CYBER_CHANNELS = new Set([
+  'reserve bank of india',
+  'cisa',
+  'ftcvideos',
+  'cyberdost i4c',
+  'ncsc',
+  'cert-in',
+  'npci',
+  'google india',
+  'kaspersky',
+  'malwarebytes',
+  'phishing101',
+  'smile and learn - english',
+  'amaze org',
+  'dw shift',
+  'briskinfosec - cybersecurity built in india',
+  'briskinfosec',
+  'hindustan times',
+]);
+
+export function isCybersecurityRelevantVideo(input: {
+  title?: string;
+  description?: string;
+  channelName?: string;
+}): boolean {
+  const title = (input.title || '').trim();
+  const description = (input.description || '').trim();
+  const channelName = (input.channelName || '').trim();
+  const combined = `${title} ${description} ${channelName}`.trim();
+
+  if (!combined) return false;
+  if (BLOCKED_ENTERTAINMENT_PATTERNS.some((re) => re.test(combined))) {
+    return false;
+  }
+
+  const hasPositiveTopic = CYBER_POSITIVE_PATTERNS.some((re) =>
+    re.test(`${title} ${description}`)
+  );
+  if (hasPositiveTopic) {
+    return true;
+  }
+
+  return TRUSTED_CYBER_CHANNELS.has(channelName.toLowerCase()) && title.length > 0;
+}
+
+videoLibraryRouter.get('/search', async (req: Request, res: Response) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
+  const category =
+    typeof req.query.category === 'string' ? req.query.category.trim() : 'All';
+  const language =
+    typeof req.query.language === 'string' ? req.query.language.trim() : 'All';
+
+  const qLower = q.toLowerCase();
+  const isBlockedQuery =
+    q.length > 0 && BLOCKED_ENTERTAINMENT_PATTERNS.some((re) => re.test(q));
+
+  const curatedMatches = isBlockedQuery
+    ? []
+    : SCAM_AWARENESS_VIDEOS.filter((video) => {
+        if (!isCybersecurityRelevantVideo({
+          title: video.title,
+          description: video.scamExplanation,
+          channelName: video.sourceChannel,
+        })) {
+          return false;
+        }
+        if (category !== 'All' && video.category !== category) {
+          return false;
+        }
+        if (language !== 'All' && video.language !== language) {
+          return false;
+        }
+        if (!qLower) return true;
+
+        const haystack = [
+          video.title,
+          video.category,
+          video.sourceChannel,
+          video.sourceBadge,
+          video.scamExplanation,
+          ...video.warningSigns,
+          ...video.preventionTips,
+        ]
+          .join(' ')
+          .toLowerCase();
+
+        return haystack.includes(qLower);
+      });
+
+  const youtubeApiKey = process.env.YOUTUBE_API_KEY?.trim() || '';
+  let externalResults: ExternalCyberVideoResult[] = [];
+  let rejectedCount = 0;
+
+  if (youtubeApiKey && q && !isBlockedQuery) {
+    try {
+      const scopedQuery = `${q} cybersecurity scam fraud awareness`.slice(0, 180);
+      const apiUrl = new URL('https://www.googleapis.com/youtube/v3/search');
+      apiUrl.searchParams.set('part', 'snippet');
+      apiUrl.searchParams.set('type', 'video');
+      apiUrl.searchParams.set('videoEmbeddable', 'true');
+      apiUrl.searchParams.set('safeSearch', 'strict');
+      apiUrl.searchParams.set('relevanceLanguage', 'en');
+      apiUrl.searchParams.set('maxResults', '8');
+      apiUrl.searchParams.set('q', scopedQuery);
+      apiUrl.searchParams.set('key', youtubeApiKey);
+
+      const ytRes = await fetch(apiUrl.toString(), {
+        signal: AbortSignal.timeout(5000),
+        headers: { Accept: 'application/json' },
+      });
+
+      if (ytRes.ok) {
+        const ytJson = (await ytRes.json()) as {
+          items?: Array<{
+            id?: { videoId?: string };
+            snippet?: {
+              title?: string;
+              channelTitle?: string;
+              description?: string;
+              publishedAt?: string;
+              thumbnails?: {
+                high?: { url?: string };
+                medium?: { url?: string };
+              };
+            };
+          }>;
+        };
+
+        const seenIds = new Set(SCAM_AWARENESS_VIDEOS.map((v) => v.youtubeId));
+        for (const item of ytJson.items || []) {
+          const vid = item?.id?.videoId?.trim();
+          const title = item?.snippet?.title?.trim() || '';
+          const channelName = item?.snippet?.channelTitle?.trim() || '';
+          const description = item?.snippet?.description?.trim() || '';
+
+          if (!vid || !/^[A-Za-z0-9_-]{11}$/.test(vid) || seenIds.has(vid)) {
+            continue;
+          }
+
+          if (
+            !isCybersecurityRelevantVideo({
+              title,
+              description,
+              channelName,
+            })
+          ) {
+            rejectedCount += 1;
+            continue;
+          }
+
+          seenIds.add(vid);
+          externalResults.push({
+            youtubeId: vid,
+            title,
+            channelName: channelName || 'Verified YouTube Channel',
+            thumbnailUrl:
+              item?.snippet?.thumbnails?.high?.url ||
+              item?.snippet?.thumbnails?.medium?.url ||
+              `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+            videoUrl: `https://www.youtube.com/watch?v=${vid}`,
+            embedUrl: `https://www.youtube.com/embed/${vid}?rel=0&modestbranding=1&enablejsapi=1`,
+            publishedAt: item?.snippet?.publishedAt,
+            description,
+          });
+        }
+      }
+    } catch {
+      externalResults = [];
+    }
+  }
+
+  return res.json({
+    videos: curatedMatches,
+    externalResults,
+    youtubeApiConfigured: Boolean(youtubeApiKey),
+    rejectedCount,
+  } satisfies VideoSearchResponse);
+});
+
 videoLibraryRouter.get('/check/:youtubeId', async (req: Request, res: Response) => {
   const youtubeId = String(req.params.youtubeId || '').trim();
 
@@ -297,7 +493,7 @@ videoLibraryRouter.get('/check/:youtubeId', async (req: Request, res: Response) 
     return res.status(400).json({
       youtubeId,
       available: false,
-      reason: 'Video identifier is not part of the verified FinShield awareness catalog.',
+      reason: 'Video identifier is not part of the verified FinShield cybersecurity catalog.',
     } satisfies VideoAvailabilityStatus);
   }
 
@@ -311,14 +507,14 @@ videoLibraryRouter.get('/check/:youtubeId', async (req: Request, res: Response) 
     const watchUrl = `https://www.youtube.com/watch?v=${youtubeId}`;
     const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`;
 
-    const [oembedRes, embedRes] = await Promise.all([
+    const [oembedRes, embedResult] = await Promise.all([
       fetch(oembedUrl, {
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(9000),
         headers: { Accept: 'application/json' },
       }),
       fetch(`https://www.youtube.com/embed/${youtubeId}`, {
-        signal: AbortSignal.timeout(5000),
-      }),
+        signal: AbortSignal.timeout(9000),
+      }).catch(() => null),
     ]);
 
     if (!oembedRes.ok) {
@@ -331,17 +527,38 @@ videoLibraryRouter.get('/check/:youtubeId', async (req: Request, res: Response) 
       return res.json(unavailableResult);
     }
 
-    const embedHtml = await embedRes.text();
-    const embedBlocked =
-      !embedRes.ok ||
-      embedHtml.includes('Video unavailable') ||
-      embedHtml.includes('Playback on other websites has been disabled');
-
     const meta = (await oembedRes.json()) as {
       title?: string;
       author_name?: string;
       thumbnail_url?: string;
     };
+
+    const relevant = isCybersecurityRelevantVideo({
+      title: meta?.title,
+      channelName: meta?.author_name,
+    });
+
+    if (!relevant) {
+      const rejectedResult: VideoAvailabilityStatus = {
+        youtubeId,
+        available: false,
+        title: typeof meta?.title === 'string' ? meta.title : undefined,
+        authorName: typeof meta?.author_name === 'string' ? meta.author_name : undefined,
+        reason:
+          'Blocked because the upstream video metadata did not pass cybersecurity relevance verification.',
+      };
+      availabilityCache.set(youtubeId, { checkedAt: Date.now(), result: rejectedResult });
+      return res.json(rejectedResult);
+    }
+
+    let embedBlocked = false;
+    if (embedResult) {
+      const embedHtml = await embedResult.text().catch(() => '');
+      embedBlocked =
+        !embedResult.ok ||
+        embedHtml.includes('Video unavailable') ||
+        embedHtml.includes('Playback on other websites has been disabled');
+    }
 
     const result: VideoAvailabilityStatus = {
       youtubeId,
