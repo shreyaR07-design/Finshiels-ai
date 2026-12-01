@@ -366,6 +366,7 @@ export default function App() {
               {currentModule === 'scam' && (
                 <ScamDetectionModule
                   onSaveAsIncident={handleSaveIncident}
+                  onSyncIncident={handleSyncIncident}
                   onNavigateToCopilot={handleNavigateToCopilotWithContext}
                   aiStatus={aiStatus}
                 />

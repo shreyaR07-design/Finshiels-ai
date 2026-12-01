@@ -1,5 +1,9 @@
 import { RiskLevel, SecurePayRiskVerdict, UpiWarningItem } from '../types';
 import type { AppLanguage } from '../i18n/types';
+import { getISTCalendarDayKey } from '../utils/dateTime';
+
+const recentIstDay = (daysAgo: number): string =>
+  getISTCalendarDayKey(Date.now() - daysAgo * 86400000);
 
 export interface DeterministicFraudDbEntry {
   reportCount: number;
@@ -71,42 +75,42 @@ export const SEEDED_REPORTED_UPI_DB: Record<string, DeterministicFraudDbEntry> =
     category: 'Fake Refund Collect Trap',
     reportedReason:
       'Used in fraudulent PhonePe/GPay collect requests disguised as e-commerce excess delivery refunds.',
-    lastReported: '2026-11-24',
+    lastReported: recentIstDay(3),
   },
   'kyc.update.sbi@okaxis': {
     reportCount: 112,
     category: 'Bank KYC Impersonation',
     reportedReason:
       'Impersonates SBI KYC verification officer and demands token fee or collects funds via phishing.',
-    lastReported: '2026-11-26',
+    lastReported: recentIstDay(1),
   },
   'army.canteen.pay@paytm': {
     reportCount: 67,
     category: 'OLX / Marketplace QR Reversal',
     reportedReason:
       'Attacker poses as armed forces buyer on classifieds and sends payment QR claiming recipient will receive advance.',
-    lastReported: '2026-11-25',
+    lastReported: recentIstDay(2),
   },
   'electricity.discom1@ibl': {
     reportCount: 39,
     category: 'Utility Disconnection Extortion',
     reportedReason:
       'Demands immediate small payment under threat of 9:30 PM power disconnection.',
-    lastReported: '2026-11-23',
+    lastReported: recentIstDay(4),
   },
   'lottery.claim.win@okicici': {
     reportCount: 84,
     category: 'Advance Fee / Lottery Scam',
     reportedReason:
       'Collects GST/processing deposit promising bogus prize payout.',
-    lastReported: '2026-11-22',
+    lastReported: recentIstDay(5),
   },
   'mule.settlement9912@axl': {
     reportCount: 23,
     category: 'Mule Account Structuring',
     reportedReason:
       'Flagged in high-velocity ₹99,990 threshold structuring transfers during off-hours.',
-    lastReported: '2026-11-26',
+    lastReported: recentIstDay(1),
   },
 };
 

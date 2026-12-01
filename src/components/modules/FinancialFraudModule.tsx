@@ -20,6 +20,7 @@ import {
 import { getSyntheticDatasets } from '../../services/fraudEngine';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { getLanguageMeta } from '../../i18n/types';
+import { formatDateTimeIST } from '../../utils/dateTime';
 import {
   buildDualCsvCaseAnalysis,
   exportCaseReportPdf,
@@ -1078,7 +1079,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                       <div className="rounded-lg border border-emerald-500/30 bg-[#050a17]/80 p-2.5">
                         <div className="text-[10px] uppercase text-slate-400">Submission Date &amp; Time</div>
                         <div className="font-semibold text-white mt-0.5">
-                          {new Date(submittedDbCase.submittedAt).toLocaleString()}
+                          {formatDateTimeIST(submittedDbCase.submittedAt, getLanguageMeta(language).dateLocale)}
                         </div>
                       </div>
                       <div className="rounded-lg border border-emerald-500/30 bg-[#050a17]/80 p-2.5">
@@ -1209,12 +1210,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                     <div className="min-w-0">
                       <div className="font-mono text-xs font-bold text-cyan-300 truncate">{txn.id}</div>
                       <div className="font-mono text-[11px] text-slate-400 mt-0.5">
-                        {new Date(txn.timestamp).toLocaleString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {formatDateTimeIST(txn.timestamp, getLanguageMeta(language).dateLocale)}
                       </div>
                     </div>
                     <div className="text-right shrink-0">
@@ -1303,12 +1299,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                         {txn.id}
                       </td>
                       <td className="py-3.5 px-3 font-mono text-slate-400">
-                        {new Date(txn.timestamp).toLocaleString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {formatDateTimeIST(txn.timestamp, getLanguageMeta(language).dateLocale)}
                       </td>
                       <td className="py-3.5 px-3">
                         <div className="font-mono text-white text-xs">

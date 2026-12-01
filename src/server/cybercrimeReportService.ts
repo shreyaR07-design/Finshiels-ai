@@ -48,10 +48,18 @@ const ALLOWED_INCIDENT_TYPES: CybercrimeIncidentType[] = [
   'Other Financial Cyber Fraud',
 ];
 
+const formatTemplateIstDay = (daysAgo: number): string =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(Date.now() - daysAgo * 86400000));
+
 const CSV_TEMPLATE_CONTENT = [
   'incident_type,date_time,suspected_amount,transaction_ref,suspected_contact,description',
-  '"UPI and QR code scams","2026-11-28 14:35","4500","UTR632910482711","fake-buyer@ybl / +919000000000","Caller posed as marketplace buyer and sent a QR code claiming it was needed to receive Rs 4500."',
-  '"Phishing and fake websites","2026-11-29 10:15","0","","https://kyc-update-alert-example.xyz","Received SMS warning bank KYC expires tonight with link asking for NetBanking login and OTP."',
+  `"UPI and QR code scams","${formatTemplateIstDay(2)} 14:35","4500","UTR632910482711","fake-buyer@ybl / +919000000000","Caller posed as marketplace buyer and sent a QR code claiming it was needed to receive Rs 4500."`,
+  `"Phishing and fake websites","${formatTemplateIstDay(1)} 10:15","0","","https://kyc-update-alert-example.xyz","Received SMS warning bank KYC expires tonight with link asking for NetBanking login and OTP."`,
 ].join('\n');
 
 function normalizeIncidentType(raw: string): CybercrimeIncidentType {
@@ -375,7 +383,8 @@ function deriveTimeframeLabel(dateTimeStr: string): string {
   if (!trimmed) return 'Recent period';
   const parsed = new Date(trimmed);
   if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toLocaleDateString('en-US', {
+    return parsed.toLocaleDateString('en-IN', {
+      timeZone: 'Asia/Kolkata',
       month: 'short',
       year: 'numeric',
     });

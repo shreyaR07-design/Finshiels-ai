@@ -31,6 +31,7 @@ import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
 import { CybersecurityCasePortal } from './CybersecurityCasePortal';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { formatDateTimeIST, sortByNewestCreatedAt } from '../../utils/dateTime';
 
 interface IncidentCenterModuleProps {
   incidents: IncidentRecord[];
@@ -142,19 +143,21 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
     }
   }, [focusedIncidentId, incidents, onFocusedIncidentHandled]);
 
-  // Filtering
-  const filteredIncidents = incidents.filter((inc) => {
-    const matchQuery =
-      inc.caseNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inc.summary.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inc.source.toLowerCase().includes(searchQuery.toLowerCase());
+  // Filtering & sorting newest first
+  const filteredIncidents = sortByNewestCreatedAt(
+    incidents.filter((inc) => {
+      const matchQuery =
+        inc.caseNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        inc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        inc.summary.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        inc.source.toLowerCase().includes(searchQuery.toLowerCase());
 
-    const matchStatus = statusFilter === 'ALL' || inc.status === statusFilter;
-    const matchRisk = riskFilter === 'ALL' || inc.riskLevel.toUpperCase() === riskFilter.toUpperCase();
+      const matchStatus = statusFilter === 'ALL' || inc.status === statusFilter;
+      const matchRisk = riskFilter === 'ALL' || inc.riskLevel.toUpperCase() === riskFilter.toUpperCase();
 
-    return matchQuery && matchStatus && matchRisk;
-  });
+      return matchQuery && matchStatus && matchRisk;
+    })
+  );
 
   const syncUpdatedRecordToLocal = (updatedRecord: IncidentRecord) => {
     const current = getStoredIncidents();
@@ -489,6 +492,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 className="w-full sm:w-auto sm:min-w-[130px] min-w-0 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
               >
                 <option value="ALL">{L('All Statuses', 'ಎಲ್ಲಾ ಸ್ಥಿತಿಗಳು', 'सभी स्थितियां')}</option>
+                <option value="Scanned">{localizeStatus('Scanned')}</option>
+                <option value="Reported">{localizeStatus('Reported')}</option>
                 <option value="New">{localizeStatus('New')}</option>
                 <option value="Under Review">{localizeStatus('Under Review')}</option>
                 <option value="Resolved">{localizeStatus('Resolved')}</option>
@@ -582,8 +587,10 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                     )}
                     <span
                       className={`rounded-lg px-2.5 py-0.5 text-xs font-semibold ${
-                        inc.status === 'New'
+                        inc.status === 'Reported' || inc.status === 'New'
                           ? 'bg-rose-950/80 text-rose-300 border border-rose-500/40'
+                          : inc.status === 'Scanned'
+                          ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/40'
                           : inc.status === 'Under Review'
                           ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40'
                           : inc.status === 'Resolved'
@@ -607,8 +614,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0 text-slate-400">
-                  <span className="text-xs font-mono text-slate-400">
-                    {new Date(inc.createdAt).toLocaleDateString(dateLocale)}
+                  <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                    {formatDateTimeIST(inc.createdAt, dateLocale)}
                   </span>
                   <button
                     type="button"
@@ -848,6 +855,10 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 <h3 className="text-lg sm:text-xl font-bold text-white tracking-tight [overflow-wrap:anywhere]">
                   {selectedIncident.title}
                 </h3>
+                <div className="text-xs font-mono text-slate-400">
+                  {L('Reported:', 'ವರದಿ ಮಾಡಿದ ಸಮಯ:', 'दर्ज समय:')}{' '}
+                  {formatDateTimeIST(selectedIncident.createdAt, dateLocale)}
+                </div>
               </div>
 
               <button

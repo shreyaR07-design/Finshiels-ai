@@ -34,6 +34,7 @@ import { ThreeDButton } from '../3d/ThreeDButton';
 import { useToast } from '../common/Toast';
 import { caseStatusBadgeClass, severityBadgeClass } from './CybersecurityCasePortal';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { formatDateTimeIST } from '../../utils/dateTime';
 
 const ADMIN_STATUS_OPTIONS: CybersecurityCaseStatus[] = [
   'Submitted',
@@ -44,16 +45,7 @@ const ADMIN_STATUS_OPTIONS: CybersecurityCaseStatus[] = [
 ];
 
 function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  return formatDateTimeIST(iso, 'en-IN', { includeSeconds: true });
 }
 
 function formatBytes(bytes?: number): string {

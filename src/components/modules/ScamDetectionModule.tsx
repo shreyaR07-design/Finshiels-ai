@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MessageSquareWarning,
   Sparkles,
@@ -27,6 +27,9 @@ import {
   Image as ImageIcon,
   FileAudio,
   X,
+  User,
+  Phone,
+  Flag,
 } from 'lucide-react';
 import {
   AiStatusInfo,
@@ -37,6 +40,11 @@ import {
   IncidentRecord,
 } from '../../types';
 import { analyzeScamMessage } from '../../services/api';
+import {
+  createSpamReportInSupabase,
+  fetchMySpamReports,
+  updateSpamReportStatusInSupabase,
+} from '../../services/supabaseService';
 import { extractQrPayloadFromDataUrl } from '../../services/imageQrHelper';
 import {
   getScamScanHistory,
@@ -52,11 +60,17 @@ import { ThreeDButton } from '../3d/ThreeDButton';
 import { AudioTranscribeButton } from '../common/AudioTranscribeButton';
 import { useToast } from '../common/Toast';
 import { useLanguage } from '../../i18n/LanguageContext';
+import {
+  formatDateOnlyIST,
+  formatDateTimeIST,
+  formatTimeOnlyIST,
+} from '../../utils/dateTime';
 
 interface ScamDetectionModuleProps {
   onSaveAsIncident: (
     incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
-  ) => void;
+  ) => Promise<IncidentRecord | void> | void;
+  onSyncIncident?: (incident: IncidentRecord) => void;
   onNavigateToCopilot: (contextText: string) => void;
   aiStatus?: AiStatusInfo;
 }
@@ -142,7 +156,7 @@ const SAMPLE_MESSAGES: {
     label: 'Legitimate Bank Debit Alert',
     channel: 'SMS',
     badge: 'Safe Control Sample',
-    text: 'Your a/c no. XX4019 is debited by INR 450.00 on 16-OCT-2026 at Swiggy UPI Ref 629104. Avl Bal: INR 28,490.50. If not done by you, SMS BLOCK to 56767.',
+    text: `Your a/c no. XX4019 is debited by INR 450.00 on ${formatDateOnlyIST(new Date())} at Swiggy UPI Ref 629104. Avl Bal: INR 28,490.50. If not done by you, SMS BLOCK to 56767.`,
   },
 ];
 
@@ -223,10 +237,13 @@ function renderHighlightedPayload(
 
 export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   onSaveAsIncident,
+  onSyncIncident,
   onNavigateToCopilot,
   aiStatus,
 }) => {
   const [inputText, setInputText] = useState('');
+  const [senderName, setSenderName] = useState('');
+  const [senderContact, setSenderContact] = useState('');
   const [contextType, setContextType] = useState<(typeof CHANNEL_OPTIONS)[number]>('SMS');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -234,7 +251,17 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   const [result, setResult] = useState<ScamAnalysisResult | null>(null);
   const [recentScans, setRecentScans] = useState<ScamScanHistoryEntry[]>(() => getScamScanHistory());
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+  const [scannedRecord, setScannedRecord] = useState<IncidentRecord | null>(null);
+  const [scanSaveSuccess, setScanSaveSuccess] = useState(false);
+  const [scanSaveError, setScanSaveError] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [reportingId, setReportingId] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportedRecord, setReportedRecord] = useState<IncidentRecord | null>(null);
+  const [submittedReports, setSubmittedReports] = useState<IncidentRecord[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(false);
+  const [reportsError, setReportsError] = useState<string | null>(null);
   const [copySuccess, setCopySuccess] = useState(false);
   const [attachedImage, setAttachedImage] = useState<{
     base64: string;
@@ -254,6 +281,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   const reportRef = useRef<HTMLDivElement | null>(null);
   const { addToast } = useToast();
   const { language, t, localizeClassification } = useLanguage();
+  const dateLocale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
   const L = (enText: string, knText: string, hiText: string) =>
     language === 'kn' ? knText : language === 'hi' ? hiText : enText;
 
@@ -324,6 +352,26 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     }
     setCameraOpen(false);
   };
+
+  const loadSubmittedReports = useCallback(async () => {
+    setReportsLoading(true);
+    setReportsError(null);
+    try {
+      const list = await fetchMySpamReports();
+      setSubmittedReports(list);
+    } catch (err: any) {
+      setReportsError(
+        err?.message ||
+          'Unable to load your submitted spam reports from Supabase.'
+      );
+    } finally {
+      setReportsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSubmittedReports();
+  }, [loadSubmittedReports]);
 
   useEffect(() => {
     return () => {
@@ -507,8 +555,13 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
 
     setValidationError(null);
     setErrorMsg(null);
+    setReportError(null);
+    setScanSaveError(null);
+    setScanSaveSuccess(false);
+    setScannedRecord(null);
     setLoading(true);
     setSavedSuccess(false);
+    setReportedRecord(null);
 
     try {
       let qrPayload: string | undefined;
@@ -540,16 +593,81 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
       });
       setRecentScans(updatedHistory);
       setActiveHistoryId(updatedHistory[0]?.id ?? null);
-      addToast({
-        type:
-          data.classification === 'High Risk'
-            ? 'warning'
-            : data.classification === 'Suspicious'
-              ? 'info'
-              : 'success',
-        title: localizeClassification(data.classification),
-        message: `${data.scamTypeDetected} (${data.riskScore}/100)`,
-      });
+
+      const messageContent = (trimmed || data.extractedText || data.sourceText || '').trim();
+      const trimmedSenderName = senderName.trim();
+      const trimmedSenderContact = senderContact.trim();
+
+      if (messageContent) {
+        const scanPayload: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'> = {
+          title: data.scamTypeDetected || `${channel} Scan`,
+          source: channel as IncidentRecord['source'],
+          riskLevel: data.riskCategory,
+          riskScore: data.riskScore,
+          status: 'Scanned',
+          senderName: trimmedSenderName || undefined,
+          senderContact: trimmedSenderContact || undefined,
+          summary: data.summary,
+          rawDataSnippet: messageContent,
+          detectedIndicators: data.detectedIndicators.map((i) => `${i.category}: ${i.flaggedText}`),
+          recommendedActions: data.recommendedActions,
+        };
+
+        try {
+          const savedScan = onSaveAsIncident
+            ? await onSaveAsIncident(scanPayload)
+            : await createSpamReportInSupabase(scanPayload);
+
+          if (savedScan && typeof savedScan === 'object' && 'id' in savedScan) {
+            setScannedRecord(savedScan);
+          }
+          setScanSaveSuccess(true);
+          setScanSaveError(null);
+          await loadSubmittedReports();
+
+          addToast({
+            type:
+              data.classification === 'High Risk'
+                ? 'warning'
+                : data.classification === 'Suspicious'
+                  ? 'info'
+                  : 'success',
+            title: localizeClassification(data.classification),
+            message: L(
+              `${data.scamTypeDetected} (${data.riskScore}/100) — Scan saved to Supabase.`,
+              `${data.scamTypeDetected} (${data.riskScore}/100) — ಸ್ಕ್ಯಾನ್ Supabase ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.`,
+              `${data.scamTypeDetected} (${data.riskScore}/100) — स्कैन Supabase में सहेजा गया।`
+            ),
+          });
+        } catch (saveErr: any) {
+          const actualSaveError =
+            saveErr?.message ||
+            L(
+              'Analysis completed, but saving scan record to Supabase failed.',
+              'ವಿಶ್ಲೇಷಣೆ ಪೂರ್ಣಗೊಂಡಿದೆ, ಆದರೆ Supabase ನಲ್ಲಿ ಸ್ಕ್ಯಾನ್ ಉಳಿಸಲು ವಿಫಲವಾಗಿದೆ.',
+              'विश्लेषण पूरा हुआ, लेकिन Supabase में स्कैन सहेजना विफल रहा।'
+            );
+          setScannedRecord(null);
+          setScanSaveSuccess(false);
+          setScanSaveError(actualSaveError);
+          addToast({
+            type: 'warning',
+            title: L('Supabase Save Failed', 'Supabase ಉಳಿಸುವಿಕೆ ವಿಫಲವಾಗಿದೆ', 'Supabase सहेजना विफल'),
+            message: actualSaveError,
+          });
+        }
+      } else {
+        addToast({
+          type:
+            data.classification === 'High Risk'
+              ? 'warning'
+              : data.classification === 'Suspicious'
+                ? 'info'
+                : 'success',
+          title: localizeClassification(data.classification),
+          message: `${data.scamTypeDetected} (${data.riskScore}/100)`,
+        });
+      }
     } catch (err: any) {
       const message =
         err?.message ||
@@ -584,11 +702,18 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     setActiveHistoryId(null);
     setErrorMsg(null);
     setValidationError(null);
+    setScannedRecord(null);
+    setScanSaveSuccess(false);
+    setScanSaveError(null);
     setSavedSuccess(false);
+    setReportError(null);
+    setReportedRecord(null);
   };
 
   const handleClear = () => {
     setInputText('');
+    setSenderName('');
+    setSenderContact('');
     setAttachedImage(null);
     setUploadedAudioMeta(null);
     setAudioStatusMsg(null);
@@ -598,7 +723,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     setActiveHistoryId(null);
     setErrorMsg(null);
     setValidationError(null);
+    setScannedRecord(null);
+    setScanSaveSuccess(false);
+    setScanSaveError(null);
     setSavedSuccess(false);
+    setReportError(null);
+    setReportedRecord(null);
   };
 
   const handleSelectHistoryEntry = (entry: ScamScanHistoryEntry) => {
@@ -620,7 +750,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     setActiveHistoryId(entry.id);
     setErrorMsg(null);
     setValidationError(null);
+    setScannedRecord(null);
+    setScanSaveSuccess(false);
+    setScanSaveError(null);
     setSavedSuccess(false);
+    setReportError(null);
+    setReportedRecord(null);
     setTimeout(() => {
       reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 50);
@@ -651,31 +786,175 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   };
 
   const handleSaveIncident = async () => {
-    if (!result) return;
+    const messageContent = (result?.extractedText || result?.sourceText || inputText).trim();
+    if (!messageContent) {
+      const msg = L(
+        'Please enter or analyze a suspicious message before submitting a scam report.',
+        'ವಂಚನೆ ವರದಿಯನ್ನು ಸಲ್ಲಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಅನುಮಾನಾಸ್ಪದ ಸಂದೇಶವನ್ನು ನಮೂದಿಸಿ ಅಥವಾ ವಿಶ್ಲೇಷಿಸಿ.',
+        'घोटाला रिपोर्ट सबमिट करने से पहले कृपया एक संदिग्ध संदेश दर्ज करें या उसका विश्लेषण करें।'
+      );
+      setValidationError(msg);
+      setReportError(msg);
+      return;
+    }
+
+    if (savedSuccess && reportedRecord?.status === 'Reported') {
+      return;
+    }
+
+    setSubmittingReport(true);
+    setReportError(null);
+    setValidationError(null);
+
+    const trimmedSenderName = senderName.trim();
+    const trimmedSenderContact = senderContact.trim();
+
+    // Check if this message already has a Scanned record in Supabase so we update instead of duplicating
+    const matchingExistingScanned =
+      scannedRecord && scannedRecord.status !== 'Reported'
+        ? scannedRecord
+        : submittedReports.find(
+            (rep) =>
+              rep.status === 'Scanned' &&
+              rep.rawDataSnippet.trim() === messageContent &&
+              rep.source === contextType
+          ) || null;
+
     try {
-      await onSaveAsIncident({
-        title: result.scamTypeDetected || `${result.classification} Financial Message`,
-        source: 'Message Scanner',
-        riskLevel: result.riskCategory,
-        riskScore: result.riskScore,
-        status: 'New',
-        summary: result.summary,
-        rawDataSnippet: result.sourceText || inputText,
-        detectedIndicators: result.detectedIndicators.map((i) => `${i.category}: ${i.flaggedText}`),
-        recommendedActions: result.recommendedActions,
-      });
+      let savedRecord: IncidentRecord;
+
+      if (matchingExistingScanned?.id) {
+        savedRecord = await updateSpamReportStatusInSupabase(
+          matchingExistingScanned.id,
+          'Reported',
+          {
+            senderName: trimmedSenderName,
+            senderContact: trimmedSenderContact,
+            source: contextType,
+            messageContent,
+            reason: result?.summary,
+            riskLevel: result?.riskCategory,
+          }
+        );
+        onSyncIncident?.(savedRecord);
+      } else {
+        const payload: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'> = {
+          title:
+            result?.scamTypeDetected ||
+            (trimmedSenderName
+              ? `${trimmedSenderName} (${contextType})`
+              : `Reported ${contextType} Scam`),
+          source: contextType,
+          riskLevel: result?.riskCategory || 'Medium',
+          riskScore: result?.riskScore ?? 60,
+          status: 'Reported',
+          senderName: trimmedSenderName || undefined,
+          senderContact: trimmedSenderContact || undefined,
+          summary:
+            result?.summary ||
+            `User-reported suspicious ${contextType} message submitted via Scam & Phishing Lab`,
+          rawDataSnippet: messageContent,
+          detectedIndicators: result
+            ? result.detectedIndicators.map((i) => `${i.category}: ${i.flaggedText}`)
+            : [],
+          recommendedActions: result?.recommendedActions || [
+            'Block the reported sender or contact and avoid clicking untrusted links.',
+            'Never share OTPs, passwords, or UPI PINs with any caller or message.',
+            'Report financial fraud at 1930 or https://cybercrime.gov.in/.',
+          ],
+        };
+
+        const created = onSaveAsIncident
+          ? await onSaveAsIncident(payload)
+          : await createSpamReportInSupabase(payload);
+
+        if (!created || typeof created !== 'object' || !('id' in created)) {
+          throw new Error('Supabase did not return the saved spam report record.');
+        }
+        savedRecord = created;
+      }
+
+      setScannedRecord(savedRecord);
+      setReportedRecord(savedRecord);
       setSavedSuccess(true);
+      setScanSaveError(null);
+
+      await loadSubmittedReports();
+
       addToast({
         type: 'success',
-        title: L('Incident Logged', 'ಘಟನೆ ದಾಖಲಾಗಿದೆ', 'घटना दर्ज की गई'),
-        message: L('Spam report saved to your account.', 'ಸ್ಪ್ಯಾಮ್ ವರದಿಯನ್ನು ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.', 'स्पैम रिपोर्ट आपके खाते में सहेजी गई।'),
+        title: L('Scam Report Submitted', 'ವಂಚನೆ ವರದಿ ಸಲ್ಲಿಸಲಾಗಿದೆ', 'घोटाला रिपोर्ट सबमिट की गई'),
+        message: matchingExistingScanned
+          ? L(
+              'Scan record status updated to "Reported" in Supabase.',
+              'ಸ್ಕ್ಯಾನ್ ದಾಖಲೆಯ ಸ್ಥಿತಿಯನ್ನು Supabase ನಲ್ಲಿ "Reported" ಎಂದು ನವೀಕರಿಸಲಾಗಿದೆ.',
+              'Supabase में स्कैन रिकॉर्ड की स्थिति "Reported" में अपडेट कर दी गई है।'
+            )
+          : L(
+              'Your spam report has been saved to Supabase.',
+              'ನಿಮ್ಮ ಸ್ಪ್ಯಾಮ್ ವರದಿಯನ್ನು Supabase ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.',
+              'आपकी स्पैम रिपोर्ट Supabase में सहेजी गई है।'
+            ),
       });
     } catch (err: any) {
+      const actualError =
+        err?.message ||
+        L(
+          'Unable to save spam report to Supabase.',
+          'Supabase ನಲ್ಲಿ ಸ್ಪ್ಯಾಮ್ ವರದಿಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+          'Supabase में स्पैम रिपोर्ट सहेजने में असमर्थ।'
+        );
+      setSavedSuccess(false);
+      setReportedRecord(null);
+      setReportError(actualError);
       addToast({
         type: 'warning',
-        title: L('Save Failed', 'ಉಳಿಸಲು ವಿಫಲವಾಗಿದೆ', 'सहेजने में विफल'),
-        message: err?.message || L('Unable to save spam report.', 'ಸ್ಪ್ಯಾಮ್ ವರದಿಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'स्पैम रिपोर्ट सहेजने में असमर्थ।'),
+        title: L('Report Submission Failed', 'ವರದಿ ಸಲ್ಲಿಕೆ ವಿಫಲವಾಗಿದೆ', 'रिपोर्ट सबमिशन विफल रहा'),
+        message: actualError,
       });
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
+  const handleReportExistingRecord = async (report: IncidentRecord) => {
+    if (report.status === 'Reported' || reportingId === report.id) return;
+    setReportingId(report.id);
+    setReportError(null);
+    try {
+      const updated = await updateSpamReportStatusInSupabase(report.id, 'Reported');
+      onSyncIncident?.(updated);
+      if (scannedRecord?.id === updated.id) {
+        setScannedRecord(updated);
+        setReportedRecord(updated);
+        setSavedSuccess(true);
+      }
+      await loadSubmittedReports();
+      addToast({
+        type: 'success',
+        title: L('Scam Reported', 'ವಂಚನೆ ವರದಿಯಾಗಿದೆ', 'घोटाला रिपोर्ट किया गया'),
+        message: L(
+          `${updated.caseNumber} status updated to Reported in Supabase.`,
+          `${updated.caseNumber} ಸ್ಥಿತಿಯನ್ನು Supabase ನಲ್ಲಿ ವರದಿ ಮಾಡಲಾಗಿದೆ ಎಂದು ನವೀಕರಿಸಲಾಗಿದೆ.`,
+          `${updated.caseNumber} की स्थिति Supabase में Reported अपडेट की गई।`
+        ),
+      });
+    } catch (err: any) {
+      const actualError =
+        err?.message ||
+        L(
+          'Unable to update report status in Supabase.',
+          'Supabase ನಲ್ಲಿ ವರದಿ ಸ್ಥಿತಿಯನ್ನು ನವೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+          'Supabase में रिपोर्ट स्थिति अपडेट करने में असमर्थ।'
+        );
+      setReportError(actualError);
+      addToast({
+        type: 'warning',
+        title: L('Status Update Failed', 'ಸ್ಥಿತಿ ನವೀಕರಣ ವಿಫಲವಾಗಿದೆ', 'स्थिति अपडेट विफल'),
+        message: actualError,
+      });
+    } finally {
+      setReportingId(null);
     }
   };
 
@@ -821,8 +1100,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             <select
               id="scam-channel-select"
               value={contextType}
-              onChange={(e) => setContextType(e.target.value as (typeof CHANNEL_OPTIONS)[number])}
-              disabled={loading}
+              onChange={(e) => {
+                setContextType(e.target.value as (typeof CHANNEL_OPTIONS)[number]);
+                if (reportError) setReportError(null);
+                if (savedSuccess) setSavedSuccess(false);
+              }}
+              disabled={loading || submittingReport}
               className="flex-1 min-w-0 sm:flex-initial min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none disabled:opacity-60"
             >
               {CHANNEL_OPTIONS.map((channel) => (
@@ -835,6 +1118,70 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
         }
       >
         <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label
+                htmlFor="scam-sender-name"
+                className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5"
+              >
+                <User className="h-3.5 w-3.5 text-cyan-400" />
+                <span>
+                  {L('Sender Name (Optional)', 'ಕಳುಹಿಸುವವರ ಹೆಸರು (ಐಚ್ಛಿಕ)', 'प्रेषक का नाम (वैकल्पिक)')}
+                </span>
+              </label>
+              <input
+                id="scam-sender-name"
+                type="text"
+                value={senderName}
+                onChange={(e) => {
+                  setSenderName(e.target.value);
+                  if (reportError) setReportError(null);
+                  if (savedSuccess) setSavedSuccess(false);
+                }}
+                disabled={loading || submittingReport}
+                placeholder={L(
+                  'e.g. HDFC-Alert, Google HR, Unknown',
+                  'ಉದಾ. HDFC-Alert, Google HR, ಅಜ್ಞಾತ',
+                  'जैसे HDFC-Alert, Google HR, अज्ञात'
+                )}
+                className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="scam-sender-contact"
+                className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5"
+              >
+                <Phone className="h-3.5 w-3.5 text-cyan-400" />
+                <span>
+                  {L(
+                    'Phone Number / Sender Contact (Optional)',
+                    'ಫೋನ್ ಸಂಖ್ಯೆ / ಕಳುಹಿಸುವವರ ಸಂಪರ್ಕ (ಐಚ್ಛಿಕ)',
+                    'फ़ोन नंबर / प्रेषक संपर्क (वैकल्पिक)'
+                  )}
+                </span>
+              </label>
+              <input
+                id="scam-sender-contact"
+                type="text"
+                value={senderContact}
+                onChange={(e) => {
+                  setSenderContact(e.target.value);
+                  if (reportError) setReportError(null);
+                  if (savedSuccess) setSavedSuccess(false);
+                }}
+                disabled={loading || submittingReport}
+                placeholder={L(
+                  'e.g. +91 98112-99812, email, or UPI ID',
+                  'ಉದಾ. +91 98112-99812, ಇಮೇಲ್ ಅಥವಾ UPI ID',
+                  'जैसे +91 98112-99812, ईमेल, या UPI ID'
+                )}
+                className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none disabled:opacity-60"
+              />
+            </div>
+          </div>
+
           <div className="space-y-2">
             <textarea
               rows={5}
@@ -844,10 +1191,16 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 if (!e.target.value.trim()) setUploadedAudioMeta(null);
                 if (validationError) setValidationError(null);
                 if (errorMsg) setErrorMsg(null);
+                if (reportError) setReportError(null);
+                if (scanSaveError) setScanSaveError(null);
+                if (scanSaveSuccess) setScanSaveSuccess(false);
+                if (scannedRecord) setScannedRecord(null);
+                if (savedSuccess) setSavedSuccess(false);
+                if (reportedRecord) setReportedRecord(null);
                 if (result) setResult(null);
                 if (activeHistoryId) setActiveHistoryId(null);
               }}
-              disabled={loading}
+              disabled={loading || submittingReport}
               aria-label={t('scamDetection.placeholder')}
               placeholder={t('scamDetection.placeholder')}
               className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-4 text-base sm:text-lg text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none font-sans leading-relaxed shadow-inner disabled:opacity-60"
@@ -1117,7 +1470,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               <button
                 type="button"
                 onClick={handleClear}
-                disabled={loading || (!inputText && !attachedImage && !uploadedAudioMeta && !result && !errorMsg && !validationError)}
+                disabled={loading || submittingReport || (!inputText && !senderName && !senderContact && !attachedImage && !uploadedAudioMeta && !result && !errorMsg && !validationError && !reportError)}
                 className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-800 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:border-slate-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Trash2 className="h-4 w-4" />
@@ -1125,10 +1478,26 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               </button>
 
               <ThreeDButton
+                variant={savedSuccess ? 'success' : 'secondary'}
+                size="md"
+                onClick={handleSaveIncident}
+                disabled={loading || submittingReport || savedSuccess || (!inputText.trim() && !result?.extractedText && !result?.sourceText)}
+                loading={submittingReport}
+                className="w-full sm:w-auto"
+                icon={<Flag className="h-4 w-4" />}
+              >
+                {submittingReport
+                  ? L('Reporting...', 'ವರದಿ ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ...', 'रिपोर्ट सबमिट हो रही है...')
+                  : savedSuccess
+                    ? L('Scam Reported', 'ವಂಚನೆ ವರದಿಯಾಗಿದೆ', 'घोटाला रिपोर्ट किया गया')
+                    : L('Report Scam', 'ವಂಚನೆ ವರದಿ ಮಾಡಿ', 'घोटाला रिपोर्ट करें')}
+              </ThreeDButton>
+
+              <ThreeDButton
                 variant="primary"
                 size="md"
                 onClick={handleAnalyze}
-                disabled={loading}
+                disabled={loading || submittingReport}
                 loading={loading}
                 className="w-full sm:w-auto"
                 icon={<Sparkles className="h-5 w-5" />}
@@ -1141,6 +1510,76 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               </ThreeDButton>
             </div>
           </div>
+
+          {scanSaveError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-center justify-between gap-2.5"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                <span className="[overflow-wrap:anywhere]">{scanSaveError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScanSaveError(null)}
+                className="text-xs text-rose-300 hover:text-white cursor-pointer shrink-0"
+              >
+                {t('common.dismiss')}
+              </button>
+            </div>
+          )}
+
+          {scanSaveSuccess && !savedSuccess && (
+            <div
+              role="status"
+              className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-xs sm:text-sm text-emerald-200 flex items-center gap-2.5"
+            >
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              <span>
+                {L(
+                  `Scan result saved to Supabase (${scannedRecord?.caseNumber ? `${scannedRecord.caseNumber} · ` : ''}Status: Scanned) and added to My Submitted Reports.`,
+                  `ಸ್ಕ್ಯಾನ್ ಫಲಿತಾಂಶವನ್ನು Supabase ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ (${scannedRecord?.caseNumber ? `${scannedRecord.caseNumber} · ` : ''}ಸ್ಥಿತಿ: Scanned) ಮತ್ತು ನನ್ನ ಸಲ್ಲಿಸಿದ ವರದಿಗಳಿಗೆ ಸೇರಿಸಲಾಗಿದೆ.`,
+                  `स्कैन परिणाम Supabase में सहेजा गया (${scannedRecord?.caseNumber ? `${scannedRecord.caseNumber} · ` : ''}स्थिति: Scanned) और मेरी सबमिट की गई रिपोर्ट में जोड़ा गया।`
+                )}
+              </span>
+            </div>
+          )}
+
+          {reportError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-center justify-between gap-2.5"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                <span className="[overflow-wrap:anywhere]">{reportError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportError(null)}
+                className="text-xs text-rose-300 hover:text-white cursor-pointer shrink-0"
+              >
+                {t('common.dismiss')}
+              </button>
+            </div>
+          )}
+
+          {savedSuccess && (
+            <div
+              role="status"
+              className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-xs sm:text-sm text-emerald-200 flex items-center gap-2.5"
+            >
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              <span>
+                {L(
+                  `Scam report saved to Supabase${reportedRecord?.caseNumber ? ` (${reportedRecord.caseNumber} · Status: Reported)` : ''} and updated in My Submitted Reports.`,
+                  `ವಂಚನೆ ವರದಿಯನ್ನು Supabase ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ${reportedRecord?.caseNumber ? ` (${reportedRecord.caseNumber} · ಸ್ಥಿತಿ: Reported)` : ''} ಮತ್ತು ನನ್ನ ಸಲ್ಲಿಸಿದ ವರದಿಗಳಲ್ಲಿ ನವೀಕರಿಸಲಾಗಿದೆ.`,
+                  `घोटाला रिपोर्ट Supabase में सहेजी गई है${reportedRecord?.caseNumber ? ` (${reportedRecord.caseNumber} · स्थिति: Reported)` : ''} और मेरी सबमिट की गई रिपोर्ट में अपडेट की गई है।`
+                )}
+              </span>
+            </div>
+          )}
         </div>
       </HolographicPanel>
 
@@ -1313,16 +1752,89 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   size="sm"
                   icon={<BookmarkPlus className="h-4 w-4" />}
                   onClick={handleSaveIncident}
-                  disabled={savedSuccess}
+                  disabled={savedSuccess || submittingReport}
+                  loading={submittingReport}
                 >
-                  {savedSuccess
-                    ? L('Incident Logged', 'ಘಟನೆ ದಾಖಲಾಗಿದೆ', 'घटना दर्ज की गई')
-                    : L('Log Incident Case', 'ಘಟನೆ ಪ್ರಕರಣ ದಾಖಲಿಸಿ', 'घटना मामला दर्ज करें')}
+                  {submittingReport
+                    ? L('Reporting...', 'ವರದಿ ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ...', 'रिपोर्ट सबमिट हो रही है...')
+                    : savedSuccess
+                      ? L('Scam Reported', 'ವಂಚನೆ ವರದಿಯಾಗಿದೆ', 'घोटाला रिपोर्ट किया गया')
+                      : L('Report Scam', 'ವಂಚನೆ ವರದಿ ಮಾಡಿ', 'घोटाला रिपोर्ट करें')}
                 </ThreeDButton>
               </div>
             }
           >
             <div className="space-y-8">
+              {scanSaveError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                    <span className="[overflow-wrap:anywhere]">{scanSaveError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setScanSaveError(null)}
+                    className="text-xs text-rose-300 hover:text-white cursor-pointer shrink-0"
+                  >
+                    {t('common.dismiss')}
+                  </button>
+                </div>
+              )}
+
+              {scanSaveSuccess && !savedSuccess && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-xs sm:text-sm text-emerald-200 flex items-center gap-2.5"
+                >
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>
+                    {L(
+                      `Scan result saved to Supabase (${scannedRecord?.caseNumber ? `${scannedRecord.caseNumber} · ` : ''}Status: Scanned).`,
+                      `ಸ್ಕ್ಯಾನ್ ಫಲಿತಾಂಶವನ್ನು Supabase ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ (${scannedRecord?.caseNumber ? `${scannedRecord.caseNumber} · ` : ''}ಸ್ಥಿತಿ: Scanned).`,
+                      `स्कैन परिणाम Supabase में सहेजा गया (${scannedRecord?.caseNumber ? `${scannedRecord.caseNumber} · ` : ''}स्थिति: Scanned).`
+                    )}
+                  </span>
+                </div>
+              )}
+
+              {reportError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                    <span className="[overflow-wrap:anywhere]">{reportError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReportError(null)}
+                    className="text-xs text-rose-300 hover:text-white cursor-pointer shrink-0"
+                  >
+                    {t('common.dismiss')}
+                  </button>
+                </div>
+              )}
+
+              {savedSuccess && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-xs sm:text-sm text-emerald-200 flex items-center gap-2.5"
+                >
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>
+                    {L(
+                      `Scam report saved to Supabase${reportedRecord?.caseNumber ? ` (${reportedRecord.caseNumber} · Status: Reported)` : ''} and updated in My Submitted Reports.`,
+                      `ವಂಚನೆ ವರದಿಯನ್ನು Supabase ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ${reportedRecord?.caseNumber ? ` (${reportedRecord.caseNumber} · ಸ್ಥಿತಿ: Reported)` : ''} ಮತ್ತು ನನ್ನ ಸಲ್ಲಿಸಿದ ವರದಿಗಳಲ್ಲಿ ನವೀಕರಿಸಲಾಗಿದೆ.`,
+                      `घोटाला रिपोर्ट Supabase में सहेजी गई है${reportedRecord?.caseNumber ? ` (${reportedRecord.caseNumber} · स्थिति: Reported)` : ''} और मेरी सबमिट की गई रिपोर्ट में अपडेट की गई है।`
+                    )}
+                  </span>
+                </div>
+              )}
+
               {/* Classification Verdict Banner */}
               <div
                 className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${verdictConfig.bannerClass}`}
@@ -1354,7 +1866,23 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4 text-left sm:text-right shrink-0">
+                <div className="flex flex-wrap items-center gap-4 text-left sm:text-right shrink-0">
+                  {result.classification !== 'Safe' && (
+                    <ThreeDButton
+                      variant={savedSuccess ? 'success' : 'secondary'}
+                      size="sm"
+                      icon={<Flag className="h-4 w-4" />}
+                      onClick={handleSaveIncident}
+                      disabled={savedSuccess || submittingReport}
+                      loading={submittingReport}
+                    >
+                      {submittingReport
+                        ? L('Reporting...', 'ವರದಿ ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ...', 'रिपोर्ट सबमिट हो रही है...')
+                        : savedSuccess
+                          ? L('Scam Reported', 'ವಂಚನೆ ವರದಿಯಾಗಿದೆ', 'घोटाला रिपोर्ट किया गया')
+                          : L('Report Scam', 'ವಂಚನೆ ವರದಿ ಮಾಡಿ', 'घोटाला रिपोर्ट करें')}
+                    </ThreeDButton>
+                  )}
                   <div>
                     <div className="text-[11px] font-mono uppercase text-slate-400">
                       {L('Risk Score', 'ಅಪಾಯದ ಸ್ಕೋರ್', 'जोखिम स्कोर')}
@@ -1464,9 +1992,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                     </span>
                     <span>
                       {L('Analyzed:', 'ವಿಶ್ಲೇಷಿಸಿದ ಸಮಯ:', 'विश्लेषण समय:')}{' '}
-                      {new Date(result.timestamp).toLocaleTimeString(
-                        language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN'
-                      )}
+                      {formatTimeOnlyIST(result.timestamp, dateLocale, true)}
                     </span>
                   </div>
                 </div>
@@ -1627,6 +2153,158 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
         </div>
       )}
 
+      {/* MY SUBMITTED REPORTS (SUPABASE-BACKED) */}
+      <HolographicPanel
+        title={L('My Submitted Reports', 'ನನ್ನ ಸಲ್ಲಿಸಿದ ವರದಿಗಳು', 'मेरी सबमिट की गई रिपोर्ट')}
+        subtitle={
+          submittedReports.length > 0
+            ? L(
+                `${submittedReports.length} scam report(s) stored in Supabase, ordered newest first`,
+                `Supabase ನಲ್ಲಿ ${submittedReports.length} ವಂಚನೆ ವರದಿ(ಗಳು) ಸಂಗ್ರಹವಾಗಿವೆ (ಹೊಸದು ಮೊದಲು)`,
+                `Supabase में ${submittedReports.length} घोटाला रिपोर्ट सहेजी गई हैं (नवीनतम पहले)`
+              )
+            : L(
+                'Reports you submit from the Scam & Phishing Lab are stored securely in Supabase',
+                'ಸ್ಕ್ಯಾಮ್ ಮತ್ತು ಫಿಶಿಂಗ್ ಲ್ಯಾಬ್‌ನಿಂದ ನೀವು ಸಲ್ಲಿಸುವ ವರದಿಗಳು Supabase ನಲ್ಲಿ ಸುರಕ್ಷಿತವಾಗಿ ಸಂಗ್ರಹವಾಗುತ್ತವೆ',
+                'स्कैम और फ़िशिंग लैब से आपके द्वारा सबमिट की गई रिपोर्ट Supabase में सुरक्षित रूप से सहेजी जाती हैं'
+              )
+        }
+        icon={<Flag className="h-5 w-5 text-cyan-400" />}
+        glow="cyan"
+        headerAction={
+          <button
+            type="button"
+            onClick={() => void loadSubmittedReports()}
+            disabled={reportsLoading}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${reportsLoading ? 'animate-spin' : ''}`} />
+            <span>{L('Refresh', 'ರಿಫ್ರೆಶ್', 'रीफ़्रेश')}</span>
+          </button>
+        }
+      >
+        {reportsLoading && submittedReports.length === 0 ? (
+          <div className="rounded-xl border border-slate-800 bg-[#060c1d] p-5 flex items-center gap-3 text-xs sm:text-sm text-cyan-200">
+            <RefreshCw className="h-4 w-4 animate-spin text-cyan-400 shrink-0" />
+            <span>
+              {L(
+                'Loading your submitted reports from Supabase...',
+                'Supabase ನಿಂದ ನಿಮ್ಮ ಸಲ್ಲಿಸಿದ ವರದಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...',
+                'Supabase से आपकी सबमिट की गई रिपोर्ट लोड हो रही हैं...'
+              )}
+            </span>
+          </div>
+        ) : reportsError ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-4 flex items-center justify-between gap-3 text-xs sm:text-sm text-rose-200"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+              <span className="[overflow-wrap:anywhere]">{reportsError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadSubmittedReports()}
+              className="rounded-lg border border-rose-500/40 px-2.5 py-1 text-xs font-semibold text-rose-200 hover:bg-rose-950/60 cursor-pointer shrink-0"
+            >
+              {t('common.retry')}
+            </button>
+          </div>
+        ) : submittedReports.length === 0 ? (
+          <div className="rounded-xl border border-slate-800 bg-[#060c1d] p-5 flex items-center gap-3.5 text-xs sm:text-sm text-slate-400">
+            <Flag className="h-5 w-5 text-slate-500 shrink-0" />
+            <span>
+              {L(
+                'No spam reports submitted yet. Enter a suspicious message above and click "Report Scam" to save it to your account.',
+                'ಇನ್ನೂ ಯಾವುದೇ ಸ್ಪ್ಯಾಮ್ ವರದಿಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿಲ್ಲ. ಮೇಲೆ ಅನುಮಾನಾಸ್ಪದ ಸಂದೇಶವನ್ನು ನಮೂದಿಸಿ ಮತ್ತು "ವಂಚನೆ ವರದಿ ಮಾಡಿ" ಕ್ಲಿಕ್ ಮಾಡಿ.',
+                'अभी तक कोई स्पैम रिपोर्ट सबमिट नहीं की गई है। ऊपर एक संदिग्ध संदेश दर्ज करें और "घोटाला रिपोर्ट करें" पर क्लिक करें।'
+              )}
+            </span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {submittedReports.map((report) => (
+              <div
+                key={report.id}
+                className="rounded-xl border border-slate-800 bg-[#060c1d] p-4 space-y-3 flex flex-col justify-between min-w-0"
+              >
+                <div className="space-y-2.5 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="text-xs font-mono font-bold text-cyan-300 bg-cyan-950/60 border border-cyan-500/30 px-2 py-0.5 rounded-md">
+                        {report.caseNumber}
+                      </span>
+                      <RiskBadge level={report.riskLevel} size="sm" />
+                      <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                        {channelLabel(report.source)}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[11px] font-mono px-2 py-0.5 rounded border ${
+                        report.status === 'Reported'
+                          ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                          : report.status === 'Scanned'
+                            ? 'bg-cyan-500/15 border-cyan-500/35 text-cyan-300'
+                            : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                      }`}
+                    >
+                      {report.status}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
+                    {report.senderName && (
+                      <span className="inline-flex items-center gap-1 min-w-0">
+                        <User className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                        <span className="font-semibold text-white truncate">{report.senderName}</span>
+                      </span>
+                    )}
+                    {report.senderContact && (
+                      <span className="inline-flex items-center gap-1 min-w-0 font-mono text-slate-300">
+                        <Phone className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">{report.senderContact}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-slate-200 font-mono bg-slate-950/80 p-2.5 rounded-lg border border-slate-800 line-clamp-3 [overflow-wrap:anywhere]">
+                    {report.rawDataSnippet}
+                  </p>
+
+                  {report.summary && (
+                    <p className="text-xs text-slate-300 leading-relaxed line-clamp-2 [overflow-wrap:anywhere]">
+                      {report.summary}
+                    </p>
+                  )}
+                </div>
+
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+                  <span>
+                    {formatDateTimeIST(report.createdAt, dateLocale)}
+                  </span>
+                  {report.status === 'Scanned' && report.riskLevel !== 'Low' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleReportExistingRecord(report)}
+                      disabled={reportingId === report.id}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-900/50 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Flag className="h-3 w-3" />
+                      <span>
+                        {reportingId === report.id
+                          ? L('Reporting...', 'ವರದಿ...', 'रिपोर्टिंग...')
+                          : L('Report Scam', 'ವಂಚನೆ ವರದಿ ಮಾಡಿ', 'घोटाला रिपोर्ट करें')}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </HolographicPanel>
+
       {/* RECENT SCANS HISTORY PANEL */}
       <HolographicPanel
         title={t('scamDetection.recentScans')}
@@ -1710,9 +2388,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                         </span>
                         <button
                           type="button"
-                          aria-label={`${t('common.delete')} ${new Date(entry.scannedAt).toLocaleString(
-                            language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN'
-                          )}`}
+                          aria-label={`${t('common.delete')} ${formatDateTimeIST(entry.scannedAt, dateLocale)}`}
                           onClick={(e) => handleDeleteHistoryEntry(entry.id, e)}
                           className="rounded-lg p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
                         >
@@ -1732,9 +2408,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-mono text-slate-400">
                     <span>
-                      {new Date(entry.scannedAt).toLocaleString(
-                        language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN'
-                      )}
+                      {formatDateTimeIST(entry.scannedAt, dateLocale)}
                     </span>
                     <span className="inline-flex items-center gap-1 text-cyan-400 group-hover:text-cyan-300 font-semibold">
                       <span>

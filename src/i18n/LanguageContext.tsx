@@ -17,6 +17,7 @@ import {
   saveRuleSensitivity,
   StoredRuleSensitivity,
 } from '../services/storage';
+import { formatDateTimeIST } from '../utils/dateTime';
 
 const DICTIONARIES: Record<AppLanguage, TranslationDict> = { en, kn, hi };
 
@@ -252,6 +253,12 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const localizeIncidentStatus = useCallback(
     (status?: string) => {
       const clean = (status || '').trim().toLowerCase();
+      if (clean === 'scanned') {
+        return language === 'kn' ? 'ಸ್ಕ್ಯಾನ್ ಆಗಿದೆ' : language === 'hi' ? 'स्कैन किया गया' : 'Scanned';
+      }
+      if (clean === 'reported') {
+        return language === 'kn' ? 'ವರದಿ ಮಾಡಲಾಗಿದೆ' : language === 'hi' ? 'रिपोर्ट किया गया' : 'Reported';
+      }
       if (clean === 'submitted') return t('status.submitted');
       if (clean === 'under review') return t('status.underReview');
       if (clean === 'in progress' || clean === 'investigation in progress')
@@ -261,7 +268,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (clean === 'closed') return t('status.closed');
       return status || t('status.submitted');
     },
-    [t]
+    [language, t]
   );
 
   const localizeSeverity = useCallback(
@@ -308,16 +315,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const formatDateTime = useCallback(
     (value?: string | number | Date) => {
       if (!value) return '';
-      try {
-        const date = value instanceof Date ? value : new Date(value);
-        if (Number.isNaN(date.getTime())) return String(value);
-        return date.toLocaleString(getLanguageMeta(language).dateLocale, {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-        });
-      } catch {
-        return String(value);
-      }
+      return formatDateTimeIST(value, getLanguageMeta(language).dateLocale);
     },
     [language]
   );

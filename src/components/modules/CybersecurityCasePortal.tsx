@@ -31,6 +31,7 @@ import { HolographicPanel } from '../3d/HolographicPanel';
 import { ThreeDButton } from '../3d/ThreeDButton';
 import { useToast } from '../common/Toast';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { formatDateOnlyIST, formatDateTimeIST } from '../../utils/dateTime';
 
 export const CYBERSECURITY_INCIDENT_TYPES = [
   'UPI & QR Payment Fraud',
@@ -103,16 +104,7 @@ export function severityBadgeClass(severity: CybersecuritySeverityLevel): string
 }
 
 function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  return formatDateTimeIST(iso, 'en-IN', { includeSeconds: true });
 }
 
 function formatBytes(bytes?: number): string {
@@ -768,7 +760,8 @@ export const CybersecurityCasePortal: React.FC<CybersecurityCasePortalProps> = (
                       <div className="text-[11px] font-mono text-slate-400 flex items-center justify-between gap-2">
                         <span>{localizeSeverity(item.severityLevel)}</span>
                         <span>
-                          {new Date(item.submittedAt).toLocaleDateString(
+                          {formatDateOnlyIST(
+                            item.submittedAt,
                             language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN'
                           )}
                         </span>

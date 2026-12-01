@@ -10,11 +10,16 @@ import {
   normalizeIndianMobileTarget,
 } from './securePayRiskLogic';
 
+import { getISTCalendarDayKey } from '../utils/dateTime';
+
 const engL = (lang: AppLanguage, enText: string, knText: string, hiText: string) =>
   lang === 'kn' ? knText : lang === 'hi' ? hiText : enText;
 
 const REPORTED_UPI_DB_KEY = 'finshield_reported_upi_db_v1';
 const SECURE_PAY_TXNS_KEY = 'finshield_secure_pay_txns_v1';
+
+const recentIstDay = (daysAgo: number): string =>
+  getISTCalendarDayKey(Date.now() - daysAgo * 86400000);
 
 export const SEED_REPORTED_UPI_DATABASE: UpiFraudDatabaseEntry[] = [
   {
@@ -23,7 +28,7 @@ export const SEED_REPORTED_UPI_DATABASE: UpiFraudDatabaseEntry[] = [
     category: 'Fake Refund Collect Trap',
     reportedReason:
       'Used in fraudulent PhonePe/GPay collect requests disguised as e-commerce excess delivery refunds.',
-    lastReported: '2026-11-24',
+    lastReported: recentIstDay(3),
     severity: 'Critical',
   },
   {
@@ -32,7 +37,7 @@ export const SEED_REPORTED_UPI_DATABASE: UpiFraudDatabaseEntry[] = [
     category: 'Bank KYC Impersonation',
     reportedReason:
       'Impersonates SBI KYC verification officer and demands ₹10 token fee or collects funds via phishing links.',
-    lastReported: '2026-11-26',
+    lastReported: recentIstDay(1),
     severity: 'Critical',
   },
   {
@@ -41,7 +46,7 @@ export const SEED_REPORTED_UPI_DATABASE: UpiFraudDatabaseEntry[] = [
     category: 'OLX / Marketplace QR Reversal',
     reportedReason:
       'Attacker poses as armed forces buyer on classifieds and sends payment QR claiming recipient will receive advance.',
-    lastReported: '2026-11-25',
+    lastReported: recentIstDay(2),
     severity: 'Critical',
   },
   {
@@ -50,7 +55,7 @@ export const SEED_REPORTED_UPI_DATABASE: UpiFraudDatabaseEntry[] = [
     category: 'Utility Disconnection Extortion',
     reportedReason:
       'Demands immediate small payment under threat of 9:30 PM power disconnection.',
-    lastReported: '2026-11-23',
+    lastReported: recentIstDay(4),
     severity: 'High',
   },
   {
@@ -59,7 +64,7 @@ export const SEED_REPORTED_UPI_DATABASE: UpiFraudDatabaseEntry[] = [
     category: 'Advance Fee / Lottery Scam',
     reportedReason:
       'Collects GST/processing deposit promising bogus prize payout.',
-    lastReported: '2026-11-22',
+    lastReported: recentIstDay(5),
     severity: 'Critical',
   },
   {
@@ -68,7 +73,7 @@ export const SEED_REPORTED_UPI_DATABASE: UpiFraudDatabaseEntry[] = [
     category: 'Mule Account Structuring',
     reportedReason:
       'Flagged in high-velocity ₹99,990 threshold structuring transfers during off-hours.',
-    lastReported: '2026-11-26',
+    lastReported: recentIstDay(1),
     severity: 'Critical',
   },
 ];

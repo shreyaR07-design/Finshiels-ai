@@ -173,10 +173,23 @@ export interface IncidentRecord {
   id: string;
   caseNumber: string;
   title: string;
-  source: 'Message Scanner' | 'Transaction CSV' | 'URL Scanner' | 'UPI Assistant' | 'Screenshot OCR' | 'Manual Report' | 'FinShield Secure Pay';
+  source:
+    | 'Message Scanner'
+    | 'Transaction CSV'
+    | 'URL Scanner'
+    | 'UPI Assistant'
+    | 'Screenshot OCR'
+    | 'Manual Report'
+    | 'FinShield Secure Pay'
+    | 'SMS'
+    | 'Email'
+    | 'WhatsApp Message'
+    | 'Payment Request'
+    | 'Voice Call / Audio'
+    | 'Telegram / Other';
   riskLevel: RiskLevel;
   riskScore: number;
-  status: 'New' | 'Under Review' | 'Resolved' | 'False Positive';
+  status: 'Scanned' | 'Reported' | 'New' | 'Under Review' | 'Resolved' | 'False Positive';
   senderName?: string;
   senderContact?: string;
   userId?: string;
@@ -524,6 +537,7 @@ export interface CashfreeServerTransaction {
 }
 
 export type ComplaintStatus =
+  | 'Pending'
   | 'Submitted'
   | 'Under Review'
   | 'In Progress'
@@ -531,6 +545,7 @@ export type ComplaintStatus =
   | 'Rejected';
 
 export type SupportRequestStatus =
+  | 'Pending'
   | 'Submitted'
   | 'Under Review'
   | 'In Progress'

@@ -18,6 +18,8 @@ import { HolographicPanel } from '../3d/HolographicPanel';
 import { ThreeDButton } from '../3d/ThreeDButton';
 import { AudioTranscribeButton, VoiceStatusState } from '../common/AudioTranscribeButton';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { getLanguageMeta } from '../../i18n/types';
+import { formatTimeOnlyIST } from '../../utils/dateTime';
 
 interface SafetyCopilotModuleProps {
   initialPrompt?: string;
@@ -32,11 +34,13 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
   const L = (enText: string, knText: string, hiText: string) =>
     language === 'kn' ? knText : language === 'hi' ? hiText : enText;
 
+  const dateLocale = getLanguageMeta(language).dateLocale;
+
   const welcomeMessage: CopilotMessage = {
     id: 'msg-1',
     role: 'assistant',
     content: t('copilot.welcome'),
-    timestamp: t('common.justNow'),
+    timestamp: formatTimeOnlyIST(new Date(), dateLocale),
     aiPowered: false,
     analysisMode: 'rule-based',
     modelName: L('Rule-Based Safety Engine', 'ನಿಯಮ-ಆಧಾರಿತ ಸುರಕ್ಷತಾ ಎಂಜಿನ್', 'नियम-आधारित सुरक्षा इंजन'),
@@ -62,7 +66,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
           id: 'init-user',
           role: 'user',
           content: initialPrompt,
-          timestamp: t('common.justNow'),
+          timestamp: formatTimeOnlyIST(new Date(), dateLocale),
         },
       ];
     }
@@ -105,7 +109,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
           id: `assistant-${Date.now()}`,
           role: 'assistant',
           content: res.reply,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          timestamp: formatTimeOnlyIST(new Date(), dateLocale),
           aiPowered: res.aiPowered,
           analysisMode: res.analysisMode,
           modelName: res.modelName,
@@ -129,7 +133,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
         id: 'init-user',
         role: 'user',
         content: queryText,
-        timestamp: t('common.justNow'),
+        timestamp: formatTimeOnlyIST(new Date(), dateLocale),
       },
     ]);
   };
@@ -147,7 +151,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
         id: `user-${Date.now()}`,
         role: 'user',
         content: userText,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        timestamp: formatTimeOnlyIST(new Date(), dateLocale),
       },
     ];
 

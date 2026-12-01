@@ -7,6 +7,7 @@ import {
   RiskLevel,
   SupportRequestStatus,
 } from '../types';
+import { sortByNewestCreatedAt } from '../utils/dateTime';
 
 export interface SupabaseSpamReportRow {
   id: string;
@@ -40,7 +41,35 @@ const VALID_SOURCES = new Set<IncidentRecord['source']>([
   'Screenshot OCR',
   'Manual Report',
   'FinShield Secure Pay',
+  'SMS',
+  'Email',
+  'WhatsApp Message',
+  'Payment Request',
+  'Voice Call / Audio',
+  'Telegram / Other',
 ]);
+
+let resolvedSpamReportsTable: string = 'spam_reports';
+
+function extractFallbackTableName(
+  error: { code?: string | null; message?: string | null; hint?: string | null } | null | undefined,
+  attemptedTable: string
+): string | null {
+  if (!error) return null;
+  const isMissingTable =
+    error.code === 'PGRST205' ||
+    /could not find the table/i.test(error.message || '');
+  if (!isMissingTable) return null;
+
+  const hintMatch = String(error.hint || '').match(/table\s+'(?:public\.)?([^']+)'/i);
+  if (hintMatch?.[1] && hintMatch[1] !== attemptedTable) {
+    return hintMatch[1];
+  }
+  if (attemptedTable === 'spam_reports') {
+    return 'Spamr_eports';
+  }
+  return null;
+}
 
 function normalizeRiskLevel(raw: string | null | undefined): RiskLevel {
   const val = String(raw || '').trim().toLowerCase();
@@ -67,6 +96,8 @@ function normalizeIncidentStatus(
   raw: string | null | undefined
 ): IncidentRecord['status'] {
   const val = String(raw || '').trim().toLowerCase();
+  if (val === 'scanned') return 'Scanned';
+  if (val === 'reported') return 'Reported';
   if (val === 'under review') return 'Under Review';
   if (val === 'resolved') return 'Resolved';
   if (val === 'false positive') return 'False Positive';
@@ -81,10 +112,12 @@ function normalizeSource(raw: string | null | undefined): IncidentRecord['source
 
 function normalizeSupportStatus(raw: string | null | undefined): SupportRequestStatus {
   const val = String(raw || '').trim().toLowerCase();
+  if (val === 'pending') return 'Pending';
+  if (val === 'submitted') return 'Submitted';
   if (val === 'under review') return 'Under Review';
   if (val === 'in progress') return 'In Progress';
   if (val === 'resolved') return 'Resolved';
-  return 'Submitted';
+  return 'Pending';
 }
 
 function extractSenderContact(text: string): string {
@@ -146,8 +179,12 @@ export async function signInWithSupabase(payload: {
   password: string;
 }): Promise<HelpCenterSessionInfo> {
   const client = requireSupabaseClient();
+  const cleanEmail = payload.email.trim().toLowerCase();
+  if (!cleanEmail || !payload.password) {
+    throw new Error('Email and password are required.');
+  }
   const { data, error } = await client.auth.signInWithPassword({
-    email: payload.email.trim().toLowerCase(),
+    email: cleanEmail,
     password: payload.password,
   });
   if (error) {
@@ -165,9 +202,13 @@ export async function signUpWithSupabase(payload: {
   displayName?: string;
 }): Promise<{ session: HelpCenterSessionInfo; needsEmailConfirmation: boolean }> {
   const client = requireSupabaseClient();
+  const cleanEmail = payload.email.trim().toLowerCase();
+  if (!cleanEmail || !payload.password) {
+    throw new Error('Email and password are required.');
+  }
   const trimmedName = payload.displayName?.trim();
   const { data, error } = await client.auth.signUp({
-    email: payload.email.trim().toLowerCase(),
+    email: cleanEmail,
     password: payload.password,
     options: {
       data: trimmedName ? { display_name: trimmedName } : undefined,
@@ -184,6 +225,9 @@ export async function signUpWithSupabase(payload: {
     };
   }
   if (data.user) {
+    if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      throw new Error('An account with this email already exists. Please sign in instead.');
+    }
     return {
       session: { userId: data.user.id, isAuthenticated: false, email: data.user.email || undefined },
       needsEmailConfirmation: true,
@@ -194,7 +238,11 @@ export async function signUpWithSupabase(payload: {
 
 export async function sendSupabasePasswordReset(email: string): Promise<void> {
   const client = requireSupabaseClient();
-  const { error } = await client.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) {
+    throw new Error('Please enter a valid email address.');
+  }
+  const { error } = await client.auth.resetPasswordForEmail(cleanEmail, {
     redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
   });
   if (error) {
@@ -204,6 +252,9 @@ export async function sendSupabasePasswordReset(email: string): Promise<void> {
 
 export async function updateSupabasePassword(newPassword: string): Promise<HelpCenterSessionInfo> {
   const client = requireSupabaseClient();
+  if (!newPassword || newPassword.length < 8) {
+    throw new Error('New password must be at least 8 characters long.');
+  }
   const { data, error } = await client.auth.updateUser({ password: newPassword });
   if (error) {
     throw new Error(error.message);
@@ -222,7 +273,10 @@ export async function signOutSupabase(): Promise<void> {
 async function requireAuthenticatedUser(): Promise<User> {
   const client = requireSupabaseClient();
   const { data, error } = await client.auth.getUser();
-  if (error || !data.user) {
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data.user) {
     throw new Error('Please sign in to access or save your records.');
   }
   return data.user;
@@ -277,25 +331,35 @@ export function mapSpamReportRowToIncident(row: SupabaseSpamReportRow): Incident
   };
 }
 
+const SPAM_REPORT_COLUMNS =
+  'id, user_id, sender_name, sender_contact, source, message_content, reason, risk_level, status, created_at';
+
 export async function fetchMySpamReports(): Promise<IncidentRecord[]> {
   const client = requireSupabaseClient();
   const user = await requireAuthenticatedUser();
 
-  const { data, error } = await client
-    .from('spam_reports')
-    .select(
-      'id, user_id, sender_name, sender_contact, source, message_content, reason, risk_level, status, created_at'
-    )
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false });
+  const runSelect = async (tableName: string) =>
+    client
+      .from(tableName)
+      .select(SPAM_REPORT_COLUMNS)
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false });
 
-  if (error) {
-    throw new Error(error.message);
+  let { data, error } = await runSelect(resolvedSpamReportsTable);
+  const fallbackTable = extractFallbackTableName(error, resolvedSpamReportsTable);
+  if (fallbackTable) {
+    resolvedSpamReportsTable = fallbackTable;
+    ({ data, error } = await runSelect(fallbackTable));
   }
 
-  return Array.isArray(data)
+  if (error) {
+    throw new Error(formatSupabasePostgrestError(error));
+  }
+
+  const mapped = Array.isArray(data)
     ? (data as SupabaseSpamReportRow[]).map(mapSpamReportRowToIncident)
     : [];
+  return sortByNewestCreatedAt(mapped);
 }
 
 export async function createSpamReportInSupabase(
@@ -304,43 +368,120 @@ export async function createSpamReportInSupabase(
   const client = requireSupabaseClient();
   const user = await requireAuthenticatedUser();
 
-  const senderName =
-    incident.senderName?.trim() ||
-    incident.title?.trim().slice(0, 140) ||
-    'Unknown Sender';
-  const senderContact =
-    incident.senderContact?.trim() ||
-    extractSenderContact(incident.rawDataSnippet || incident.summary || '') ||
-    'Not specified';
+  const senderName = incident.senderName?.trim()
+    ? incident.senderName.trim().slice(0, 140)
+    : null;
+  const senderContact = incident.senderContact?.trim()
+    ? incident.senderContact.trim().slice(0, 160)
+    : null;
   const messageContent = (incident.rawDataSnippet || incident.summary || '').trim().slice(0, 5000);
-  const reasonParts = [
-    incident.title?.trim(),
-    incident.summary?.trim(),
-    ...(Array.isArray(incident.detectedIndicators) ? incident.detectedIndicators.slice(0, 5) : []),
-  ].filter(Boolean);
-  const reason = Array.from(new Set(reasonParts)).join(' | ').slice(0, 2000) || 'Suspicious spam report';
+  const reason =
+    incident.summary?.trim().slice(0, 2000) ||
+    incident.title?.trim().slice(0, 2000) ||
+    'Scam analysis completed';
 
   const insertPayload = {
     user_id: user.id,
     sender_name: senderName,
     sender_contact: senderContact,
-    source: incident.source || 'Manual Report',
+    source: incident.source || 'SMS',
     message_content: messageContent || reason,
     reason,
-    risk_level: incident.riskLevel || 'High',
-    status: incident.status || 'New',
+    risk_level: incident.riskLevel || 'Low',
+    status: incident.status || 'Scanned',
   };
 
-  const { data, error } = await client
-    .from('spam_reports')
-    .insert(insertPayload)
-    .select(
-      'id, user_id, sender_name, sender_contact, source, message_content, reason, risk_level, status, created_at'
-    )
-    .single();
+  const runInsert = async (tableName: string) =>
+    client
+      .from(tableName)
+      .insert(insertPayload)
+      .select(SPAM_REPORT_COLUMNS)
+      .single();
+
+  let { data, error } = await runInsert(resolvedSpamReportsTable);
+  const fallbackTable = extractFallbackTableName(error, resolvedSpamReportsTable);
+  if (fallbackTable) {
+    resolvedSpamReportsTable = fallbackTable;
+    ({ data, error } = await runInsert(fallbackTable));
+  }
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error(formatSupabasePostgrestError(error));
+  }
+
+  return mapSpamReportRowToIncident(data as SupabaseSpamReportRow);
+}
+
+export async function updateSpamReportStatusInSupabase(
+  reportId: string,
+  status: IncidentRecord['status'],
+  updates?: {
+    senderName?: string;
+    senderContact?: string;
+    source?: IncidentRecord['source'];
+    messageContent?: string;
+    reason?: string;
+    riskLevel?: RiskLevel;
+  }
+): Promise<IncidentRecord> {
+  const client = requireSupabaseClient();
+  const user = await requireAuthenticatedUser();
+
+  const cleanId = reportId.trim();
+  if (!cleanId) {
+    throw new Error('Missing spam report ID to update.');
+  }
+
+  const updatePayload: Record<string, string | null> = {
+    status,
+  };
+  if (updates?.senderName !== undefined) {
+    updatePayload.sender_name = updates.senderName.trim()
+      ? updates.senderName.trim().slice(0, 140)
+      : null;
+  }
+  if (updates?.senderContact !== undefined) {
+    updatePayload.sender_contact = updates.senderContact.trim()
+      ? updates.senderContact.trim().slice(0, 160)
+      : null;
+  }
+  if (updates?.source !== undefined) {
+    updatePayload.source = updates.source;
+  }
+  if (updates?.messageContent !== undefined && updates.messageContent.trim()) {
+    updatePayload.message_content = updates.messageContent.trim().slice(0, 5000);
+  }
+  if (updates?.reason !== undefined && updates.reason.trim()) {
+    updatePayload.reason = updates.reason.trim().slice(0, 2000);
+  }
+  if (updates?.riskLevel !== undefined) {
+    updatePayload.risk_level = updates.riskLevel;
+  }
+
+  const runUpdate = async (tableName: string) =>
+    client
+      .from(tableName)
+      .update(updatePayload)
+      .eq('id', cleanId)
+      .eq('user_id', user.id)
+      .select(SPAM_REPORT_COLUMNS)
+      .maybeSingle();
+
+  let { data, error } = await runUpdate(resolvedSpamReportsTable);
+  const fallbackTable = extractFallbackTableName(error, resolvedSpamReportsTable);
+  if (fallbackTable) {
+    resolvedSpamReportsTable = fallbackTable;
+    ({ data, error } = await runUpdate(fallbackTable));
+  }
+
+  if (error) {
+    throw new Error(formatSupabasePostgrestError(error));
+  }
+
+  if (!data) {
+    throw new Error(
+      'Unable to update the spam report status in Supabase. Ensure your Row Level Security policy permits UPDATE when auth.uid() = user_id.'
+    );
   }
 
   return mapSpamReportRowToIncident(data as SupabaseSpamReportRow);
@@ -360,6 +501,18 @@ export function mapSupportRowToRecord(row: SupabaseSupportRequestRow): HelpCente
   };
 }
 
+function formatSupabasePostgrestError(error: {
+  message: string;
+  details?: string | null;
+  hint?: string | null;
+  code?: string | null;
+}): string {
+  const parts = [error.message];
+  if (error.details) parts.push(error.details);
+  if (error.hint) parts.push(`Hint: ${error.hint}`);
+  return parts.filter(Boolean).join(' — ');
+}
+
 export async function fetchMySupportRequestsFromSupabase(): Promise<HelpCenterSupportRequest[]> {
   const client = requireSupabaseClient();
   const user = await requireAuthenticatedUser();
@@ -371,12 +524,13 @@ export async function fetchMySupportRequestsFromSupabase(): Promise<HelpCenterSu
     .order('created_at', { ascending: false });
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error(formatSupabasePostgrestError(error));
   }
 
-  return Array.isArray(data)
+  const mapped = Array.isArray(data)
     ? (data as SupabaseSupportRequestRow[]).map(mapSupportRowToRecord)
     : [];
+  return sortByNewestCreatedAt(mapped);
 }
 
 export async function createSupportRequestInSupabase(payload: {
@@ -384,13 +538,14 @@ export async function createSupportRequestInSupabase(payload: {
   subject: string;
   description: string;
   contactEmail?: string;
+  status?: SupportRequestStatus;
 }): Promise<HelpCenterSupportRequest> {
   const client = requireSupabaseClient();
   const user = await requireAuthenticatedUser();
 
-  const finalEmail = payload.contactEmail?.trim() || user.email || '';
+  const finalEmail = (user.email || payload.contactEmail || '').trim();
   if (!finalEmail) {
-    throw new Error('A valid email address is required to submit a support request.');
+    throw new Error('Authenticated user email is required to submit a request.');
   }
 
   const insertPayload = {
@@ -399,7 +554,7 @@ export async function createSupportRequestInSupabase(payload: {
     category: payload.category.trim(),
     subject: payload.subject.trim(),
     message: payload.description.trim(),
-    status: 'Submitted',
+    status: payload.status || 'Pending',
   };
 
   const { data, error } = await client
@@ -409,7 +564,7 @@ export async function createSupportRequestInSupabase(payload: {
     .single();
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error(formatSupabasePostgrestError(error));
   }
 
   return mapSupportRowToRecord(data as SupabaseSupportRequestRow);

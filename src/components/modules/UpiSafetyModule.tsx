@@ -42,6 +42,7 @@ import {
 import { generateDirectUpiTransactionRef } from '../../services/securePayEngine';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { getLanguageMeta } from '../../i18n/types';
+import { formatTimeOnlyIST } from '../../utils/dateTime';
 import {
   UpiSafetyCheck,
   IncidentRecord,
@@ -261,7 +262,7 @@ const UpiQrCodePanel: React.FC<UpiQrCodePanelProps> = ({
           {generatedAtMs && !isStale && (
             <span className="text-[10px] font-mono text-slate-400 text-center">
               {L('Generated at', 'ರಚಿಸಿದ ಸಮಯ', 'बनाने का समय')}{' '}
-              {new Date(generatedAtMs).toLocaleTimeString(dateLocale)}
+              {formatTimeOnlyIST(generatedAtMs, dateLocale)}
             </span>
           )}
         </div>
@@ -380,7 +381,7 @@ const UpiQrCodePanel: React.FC<UpiQrCodePanelProps> = ({
                 </span>
                 <span className="text-[10px] opacity-80">
                   {L('Checked at', 'ಪರಿಶೀಲಿಸಿದ ಸಮಯ', 'जांच का समय')}{' '}
-                  {new Date(statusCheckResult.checkedAtMs).toLocaleTimeString(dateLocale)}
+                  {formatTimeOnlyIST(statusCheckResult.checkedAtMs, dateLocale)}
                 </span>
               </div>
               <p className="text-[11px] leading-relaxed opacity-95">{resolvedStatusMessage}</p>

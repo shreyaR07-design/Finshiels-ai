@@ -31,6 +31,13 @@ import { HolographicPanel } from '../3d/HolographicPanel';
 import { NetworkGraph } from '../common/NetworkGraph';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { getLanguageMeta } from '../../i18n/types';
+import {
+  formatDateTimeIST,
+  formatShortDayIST,
+  getISTCalendarDayKey,
+  getRecentISTDayBuckets,
+  sortByNewestCreatedAt,
+} from '../../utils/dateTime';
 
 interface DashboardOverviewProps {
   onNavigate: (module: string) => void;
@@ -84,34 +91,28 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       scamScans.filter((s) => s.result.riskCategory === 'Critical').length,
   };
 
+  const sortedIncidents = sortByNewestCreatedAt(incidents);
+
   const trendData = (() => {
-    const now = new Date();
-    const buckets: { key: string; date: string; total: number; flagged: number }[] = [];
-    for (let offset = 6; offset >= 0; offset -= 1) {
-      const d = new Date(now);
-      d.setHours(0, 0, 0, 0);
-      d.setDate(d.getDate() - offset);
-      buckets.push({
-        key: d.toISOString().slice(0, 10),
-        date:
-          offset === 0
-            ? L('Today', 'ಇಂದು', 'आज')
-            : d.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' }),
-        total: 0,
-        flagged: 0,
-      });
-    }
+    const istBuckets = getRecentISTDayBuckets(7);
+    const buckets = istBuckets.map((b) => ({
+      key: b.key,
+      date: b.isToday
+        ? L('Today', 'ಇಂದು', 'आज')
+        : formatShortDayIST(b.dateObj, dateLocale),
+      total: 0,
+      flagged: 0,
+    }));
     const bucketMap = new Map(buckets.map((b) => [b.key, b]));
-    const fallbackToday = buckets[buckets.length - 1];
     const addPoint = (iso: string | undefined, isFlagged: boolean) => {
-      const parsed = iso ? new Date(iso) : null;
-      const dayKey =
-        parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : '';
-      const target = bucketMap.get(dayKey) || (dayKey < buckets[0].key ? buckets[0] : fallbackToday);
+      const dayKey = getISTCalendarDayKey(iso);
+      if (!dayKey) return;
+      const target = bucketMap.get(dayKey);
+      if (!target) return;
       target.total += 1;
       if (isFlagged) target.flagged += 1;
     };
-    for (const inc of incidents) {
+    for (const inc of sortedIncidents) {
       addPoint(inc.createdAt, inc.riskLevel === 'High' || inc.riskLevel === 'Critical');
     }
     for (const scan of scamScans) {
@@ -476,12 +477,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           }
         >
           <div className="divide-y divide-slate-800/60">
-            {incidents.length === 0 ? (
+            {sortedIncidents.length === 0 ? (
               <p className="py-6 text-sm text-slate-400 text-center">
                 {t('dashboard.noRecentScans')}
               </p>
             ) : (
-              incidents.slice(0, 4).map((inc) => (
+              sortedIncidents.slice(0, 4).map((inc) => (
                 <div
                   key={inc.id}
                   onClick={() => onNavigate('incidents')}
@@ -495,6 +496,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       <span className="text-sm sm:text-base font-semibold text-white break-words">{inc.title}</span>
                     </div>
                     <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 sm:line-clamp-1 [overflow-wrap:anywhere]">{inc.summary}</p>
+                    <div className="text-[11px] font-mono text-slate-400">
+                      {formatDateTimeIST(inc.createdAt, dateLocale)}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">

@@ -13,21 +13,29 @@ import {
   ValidationResult,
 } from './fraudEngine';
 
+import { formatDateTimeIST } from '../utils/dateTime';
+
 const MAX_CASE_CSV_BYTES = 2 * 1024 * 1024; // 2 MB
+
+const sampleUtcDay = (daysAgo: number): string =>
+  new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
+
+const SAMPLE_YESTERDAY_UTC = sampleUtcDay(1);
+const SAMPLE_TODAY_UTC = sampleUtcDay(0);
 
 export const SAMPLE_SUSPECTED_TRANSACTIONS_CSV = [
   'transaction_id,timestamp,account_id,recipient_id,upi_id,utr,amount,type,status,device_city',
-  'TXN-98101,2026-11-28T02:14:22Z,ACC-4410,MULE-VERIFY,refund.desk@ybl,UTR633018472910,49900.00,UPI_COLLECT,FLAGGED,Kolkata',
-  'TXN-98102,2026-11-28T02:15:40Z,ACC-4410,MULE-VERIFY,refund.desk@ybl,UTR633018473102,49900.00,UPI_COLLECT,COMPLETED,Unknown (VPN)',
-  'TXN-98103,2026-11-28T02:17:05Z,ACC-4410,MULE-CASH,kyc.update@okaxis,UTR633018473589,99500.00,UPI_COLLECT,COMPLETED,Unknown (Proxy)',
-  'TXN-98104,2026-11-28T11:20:00Z,ACC-4410,MERCH-GROCERY,groceries@okhdfcbank,UTR633019110221,640.00,P2P_TRANSFER,COMPLETED,Bengaluru',
+  `TXN-98101,${SAMPLE_YESTERDAY_UTC}T02:14:22Z,ACC-4410,MULE-VERIFY,refund.desk@ybl,UTR633018472910,49900.00,UPI_COLLECT,FLAGGED,Kolkata`,
+  `TXN-98102,${SAMPLE_YESTERDAY_UTC}T02:15:40Z,ACC-4410,MULE-VERIFY,refund.desk@ybl,UTR633018473102,49900.00,UPI_COLLECT,COMPLETED,Unknown (VPN)`,
+  `TXN-98103,${SAMPLE_YESTERDAY_UTC}T02:17:05Z,ACC-4410,MULE-CASH,kyc.update@okaxis,UTR633018473589,99500.00,UPI_COLLECT,COMPLETED,Unknown (Proxy)`,
+  `TXN-98104,${SAMPLE_YESTERDAY_UTC}T11:20:00Z,ACC-4410,MERCH-GROCERY,groceries@okhdfcbank,UTR633019110221,640.00,P2P_TRANSFER,COMPLETED,Bengaluru`,
 ].join('\n');
 
 export const SAMPLE_SUPPORTING_DETAILS_CSV = [
   'transaction_id,utr,upi_id,timestamp,bank_channel,device_info,dispute_reason,supporting_evidence',
-  'TXN-98101,UTR633018472910,refund.desk@ybl,2026-11-28T02:14:22Z,UPI Collect / Axis PSP,Android Device #A1,Unauthorized QR collect fraud,Caller impersonated courier agent and sent collect request claiming Rs 49900 refund verification',
-  'TXN-98102,UTR633018473102,refund.desk@ybl,2026-11-28T02:15:40Z,UPI Collect / Axis PSP,Proxy Relay IP 185.x,Rapid duplicate unauthorized debit,Second debit within 78 seconds triggered SMS velocity alert and bank fraud ticket',
-  'TXN-98103,UTR633018473589,kyc.update@okaxis,2026-11-28T02:17:05Z,UPI Intent / HDFC PSP,Tor / VPN Exit Node,Phishing KYC link redirect,Link led to lookalike bank KYC portal requesting card details before UPI mandate',
+  `TXN-98101,UTR633018472910,refund.desk@ybl,${SAMPLE_YESTERDAY_UTC}T02:14:22Z,UPI Collect / Axis PSP,Android Device #A1,Unauthorized QR collect fraud,Caller impersonated courier agent and sent collect request claiming Rs 49900 refund verification`,
+  `TXN-98102,UTR633018473102,refund.desk@ybl,${SAMPLE_YESTERDAY_UTC}T02:15:40Z,UPI Collect / Axis PSP,Proxy Relay IP 185.x,Rapid duplicate unauthorized debit,Second debit within 78 seconds triggered SMS velocity alert and bank fraud ticket`,
+  `TXN-98103,UTR633018473589,kyc.update@okaxis,${SAMPLE_YESTERDAY_UTC}T02:17:05Z,UPI Intent / HDFC PSP,Tor / VPN Exit Node,Phishing KYC link redirect,Link led to lookalike bank KYC portal requesting card details before UPI mandate`,
 ].join('\n');
 
 export const SYNTHETIC_SUPPORTING_CSVS: { fileName: string; dataCsv: string }[] = [
@@ -35,29 +43,29 @@ export const SYNTHETIC_SUPPORTING_CSVS: { fileName: string; dataCsv: string }[] 
     fileName: 'supporting_details_mixed_demo.csv',
     dataCsv: [
       'transaction_id,utr,upi_id,timestamp,bank_channel,device_info,dispute_reason,supporting_evidence',
-      'TXN-90412,UTR41029938101,mule.collect99@ybl,2026-10-15T02:14:22Z,UPI Collect / Axis PSP,Mumbai Cell Tower,Unauthorized nocturnal collect debit,Customer reported courier scam caller prompting verification for Rs 99990',
-      'TXN-90413,UTR41029938144,mule.collect99@ybl,2026-10-15T02:16:05Z,UPI Collect / Axis PSP,Mumbai Cell Tower,Rapid duplicate collect debit,Second unauthorized debit within 2 minutes to identical mule VPA',
-      'TXN-90414,UTR41029938189,mule.collect99@ybl,2026-10-15T02:18:11Z,UPI Collect / Axis PSP,Mumbai Cell Tower,Structured threshold transfer,Third consecutive Rs 99990 nocturnal transfer flagged by velocity rule',
-      'TXN-90417,UTR41029939902,crypto.escrow44@okaxis,2026-10-15T11:45:00Z,IMPS / Crypto Exchange,Unknown (Tor IP),Anomalous crypto off-ramp,Account accessed from Tor exit node prior to Rs 485000 outward settlement',
-      'TXN-90420,UTR41029940210,offshore.desk@icici,2026-10-15T15:40:22Z,Online Gateway / ICICI,Nicosia IP Relay,Unverified offshore gateway,Three consecutive Rs 75000 bursts routed through high-risk gateway',
+      `TXN-90412,UTR41029938101,mule.collect99@ybl,${SAMPLE_YESTERDAY_UTC}T02:14:22Z,UPI Collect / Axis PSP,Mumbai Cell Tower,Unauthorized nocturnal collect debit,Customer reported courier scam caller prompting verification for Rs 99990`,
+      `TXN-90413,UTR41029938144,mule.collect99@ybl,${SAMPLE_YESTERDAY_UTC}T02:16:05Z,UPI Collect / Axis PSP,Mumbai Cell Tower,Rapid duplicate collect debit,Second unauthorized debit within 2 minutes to identical mule VPA`,
+      `TXN-90414,UTR41029938189,mule.collect99@ybl,${SAMPLE_YESTERDAY_UTC}T02:18:11Z,UPI Collect / Axis PSP,Mumbai Cell Tower,Structured threshold transfer,Third consecutive Rs 99990 nocturnal transfer flagged by velocity rule`,
+      `TXN-90417,UTR41029939902,crypto.escrow44@okaxis,${SAMPLE_YESTERDAY_UTC}T11:45:00Z,IMPS / Crypto Exchange,Unknown (Tor IP),Anomalous crypto off-ramp,Account accessed from Tor exit node prior to Rs 485000 outward settlement`,
+      `TXN-90420,UTR41029940210,offshore.desk@icici,${SAMPLE_YESTERDAY_UTC}T15:40:22Z,Online Gateway / ICICI,Nicosia IP Relay,Unverified offshore gateway,Three consecutive Rs 75000 bursts routed through high-risk gateway`,
     ].join('\n'),
   },
   {
     fileName: 'supporting_details_retail_clean.csv',
     dataCsv: [
       'transaction_id,utr,upi_id,timestamp,bank_channel,device_info,dispute_reason,supporting_evidence',
-      'TXN-1001,UTR90011223344,grocery.mart@okhdfcbank,2026-10-16T09:00:10Z,Card POS / HDFC,Bengaluru Trusted Device,,Routine verified retail merchant settlement',
-      'TXN-1002,UTR90011223399,uber.india@ybl,2026-10-16T10:15:30Z,UPI AutoPay / Axis,Mumbai Trusted Device,,Verified transport merchant payment',
+      `TXN-1001,UTR90011223344,grocery.mart@okhdfcbank,${SAMPLE_TODAY_UTC}T09:00:10Z,Card POS / HDFC,Bengaluru Trusted Device,,Routine verified retail merchant settlement`,
+      `TXN-1002,UTR90011223399,uber.india@ybl,${SAMPLE_TODAY_UTC}T10:15:30Z,UPI AutoPay / Axis,Mumbai Trusted Device,,Verified transport merchant payment`,
     ].join('\n'),
   },
   {
     fileName: 'supporting_details_account_takeover.csv',
     dataCsv: [
       'transaction_id,utr,upi_id,timestamp,bank_channel,device_info,dispute_reason,supporting_evidence',
-      'TXN-8801,UTR77120088101,verify.kyc88@ybl,2026-10-16T03:10:00Z,UPI Collect / SBI PSP,Kolkata Mobile,Account takeover initial probe,Victim clicked fake bank KYC SMS link before unauthorized nocturnal debit',
-      'TXN-8802,UTR77120088155,verify.kyc88@ybl,2026-10-16T03:11:15Z,UPI Collect / SBI PSP,London (VPN),Impossible geo-velocity hop,Session hopped from Kolkata to London VPN within 75 seconds',
-      'TXN-8803,UTR77120088190,verify.kyc88@ybl,2026-10-16T03:12:30Z,UPI Collect / SBI PSP,Moscow (Proxy),Automated smurfing script,Structured Rs 49900 debit repeated via proxy exit node',
-      'TXN-8805,UTR77120088240,mule.cashout@okaxis,2026-10-16T03:15:00Z,Crypto Off-Ramp,Seychelles Relay,High-value mule cashout,Remaining account balance swept to offshore crypto mule address',
+      `TXN-8801,UTR77120088101,verify.kyc88@ybl,${SAMPLE_TODAY_UTC}T03:10:00Z,UPI Collect / SBI PSP,Kolkata Mobile,Account takeover initial probe,Victim clicked fake bank KYC SMS link before unauthorized nocturnal debit`,
+      `TXN-8802,UTR77120088155,verify.kyc88@ybl,${SAMPLE_TODAY_UTC}T03:11:15Z,UPI Collect / SBI PSP,London (VPN),Impossible geo-velocity hop,Session hopped from Kolkata to London VPN within 75 seconds`,
+      `TXN-8803,UTR77120088190,verify.kyc88@ybl,${SAMPLE_TODAY_UTC}T03:12:30Z,UPI Collect / SBI PSP,Moscow (Proxy),Automated smurfing script,Structured Rs 49900 debit repeated via proxy exit node`,
+      `TXN-8805,UTR77120088240,mule.cashout@okaxis,${SAMPLE_TODAY_UTC}T03:15:00Z,Crypto Off-Ramp,Seychelles Relay,High-value mule cashout,Remaining account balance swept to offshore crypto mule address`,
     ].join('\n'),
   },
 ];
@@ -485,14 +493,7 @@ function formatDateRangeLabel(isoTimestamps: string[]): string {
   if (parsed.length === 0) {
     return isoTimestamps[0] || 'Timestamp not specified';
   }
-  const fmt = (ms: number) =>
-    new Date(ms).toLocaleString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+  const fmt = (ms: number) => formatDateTimeIST(ms, 'en-IN');
   if (parsed.length === 1 || parsed[0].ms === parsed[parsed.length - 1].ms) {
     return fmt(parsed[0].ms);
   }
@@ -652,7 +653,7 @@ export function buildDualCsvCaseAnalysis(
   const reportLines: string[] = [
     'FINSHIELD AI — STRUCTURED CYBERCRIME COMPLAINT DRAFT',
     '====================================================================',
-    `Prepared At               : ${new Date().toLocaleString('en-IN')}`,
+    `Prepared At               : ${formatDateTimeIST(new Date(), 'en-IN')}`,
     `Suspected Transactions CSV: ${suspected.fileName}`,
     `Supporting Details CSV    : ${supporting.fileName}`,
     '',
@@ -796,7 +797,7 @@ export function exportCaseReportPdf(
   doc.setTextColor(148, 163, 184);
   const caseRefLabel = resolvedCaseRef ? `Case ID: ${resolvedCaseRef}` : 'Complaint Draft';
   doc.text(
-    `${caseRefLabel}  |  Generated: ${new Date().toLocaleString('en-IN')}  |  ${statusBanner}`,
+    `${caseRefLabel}  |  Generated: ${formatDateTimeIST(new Date(), 'en-IN')}  |  ${statusBanner}`,
     marginX,
     54
   );
@@ -979,7 +980,7 @@ export function exportIncidentRecordPdf(incident: IncidentRecord): void {
   doc.setFontSize(9.5);
   doc.setTextColor(148, 163, 184);
   doc.text(
-    `Case ID: ${incident.caseNumber}  |  Logged: ${new Date(incident.createdAt).toLocaleString('en-IN')}  |  Status: ${incident.status}`,
+    `Case ID: ${incident.caseNumber}  |  Logged: ${formatDateTimeIST(incident.createdAt, 'en-IN')}  |  Status: ${incident.status}`,
     marginX,
     54
   );

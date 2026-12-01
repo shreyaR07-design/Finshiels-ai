@@ -20,12 +20,10 @@ import {
 } from 'lucide-react';
 import {
   ensureHelpCenterSession,
-  fetchMyComplaints,
   fetchPublicReviews,
   loginHelpCenterAccount,
   logoutHelpCenterAccount,
   registerHelpCenterAccount,
-  submitComplaint,
   submitReview,
 } from '../../services/api';
 import {
@@ -34,7 +32,6 @@ import {
 } from '../../services/supabaseService';
 import {
   ComplaintStatus,
-  HelpCenterComplaint,
   HelpCenterReview,
   HelpCenterReviewSummary,
   HelpCenterSessionInfo,
@@ -46,6 +43,7 @@ import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
 import { useToast } from '../common/Toast';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { formatDateTimeIST } from '../../utils/dateTime';
 
 type HelpSection = 'complaints' | 'reviews' | 'support';
 
@@ -76,6 +74,8 @@ const MAX_ATTACHMENT_SIZE = 2 * 1024 * 1024;
 
 function statusBadgeClass(status: ComplaintStatus | SupportRequestStatus): string {
   switch (status) {
+    case 'Pending':
+      return 'border-amber-500/40 bg-amber-950/60 text-amber-200';
     case 'Submitted':
       return 'border-cyan-500/40 bg-cyan-950/60 text-cyan-200';
     case 'Under Review':
@@ -92,15 +92,7 @@ function statusBadgeClass(status: ComplaintStatus | SupportRequestStatus): strin
 }
 
 function formatDateTime(iso: string, dateLocale?: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString(dateLocale, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimeIST(iso, dateLocale || 'en-IN');
 }
 
 function formatBytes(bytes?: number): string {
@@ -193,9 +185,7 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // A. Submit a Complaint state
-  const [complaints, setComplaints] = useState<HelpCenterComplaint[]>([]);
-  const [complaintsLoading, setComplaintsLoading] = useState(false);
+  // A. Submit a Complaint state (backed by Supabase support_requests)
   const [complaintTitle, setComplaintTitle] = useState('');
   const [complaintCategory, setComplaintCategory] = useState(COMPLAINT_CATEGORIES[0]);
   const [complaintDescription, setComplaintDescription] = useState('');
@@ -209,7 +199,7 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
   const [complaintError, setComplaintError] = useState<string | null>(null);
   const [complaintSuccess, setComplaintSuccess] = useState<{
     referenceId: string;
-    status: ComplaintStatus;
+    status: SupportRequestStatus;
   } | null>(null);
 
   // B. Reviews & Feedback state
@@ -263,15 +253,6 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
   };
 
   const loadPrivateRecords = async () => {
-    setComplaintsLoading(true);
-    try {
-      const cmpList = await fetchMyComplaints();
-      setComplaints(cmpList);
-    } catch (err: any) {
-      console.error('Failed to load complaints:', err);
-    } finally {
-      setComplaintsLoading(false);
-    }
     await loadSupportRequests();
   };
 
@@ -504,43 +485,37 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
 
     setComplaintSubmitting(true);
     try {
-      const saved = await submitComplaint({
-        title,
+      const saved = await createSupportRequestInSupabase({
         category: complaintCategory,
+        subject: title,
         description,
-        attachment: attachment
-          ? {
-              name: attachment.name,
-              mimeType: attachment.mimeType,
-              dataBase64: attachment.dataBase64,
-            }
-          : null,
+        status: 'Pending',
       });
 
-      setComplaints((prev) => [saved, ...prev]);
+      await loadSupportRequests();
       setComplaintTitle('');
       setComplaintDescription('');
       setAttachment(null);
       setComplaintSuccess({
-        referenceId: saved.referenceId,
+        referenceId: saved.ticketId,
         status: saved.status,
       });
       addToast({
         type: 'success',
         title: L('Complaint Saved', 'ದೂರು ಉಳಿಸಲಾಗಿದೆ', 'शिकायत सहेजी गई'),
         message: L(
-          `Reference ID ${saved.referenceId} saved with status "${saved.status}".`,
-          `ಉಲ್ಲೇಖ ID ${saved.referenceId} ಅನ್ನು "${localizeCaseStatus(saved.status)}" ಸ್ಥಿತಿಯೊಂದಿಗೆ ಉಳಿಸಲಾಗಿದೆ.`,
-          `संदर्भ ID ${saved.referenceId} "${localizeCaseStatus(saved.status)}" स्थिति के साथ सहेजी गई।`
+          `Request ${saved.ticketId} saved to Supabase with status "${saved.status}".`,
+          `ವಿನಂತಿ ${saved.ticketId} ಅನ್ನು "${localizeCaseStatus(saved.status)}" ಸ್ಥಿತಿಯೊಂದಿಗೆ Supabase ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.`,
+          `अनुरोध ${saved.ticketId} "${localizeCaseStatus(saved.status)}" स्थिति के साथ Supabase में सहेजा गया।`
         ),
       });
     } catch (err: any) {
       const msg =
         err?.message ||
         L(
-          'Unable to submit complaint to backend.',
-          'ಬ್ಯಾಕೆಂಡ್‌ಗೆ ದೂರನ್ನು ಸಲ್ಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
-          'बैकएंड में शिकायत दर्ज करने में असमर्थ।'
+          'Unable to submit complaint to Supabase.',
+          'Supabase ಗೆ ದೂರನ್ನು ಸಲ್ಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+          'Supabase में शिकायत दर्ज करने में असमर्थ।'
         );
       setComplaintError(msg);
       addToast({
@@ -675,9 +650,10 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
         subject,
         description,
         contactEmail: email,
+        status: 'Pending',
       });
 
-      setSupportRequests((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)]);
+      await loadSupportRequests();
       setSupportSubject('');
       setSupportDescription('');
       setContactEmail(authSession?.email || email);
@@ -914,10 +890,10 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="min-w-0">
               <div className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
-                {L('My Private Complaints', 'ನನ್ನ ಖಾಸಗಿ ದೂರುಗಳು', 'मेरी निजी शिकायतें')}
+                {L('My Submitted Requests', 'ನಾನು ಸಲ್ಲಿಸಿದ ವಿನಂತಿಗಳು', 'मेरे दर्ज किए गए अनुरोध')}
               </div>
               <div className="text-2xl font-black font-mono text-white mt-1">
-                {complaints.length}
+                {supportRequests.length}
               </div>
             </div>
             <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-400 shrink-0">
@@ -925,7 +901,7 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
             </div>
           </div>
           <div className="mt-2 text-xs text-slate-400">
-            {L('Only visible to your account/session', 'ನಿಮ್ಮ ಖಾತೆ/ಸೆಷನ್‌ಗೆ ಮಾತ್ರ ಗೋಚರಿಸುತ್ತದೆ', 'केवल आपके खाते/सत्र को दिखाई देता है')}
+            {L('Stored in Supabase · scoped to your account', 'Supabase ನಲ್ಲಿ ಸಂಗ್ರಹಿಸಲಾಗಿದೆ · ನಿಮ್ಮ ಖಾತೆಗೆ ಸೀಮಿತವಾಗಿದೆ', 'Supabase में सहेजा गया · आपके खाते तक सीमित')}
           </div>
         </DepthCard>
 
@@ -1192,63 +1168,83 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
 
           <div className="lg:col-span-5 min-w-0">
             <HolographicPanel
-              title={L('My Submitted Complaints', 'ನಾನು ಸಲ್ಲಿಸಿದ ದೂರುಗಳು', 'मेरी दर्ज की गई शिकायतें')}
+              title={L('My Submitted Requests', 'ನಾನು ಸಲ್ಲಿಸಿದ ವಿನಂತಿಗಳು', 'मेरे दर्ज किए गए अनुरोध')}
               subtitle={L(
-                'Private complaint history scoped to your account/session',
-                'ನಿಮ್ಮ ಖಾತೆ/ಸೆಷನ್‌ಗೆ ಸೀಮಿತವಾದ ಖಾಸಗಿ ದೂರು ಇತಿಹಾಸ',
-                'आपके खाते/सत्र से जुड़ा निजी शिकायत इतिहास'
+                'Private requests stored in Supabase and scoped to your authenticated account',
+                'Supabase ನಲ್ಲಿ ಸಂಗ್ರಹಿಸಲಾದ ಮತ್ತು ನಿಮ್ಮ ದೃಢೀಕೃತ ಖಾತೆಗೆ ಸೀಮಿತವಾದ ಖಾಸಗಿ ವಿನಂತಿಗಳು',
+                'Supabase में सहेजे गए और आपके सत्यापित खाते से जुड़े निजी अनुरोध'
               )}
               icon={<ShieldCheck className="h-5 w-5 text-cyan-400" />}
               glow="cyan"
+              headerAction={
+                <ThreeDButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<RefreshCw className={`h-3.5 w-3.5 ${supportLoading ? 'animate-spin' : ''}`} />}
+                  onClick={() => void loadSupportRequests()}
+                  disabled={supportLoading}
+                >
+                  {L('Refresh', 'ರಿಫ್ರೆಶ್', 'रीफ़्रेश')}
+                </ThreeDButton>
+              }
             >
-              {complaintsLoading ? (
+              {supportLoading ? (
                 <div className="py-10 text-center text-sm text-slate-400 flex items-center justify-center gap-2">
                   <RefreshCw className="h-4 w-4 animate-spin text-cyan-400" />
-                  <span>{L('Loading your complaints...', 'ನಿಮ್ಮ ದೂರುಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...', 'आपकी शिकायतें लोड हो रही हैं...')}</span>
+                  <span>{L('Loading your submitted requests...', 'ನಿಮ್ಮ ಸಲ್ಲಿಸಿದ ವಿನಂತಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...', 'आपके दर्ज किए गए अनुरोध लोड हो रहे हैं...')}</span>
                 </div>
-              ) : complaints.length === 0 ? (
+              ) : supportError ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-500/40 bg-rose-950/35 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-start gap-2.5"
+                >
+                  <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{supportError}</span>
+                </div>
+              ) : supportRequests.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-400">
                   {L(
-                    'No complaints submitted under this session/account yet.',
-                    'ಈ ಸೆಷನ್/ಖಾತೆಯಡಿಯಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ದೂರುಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿಲ್ಲ.',
-                    'इस सत्र/खाते के अंतर्गत अभी तक कोई शिकायत दर्ज नहीं की गई है।'
+                    'No requests submitted under this account yet.',
+                    'ಈ ಖಾತೆಯಡಿಯಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ವಿನಂತಿಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿಲ್ಲ.',
+                    'इस खाते के अंतर्गत अभी तक कोई अनुरोध दर्ज नहीं किया गया है।'
                   )}
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[60dvh] sm:max-h-[520px] overflow-y-auto pr-1">
-                  {complaints.map((cmp) => (
+                  {supportRequests.map((reqItem) => (
                     <div
-                      key={cmp.id}
+                      key={reqItem.id}
                       className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-xs font-bold text-cyan-300">
-                          {cmp.referenceId}
+                          {reqItem.ticketId}
                         </span>
                         <span
                           className={`rounded-lg border px-2.5 py-0.5 text-xs font-mono font-bold ${statusBadgeClass(
-                            cmp.status
+                            reqItem.status
                           )}`}
                         >
-                          {localizeCaseStatus(cmp.status)}
+                          {localizeCaseStatus(reqItem.status)}
                         </span>
                       </div>
-                      <div className="font-bold text-sm text-white [overflow-wrap:anywhere]">{cmp.title}</div>
+                      <div className="font-bold text-sm text-white [overflow-wrap:anywhere]">{reqItem.subject}</div>
                       <div className="text-xs text-slate-400 font-medium">
-                        {translateComplaintCategory(cmp.category)}
+                        {COMPLAINT_CATEGORIES.includes(reqItem.category)
+                          ? translateComplaintCategory(reqItem.category)
+                          : translateSupportCategory(reqItem.category)}
                       </div>
                       <p className="text-xs text-slate-300 leading-relaxed line-clamp-3 [overflow-wrap:anywhere]">
-                        {cmp.description}
+                        {reqItem.description}
                       </p>
                       <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono">
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3 shrink-0" />
-                          {formatDateTime(cmp.createdAt, dateLocale)}
+                          {formatDateTime(reqItem.createdAt, dateLocale)}
                         </span>
-                        {cmp.hasAttachment && cmp.attachmentName && (
-                          <span className="flex items-center gap-1 text-cyan-300 max-w-full min-w-0 truncate">
-                            <Paperclip className="h-3 w-3 shrink-0" />
-                            <span className="truncate">{cmp.attachmentName}</span>
+                        {reqItem.contactEmail && (
+                          <span className="text-slate-400 truncate max-w-[180px]">
+                            {reqItem.contactEmail}
                           </span>
                         )}
                       </div>

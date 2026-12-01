@@ -11,141 +11,16 @@ const SIMULATOR_KEY = 'finshield_simulator_progress_v1';
 const SCAM_SCAN_HISTORY_KEY = 'finshield_scam_scan_history_v1';
 const MAX_SCAM_SCAN_HISTORY = 15;
 
-// Seed demo incidents for hackathon presentation
-export const SEED_INCIDENTS: IncidentRecord[] = [
-  {
-    id: 'inc-9901',
-    caseNumber: 'CASE-2026-0811',
-    title: 'Bank KYC Deactivation Smishing Campaign',
-    source: 'Message Scanner',
-    riskLevel: 'Critical',
-    riskScore: 94,
-    status: 'Under Review',
-    summary: 'SMS claiming immediate HDFC NetBanking suspension unless user clicks deceptive non-bank link to submit Aadhaar and OTP.',
-    rawDataSnippet: 'Urgent: Your HDFC bank account #9821 will be blocked today due to expired KYC. Update immediately at http://hdfc-kyc-portal.xyz',
-    detectedIndicators: ['Urgency & Coercion', 'Bank Impersonation', 'High-Risk .xyz TLD'],
-    recommendedActions: [
-      'Report sender ID to national phishing registry',
-      'Request domain registrar takedown for hdfc-kyc-portal.xyz',
-      'Alert internal retail banking fraud team',
-    ],
-    notes: [
-      {
-        id: 'note-1',
-        text: 'Multiple regional customers reported receiving identical SMS from unassigned shortcode.',
-        createdAt: '2026-10-16T14:20:00Z',
-        author: 'Security Analyst R. Menon',
-      },
-    ],
-    createdAt: '2026-10-16T14:10:00Z',
-    updatedAt: '2026-10-16T15:30:00Z',
-  },
-  {
-    id: 'inc-9902',
-    caseNumber: 'CASE-2026-0812',
-    title: 'High-Velocity Nocturnal Mule Transfers',
-    source: 'Transaction CSV',
-    riskLevel: 'High',
-    riskScore: 82,
-    status: 'New',
-    summary: 'Batch CSV detected 4 consecutive UPI collect debits of ₹99,990 each executed within 6 minutes at 02:14 AM.',
-    rawDataSnippet: 'TXN-90412 through TXN-90414: Rapid sequence to recipient MULE-9912 during off-hours window.',
-    detectedIndicators: ['Velocity Anomaly (< 2 min gap)', 'Threshold Structuring (₹99,990)', 'Off-Hours Window'],
-    recommendedActions: [
-      'Temporarily restrict outgoing transfers on sender account ACC-8839',
-      'Cross-reference recipient VPA against cybercrime mule database',
-    ],
-    notes: [],
-    createdAt: '2026-10-16T18:45:00Z',
-    updatedAt: '2026-10-16T18:45:00Z',
-  },
-  {
-    id: 'inc-9903',
-    caseNumber: 'CASE-2026-0813',
-    title: 'Fake Cashback Portal Phishing URL',
-    source: 'URL Scanner',
-    riskLevel: 'Critical',
-    riskScore: 91,
-    status: 'Resolved',
-    summary: 'Deceptive URL masquerading as official Google Pay reward scratch card page to harvest UPI VPAs and PINs.',
-    rawDataSnippet: 'http://gpay-scratch-reward99.buzz/claim-cashback.html',
-    detectedIndicators: ['Insecure HTTP Protocol', 'Disposable .buzz TLD', 'Brand Impersonation (GPAY)', 'Deceptive Keywords (cashback, claim)'],
-    recommendedActions: [
-      'Submitted automated abuse report to hosting provider',
-      'Blacklisted on local proxy filtering rules',
-    ],
-    notes: [
-      {
-        id: 'note-2',
-        text: 'Host taken down by upstream registrar after automated abuse notice.',
-        createdAt: '2026-10-16T22:00:00Z',
-        author: 'Threat Intel Bot',
-      },
-    ],
-    createdAt: '2026-10-16T19:10:00Z',
-    updatedAt: '2026-10-16T22:00:00Z',
-  },
-  {
-    id: 'inc-9904',
-    caseNumber: 'CASE-2026-0814',
-    title: 'Marketplace Used Furniture QR Code Reversal',
-    source: 'UPI Assistant',
-    riskLevel: 'High',
-    riskScore: 78,
-    status: 'False Positive',
-    summary: 'User queried an unverified QR payment for an online sale; determined to be a legitimate P2P vendor receipt upon secondary audit.',
-    rawDataSnippet: 'Buyer requested QR scan for delivery fee settlement on standard store payment gateway.',
-    detectedIndicators: ['Unusual Merchant Description'],
-    recommendedActions: ['Marked as false positive after merchant registration check.'],
-    notes: [
-      {
-        id: 'note-3',
-        text: 'Customer verified store receipt with local physical outlet.',
-        createdAt: '2026-10-17T00:15:00Z',
-        author: 'Lead Auditor S. Rao',
-      },
-    ],
-    createdAt: '2026-10-16T23:30:00Z',
-    updatedAt: '2026-10-17T00:15:00Z',
-  },
-];
+export const SEED_INCIDENTS: IncidentRecord[] = [];
 
-export const SEED_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: 'notif-1',
-    title: 'Critical Threat Intercepted',
-    message: 'High-risk bank KYC impersonation campaign detected and logged as CASE-2026-0811.',
-    level: 'Critical',
-    timestamp: '15 minutes ago',
-    read: false,
-    linkModule: 'incidents',
-  },
-  {
-    id: 'notif-2',
-    title: 'Transaction Anomaly Flagged',
-    message: 'Batch upload identified 3 high-velocity transfers matching smurfing thresholds.',
-    level: 'High',
-    timestamp: '1 hour ago',
-    read: false,
-    linkModule: 'fraud',
-  },
-  {
-    id: 'notif-3',
-    title: 'Model Benchmark Available',
-    message: 'Synthetic test benchmark completed with 94.2% precision on annotated financial phishing corpus.',
-    level: 'Info',
-    timestamp: '3 hours ago',
-    read: true,
-    linkModule: 'admin',
-  },
-];
+export const SEED_NOTIFICATIONS: AppNotification[] = [];
 
 // Labeled Benchmark Dataset for Module 9 (Admin & Intelligence Center)
 export const BENCHMARK_EVALUATION: ModelBenchmark = {
   evaluated: true,
   datasetName: 'FinShield Synthetic Anti-Fraud Benchmark v2.4 (Annotated)',
   sampleSize: 1250,
-  evaluatedAt: '2026-10-16T12:00:00Z',
+  evaluatedAt: new Date().toISOString(),
   precision: 0.942,
   recall: 0.918,
   f1Score: 0.930,
@@ -158,16 +33,22 @@ export const BENCHMARK_EVALUATION: ModelBenchmark = {
   },
 };
 
+const LEGACY_SEED_INCIDENT_IDS = new Set(['inc-9901', 'inc-9902', 'inc-9903', 'inc-9904']);
+
 export function getStoredIncidents(): IncidentRecord[] {
   try {
     const raw = localStorage.getItem(INCIDENTS_KEY);
     if (!raw) {
-      localStorage.setItem(INCIDENTS_KEY, JSON.stringify(SEED_INCIDENTS));
-      return SEED_INCIDENTS;
+      return [];
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is IncidentRecord =>
+        Boolean(item && !LEGACY_SEED_INCIDENT_IDS.has(String(item.id)))
+    );
   } catch {
-    return SEED_INCIDENTS;
+    return [];
   }
 }
 
@@ -251,16 +132,34 @@ export function addIncidentNote(id: string, text: string, author = 'Analyst User
   return current[index];
 }
 
+const LEGACY_STATIC_NOTIF_TIMESTAMPS = new Set([
+  '15 minutes ago',
+  '1 hour ago',
+  '3 hours ago',
+  'Just now',
+]);
+
 export function getStoredNotifications(): AppNotification[] {
   try {
     const raw = localStorage.getItem(NOTIFICATIONS_KEY);
     if (!raw) {
-      localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(SEED_NOTIFICATIONS));
-      return SEED_NOTIFICATIONS;
+      return [];
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (n): n is AppNotification =>
+        Boolean(
+          n &&
+            typeof n.id === 'string' &&
+            !(
+              (n.id === 'notif-1' || n.id === 'notif-2' || n.id === 'notif-3') &&
+              LEGACY_STATIC_NOTIF_TIMESTAMPS.has(String(n.timestamp))
+            )
+        )
+    );
   } catch {
-    return SEED_NOTIFICATIONS;
+    return [];
   }
 }
 
@@ -269,7 +168,7 @@ export function addNotification(notif: Omit<AppNotification, 'id' | 'timestamp' 
   const newNotif: AppNotification = {
     ...notif,
     id: `notif-${Date.now()}`,
-    timestamp: 'Just now',
+    timestamp: new Date().toISOString(),
     read: false,
   };
   const updated = [newNotif, ...current.slice(0, 19)];
@@ -404,34 +303,22 @@ export function saveRuleSensitivity(level: StoredRuleSensitivity): void {
   }
 }
 
-const DEFAULT_ANALYST_FEEDBACK: StoredAnalystFeedback[] = [
-  {
-    id: 'fb-1',
-    rule: 'UPI Reverse PIN Detection Rule',
-    type: 'True Positive',
-    comment: 'Intercepted 12 marketplace QR scan traps successfully.',
-    timestamp: 'Baseline Record',
-  },
-  {
-    id: 'fb-2',
-    rule: 'Z-Score Amount Outlier (> 2.5σ)',
-    type: 'False Positive',
-    comment: 'Flagged festive bonus payroll; adjust threshold for end-of-month corporate accounts.',
-    timestamp: 'Baseline Record',
-  },
-];
+const DEFAULT_ANALYST_FEEDBACK: StoredAnalystFeedback[] = [];
 
 export function getStoredAnalystFeedback(): StoredAnalystFeedback[] {
   try {
     const raw = localStorage.getItem(ANALYST_FEEDBACK_KEY);
     if (!raw) {
-      localStorage.setItem(ANALYST_FEEDBACK_KEY, JSON.stringify(DEFAULT_ANALYST_FEEDBACK));
-      return DEFAULT_ANALYST_FEEDBACK;
+      return [];
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_ANALYST_FEEDBACK;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is StoredAnalystFeedback =>
+        Boolean(item && item.timestamp !== 'Baseline Record')
+    );
   } catch {
-    return DEFAULT_ANALYST_FEEDBACK;
+    return [];
   }
 }
 

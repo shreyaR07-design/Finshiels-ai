@@ -36,6 +36,13 @@ import { ThreeDButton } from '../3d/ThreeDButton';
 import { RiskGauge3D } from '../3d/RiskGauge3D';
 import { CybersecurityAdminCasesPanel } from './CybersecurityAdminCasesPanel';
 import { useLanguage } from '../../i18n/LanguageContext';
+import {
+  formatDateTimeIST,
+  formatShortDayIST,
+  getISTCalendarDayKey,
+  getRecentISTDayBuckets,
+  sortByNewestCreatedAt,
+} from '../../utils/dateTime';
 
 interface AdminIntelligenceModuleProps {
   incidents: IncidentRecord[];
@@ -52,7 +59,7 @@ const RULE_OPTIONS = [
 ];
 
 function formatShortDay(date: Date, locale: string): string {
-  return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+  return formatShortDayIST(date, locale);
 }
 
 export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = ({
@@ -162,35 +169,25 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
     securePayTxns.filter((t) => t.verdict === 'High Risk' || t.verdict === 'Suspicious').length +
     reportedUpis.length;
 
-  // Build 7-day trend buckets from actual stored timestamps
+  // Build 7-day trend buckets from actual stored timestamps in Asia/Kolkata (IST)
   const trendData = useMemo(() => {
-    const now = new Date();
-    const buckets: { key: string; date: string; total: number; flagged: number }[] = [];
-
-    for (let offset = 6; offset >= 0; offset -= 1) {
-      const d = new Date(now);
-      d.setHours(0, 0, 0, 0);
-      d.setDate(d.getDate() - offset);
-      const key = d.toISOString().slice(0, 10);
-      buckets.push({
-        key,
-        date:
-          offset === 0
-            ? L('Today', 'ಇಂದು', 'आज')
-            : formatShortDay(d, dateLocale),
-        total: 0,
-        flagged: 0,
-      });
-    }
+    const istBuckets = getRecentISTDayBuckets(7);
+    const buckets = istBuckets.map((b) => ({
+      key: b.key,
+      date: b.isToday
+        ? L('Today', 'ಇಂದು', 'आज')
+        : formatShortDay(b.dateObj, dateLocale),
+      total: 0,
+      flagged: 0,
+    }));
 
     const bucketMap = new Map(buckets.map((b) => [b.key, b]));
-    const fallbackToday = buckets[buckets.length - 1];
 
     const recordEvent = (iso: string | undefined, isFlagged: boolean) => {
-      const parsed = iso ? new Date(iso) : null;
-      const dayKey =
-        parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : '';
-      const target = bucketMap.get(dayKey) || (dayKey < buckets[0].key ? buckets[0] : fallbackToday);
+      const dayKey = getISTCalendarDayKey(iso);
+      if (!dayKey) return;
+      const target = bucketMap.get(dayKey);
+      if (!target) return;
       target.total += 1;
       if (isFlagged) target.flagged += 1;
     };
@@ -211,11 +208,13 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
     return buckets.map(({ date, total, flagged }) => ({ date, total, flagged }));
   }, [incidents, scamHistory, securePayTxns, language, dateLocale]);
 
-  const filteredIncidents = incidents.filter(
-    (i) =>
-      i.caseNumber.toLowerCase().includes(anonymizedSearch.toLowerCase()) ||
-      i.title.toLowerCase().includes(anonymizedSearch.toLowerCase()) ||
-      i.source.toLowerCase().includes(anonymizedSearch.toLowerCase())
+  const filteredIncidents = sortByNewestCreatedAt(
+    incidents.filter(
+      (i) =>
+        i.caseNumber.toLowerCase().includes(anonymizedSearch.toLowerCase()) ||
+        i.title.toLowerCase().includes(anonymizedSearch.toLowerCase()) ||
+        i.source.toLowerCase().includes(anonymizedSearch.toLowerCase())
+    )
   );
 
   return (
@@ -522,7 +521,7 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
                 <span>
                   {localizeSource(inc.source)} · {localizeIncidentStatus(inc.status)}
                 </span>
-                <span>{new Date(inc.createdAt).toLocaleDateString(dateLocale)}</span>
+                <span>{formatDateTimeIST(inc.createdAt, dateLocale)}</span>
               </div>
             </div>
           ))}
@@ -558,8 +557,8 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
                   <td className="py-2.5 px-3 font-mono text-slate-300">
                     {localizeIncidentStatus(inc.status)}
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-slate-400">
-                    {new Date(inc.createdAt).toLocaleDateString(dateLocale)}
+                  <td className="py-2.5 px-3 font-mono text-slate-400 whitespace-nowrap">
+                    {formatDateTimeIST(inc.createdAt, dateLocale)}
                   </td>
                 </tr>
               ))}

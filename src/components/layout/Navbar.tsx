@@ -17,7 +17,8 @@ import {
 import { AppNotification, HelpCenterSessionInfo, IncidentRecord } from '../../types';
 import { RiskBadge } from '../common/RiskBadge';
 import { useLanguage } from '../../i18n/LanguageContext';
-import { SUPPORTED_LANGUAGES } from '../../i18n/types';
+import { getLanguageMeta, SUPPORTED_LANGUAGES } from '../../i18n/types';
+import { formatDateTimeIST } from '../../utils/dateTime';
 
 interface SearchableModuleItem {
   id: string;
@@ -707,7 +708,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <RiskBadge level={n.level} size="sm" showIcon={false} />
                       </div>
                       <p className="mt-1 text-xs text-slate-400 leading-relaxed">{n.message}</p>
-                      <span className="mt-2 block text-[10px] font-mono text-slate-500">{n.timestamp}</span>
+                      <span className="mt-2 block text-[10px] font-mono text-slate-500">
+                        {formatDateTimeIST(n.timestamp, getLanguageMeta(language).dateLocale) || n.timestamp}
+                      </span>
                     </div>
                   ))
                 )}

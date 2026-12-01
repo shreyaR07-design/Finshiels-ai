@@ -56,6 +56,7 @@ import {
   UpiPaymentRiskAnalysis,
   UpiQrParsedDetails,
 } from '../../types';
+import { formatDateTimeIST, formatTimeOnlyIST } from '../../utils/dateTime';
 import {
   ActiveDirectUpiIntentContext,
   buildSupportedUpiAppLinks,
@@ -5219,7 +5220,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                   {qrGeneratedAtMs !== null && (
                                     <span className="text-[10px] font-mono text-slate-400 text-center">
                                       {L('Generated at', 'ರಚಿಸಿದ ಸಮಯ', 'जनरेट समय')}{' '}
-                                      {new Date(qrGeneratedAtMs).toLocaleTimeString(dateLocale)}
+                                      {formatTimeOnlyIST(qrGeneratedAtMs, dateLocale)}
                                     </span>
                                   )}
                                 </div>
@@ -5353,7 +5354,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                                         </span>
                                         <span className="text-[10px] opacity-80">
                                           {L('Checked at', 'ಪರಿಶೀಲಿಸಿದ ಸಮಯ', 'जांच का समय')}{' '}
-                                          {new Date(qrStatusCheckResult.checkedAtMs).toLocaleTimeString(dateLocale)}
+                                          {formatTimeOnlyIST(qrStatusCheckResult.checkedAtMs, dateLocale)}
                                         </span>
                                       </div>
                                       <p className="text-[11px] leading-relaxed opacity-95">
@@ -6315,7 +6316,7 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
                       </span>
                       <span>
                         {L('Updated', 'ನವೀಕರಿಸಲಾಗಿದೆ', 'अपडेट किया गया')}{' '}
-                        {new Date(rec.updatedAt).toLocaleString(dateLocale)}
+                        {formatDateTimeIST(rec.updatedAt, dateLocale)}
                       </span>
                     </div>
 

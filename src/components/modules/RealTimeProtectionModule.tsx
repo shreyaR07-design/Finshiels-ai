@@ -38,6 +38,7 @@ import {
   RiskLevel,
   ThreatClassification,
 } from '../../types';
+import { formatDateTimeIST } from '../../utils/dateTime';
 import {
   acknowledgeProtectionNotifications,
   confirmGmailConnectedInProtection,
@@ -129,14 +130,7 @@ function mapChannelToIncidentSource(channel: ProtectionChannel): IncidentRecord[
 
 function formatTimestamp(iso?: string, neverLabel = 'Never', locale?: string): string {
   if (!iso) return neverLabel;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(locale, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimeIST(iso, locale || 'en-IN');
 }
 
 function renderClassificationBadge(
