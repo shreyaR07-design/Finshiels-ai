@@ -59,6 +59,7 @@ import { HolographicPanel } from '../3d/HolographicPanel';
 import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
 import { useToast } from '../common/Toast';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface RealTimeProtectionModuleProps {
   onSaveAsIncident: (
@@ -126,11 +127,11 @@ function mapChannelToIncidentSource(channel: ProtectionChannel): IncidentRecord[
   return 'Message Scanner';
 }
 
-function formatTimestamp(iso?: string): string {
-  if (!iso) return 'Never';
+function formatTimestamp(iso?: string, neverLabel = 'Never', locale?: string): string {
+  if (!iso) return neverLabel;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(locale, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -138,7 +139,11 @@ function formatTimestamp(iso?: string): string {
   });
 }
 
-function renderClassificationBadge(classification: ThreatClassification, score?: number) {
+function renderClassificationBadge(
+  classification: ThreatClassification,
+  score: number | undefined,
+  label: string
+) {
   const style =
     classification === 'High Risk'
       ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
@@ -158,7 +163,7 @@ function renderClassificationBadge(classification: ThreatClassification, score?:
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${style}`}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" />
-      <span>{classification}</span>
+      <span>{label}</span>
       {typeof score === 'number' && (
         <span className="font-mono text-[11px] opacity-80 tabular-nums">({score})</span>
       )}
@@ -166,12 +171,15 @@ function renderClassificationBadge(classification: ThreatClassification, score?:
   );
 }
 
-function renderIntegrationStatusBadge(status: IntegrationConnectionStatus) {
+function renderIntegrationStatusBadge(
+  status: IntegrationConnectionStatus,
+  labels: { connected: string; paused: string; permissionDenied: string; notConnected: string }
+) {
   if (status === 'connected') {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
         <span className="h-2 w-2 rounded-full bg-emerald-400" />
-        <span>Connected</span>
+        <span>{labels.connected}</span>
       </span>
     );
   }
@@ -179,7 +187,7 @@ function renderIntegrationStatusBadge(status: IntegrationConnectionStatus) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
         <Pause className="h-3 w-3" />
-        <span>Paused</span>
+        <span>{labels.paused}</span>
       </span>
     );
   }
@@ -187,14 +195,14 @@ function renderIntegrationStatusBadge(status: IntegrationConnectionStatus) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-0.5 text-xs font-semibold text-rose-300">
         <ShieldOff className="h-3 w-3" />
-        <span>Permission Denied</span>
+        <span>{labels.permissionDenied}</span>
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-xs font-semibold text-slate-300">
       <span className="h-2 w-2 rounded-full bg-slate-500" />
-      <span>Not Connected</span>
+      <span>{labels.notConnected}</span>
     </span>
   );
 }
@@ -204,6 +212,48 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
   onNavigateToCopilot,
 }) => {
   const { addToast } = useToast();
+  const { language, t, localizeClassification } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+  const dateLocale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  const statusLabels = {
+    connected: t('realTime.connected'),
+    paused: t('realTime.paused'),
+    permissionDenied: t('realTime.permissionDenied'),
+    notConnected: t('realTime.notConnected'),
+  };
+  const neverLabel = L('Never', 'ಎಂದಿಗೂ ಇಲ್ಲ', 'कभी नहीं');
+
+  const localizedChannelMeta: Record<
+    ProtectionChannel,
+    { label: string; shortLabel: string; sourceLabel: string }
+  > = {
+    sms: {
+      label: L('SMS Threat Monitoring', 'SMS ಬೆದರಿಕೆ ಮೇಲ್ವಿಚಾರಣೆ', 'SMS खतरा निगरानी'),
+      shortLabel: 'SMS',
+      sourceLabel: L('Android Companion', 'Android ಕಂಪ್ಯಾನಿಯನ್', 'Android कम्पैनियन'),
+    },
+    gmail: {
+      label: L('Gmail Phishing Monitoring', 'Gmail ಫಿಶಿಂಗ್ ಮೇಲ್ವಿಚಾರಣೆ', 'Gmail फ़िशिंग निगरानी'),
+      shortLabel: 'Gmail',
+      sourceLabel: L('Gmail OAuth (Read-Only)', 'Gmail OAuth (ಓದಲು-ಮಾತ್ರ)', 'Gmail OAuth (केवल पढ़ने हेतु)'),
+    },
+    whatsapp: {
+      label: L('WhatsApp Message Analysis', 'WhatsApp ಸಂದೇಶ ವಿಶ್ಲೇಷಣೆ', 'WhatsApp संदेश विश्लेषण'),
+      shortLabel: 'WhatsApp',
+      sourceLabel: L('Android Notification Listener', 'Android ಅಧಿಸೂಚನೆ ಶ್ರೋತೃ', 'Android नोटिफिकेशन लिसनर'),
+    },
+    browser_url: {
+      label: L('Automatic Browser URL Protection', 'ಸ್ವಯಂಚಾಲಿತ ಬ್ರೌಸರ್ URL ರಕ್ಷಣೆ', 'स्वचालित ब्राउज़र URL सुरक्षा'),
+      shortLabel: L('Browser URL', 'ಬ್ರೌಸರ್ URL', 'ब्राउज़र URL'),
+      sourceLabel: L('Chrome Extension', 'Chrome ವಿಸ್ತರಣೆ', 'Chrome एक्सटेंशन'),
+    },
+    upi: {
+      label: L('UPI & Transaction Risk Alerts', 'UPI ಮತ್ತು ವಹಿವಾಟು ಅಪಾಯ ಎಚ್ಚರಿಕೆಗಳು', 'UPI और लेनदेन जोखिम अलर्ट'),
+      shortLabel: L('UPI Alerts', 'UPI ಎಚ್ಚರಿಕೆಗಳು', 'UPI अलर्ट'),
+      sourceLabel: L('Android Companion', 'Android ಕಂಪ್ಯಾನಿಯನ್', 'Android कम्पैनियन'),
+    },
+  };
 
   const [dashboard, setDashboard] = useState<ProtectionDashboardState | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -330,17 +380,28 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
       setDashboard(updated);
       addToast({
         type: nextStatus === 'active' ? 'success' : 'warning',
-        title: nextStatus === 'active' ? 'Real-Time Protection Active' : 'Protection Paused',
+        title:
+          nextStatus === 'active'
+            ? L('Real-Time Protection Active', 'ನೈಜ-ಸಮಯದ ರಕ್ಷಣೆ ಸಕ್ರಿಯವಾಗಿದೆ', 'रीयल-टाइम सुरक्षा सक्रिय')
+            : L('Protection Paused', 'ರಕ್ಷಣೆ ವಿರಾಮಗೊಂಡಿದೆ', 'सुरक्षा विराम पर'),
         message:
           nextStatus === 'active'
-            ? 'All connected monitoring integrations have resumed screening.'
-            : 'Incoming monitoring paused. Companion events are ignored until resumed.',
+            ? L(
+                'All connected monitoring integrations have resumed screening.',
+                'ಸಂಪರ್ಕಿತ ಎಲ್ಲಾ ಮೇಲ್ವಿಚಾರಣಾ ಏಕೀಕರಣಗಳು ಪರಿಶೀಲನೆಯನ್ನು ಪುನರಾರಂಭಿಸಿವೆ.',
+                'सभी जुड़े निगरानी एकीकरणों ने स्क्रीनिंग फिर से शुरू कर दी है।'
+              )
+            : L(
+                'Incoming monitoring paused. Companion events are ignored until resumed.',
+                'ಒಳಬರುವ ಮೇಲ್ವಿಚಾರಣೆ ವಿರಾಮಗೊಂಡಿದೆ. ಪುನರಾರಂಭಿಸುವವರೆಗೆ ಕಂಪ್ಯಾನಿಯನ್ ಘಟನೆಗಳನ್ನು ನಿರ್ಲಕ್ಷಿಸಲಾಗುತ್ತದೆ.',
+                'आने वाली निगरानी रोक दी गई है। फिर से शुरू होने तक कम्पैनियन इवेंट्स अनदेखे रहेंगे।'
+              ),
       });
     } catch (err: any) {
       addToast({
         type: 'warning',
-        title: 'Status Update Failed',
-        message: err?.message || 'Could not update protection status.',
+        title: L('Status Update Failed', 'ಸ್ಥಿತಿ ನವೀಕರಣ ವಿಫಲವಾಗಿದೆ', 'स्थिति अपडेट विफल'),
+        message: err?.message || L('Could not update protection status.', 'ರಕ್ಷಣಾ ಸ್ಥಿತಿಯನ್ನು ನವೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'सुरक्षा स्थिति अपडेट नहीं की जा सकी।'),
       });
     } finally {
       setBusyAction(null);
@@ -358,8 +419,8 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
     } catch (err: any) {
       addToast({
         type: 'warning',
-        title: 'Channel Update Failed',
-        message: err?.message || 'Unable to save channel toggle.',
+        title: L('Channel Update Failed', 'ಚಾನಲ್ ನವೀಕರಣ ವಿಫಲವಾಗಿದೆ', 'चैनल अपडेट विफल'),
+        message: err?.message || L('Unable to save channel toggle.', 'ಚಾನಲ್ ಬದಲಾವಣೆ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'चैनल टॉगल सहेजने में असमर्थ।'),
       });
     } finally {
       setBusyAction(null);
@@ -375,19 +436,29 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
       setDashboard(updated);
       addToast({
         type: 'success',
-        title: 'Gmail Monitor Connected',
-        message: `Read-only phishing screening active for ${emailAddress}.`,
+        title: L('Gmail Monitor Connected', 'Gmail ಮಾನಿಟರ್ ಸಂಪರ್ಕಗೊಂಡಿದೆ', 'Gmail मॉनिटर जुड़ा'),
+        message: L(
+          `Read-only phishing screening active for ${emailAddress}.`,
+          `${emailAddress} ಗಾಗಿ ಓದಲು-ಮಾತ್ರ ಫಿಶಿಂಗ್ ಪರಿಶೀಲನೆ ಸಕ್ರಿಯವಾಗಿದೆ.`,
+          `${emailAddress} के लिए केवल-पढ़ने हेतु फ़िशिंग स्क्रीनिंग सक्रिय है।`
+        ),
       });
-      // Immediately perform an initial inbox scan if master protection is active and gmail toggle enabled
       if (updated.settings.masterStatus === 'active' && updated.settings.gmailEnabled) {
         await handleScanGmailInbox();
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Google sign-in for Gmail monitoring did not complete.');
+      setErrorMsg(
+        err?.message ||
+          L(
+            'Google sign-in for Gmail monitoring did not complete.',
+            'Gmail ಮೇಲ್ವಿಚಾರಣೆಗಾಗಿ Google ಸೈನ್-ಇನ್ ಪೂರ್ಣಗೊಳ್ಳಲಿಲ್ಲ.',
+            'Gmail निगरानी के लिए Google साइन-इन पूरा नहीं हुआ।'
+          )
+      );
       addToast({
         type: 'warning',
-        title: 'Gmail Connection Cancelled',
-        message: err?.message || 'Unable to authorize Gmail read-only access.',
+        title: L('Gmail Connection Cancelled', 'Gmail ಸಂಪರ್ಕ ರದ್ದುಗೊಂಡಿದೆ', 'Gmail कनेक्शन रद्द'),
+        message: err?.message || L('Unable to authorize Gmail read-only access.', 'Gmail ಪ್ರವೇಶವನ್ನು ದೃಢೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'Gmail रीड-ओनली एक्सेस अधिकृत करने में असमर्थ।'),
       });
     } finally {
       setBusyAction(null);
@@ -407,18 +478,22 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
       ).length;
       addToast({
         type: threatCount > 0 ? 'warning' : 'success',
-        title: 'Gmail Inbox Scan Complete',
+        title: L('Gmail Inbox Scan Complete', 'Gmail ಇನ್‌ಬಾಕ್ಸ್ ಸ್ಕ್ಯಾನ್ ಪೂರ್ಣಗೊಂಡಿದೆ', 'Gmail इनबॉक्स स्कैन पूर्ण'),
         message:
           result.scannedCount === 0
-            ? 'All recent inbox emails are already screened.'
-            : `Screened ${result.scannedCount} new email(s); ${threatCount} flagged.`,
+            ? L('All recent inbox emails are already screened.', 'ಇತ್ತೀಚಿನ ಎಲ್ಲಾ ಇಮೇಲ್‌ಗಳನ್ನು ಈಗಾಗಲೇ ಪರಿಶೀಲಿಸಲಾಗಿದೆ.', 'सभी हालिया इनबॉक्स ईमेल पहले ही जांचे जा चुके हैं।')
+            : L(
+                `Screened ${result.scannedCount} new email(s); ${threatCount} flagged.`,
+                `${result.scannedCount} ಹೊಸ ಇಮೇಲ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ; ${threatCount} ಗುರುತಿಸಲಾಗಿದೆ.`,
+                `${result.scannedCount} नए ईमेल जांचे गए; ${threatCount} चिह्नित।`
+              ),
       });
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Unable to scan Gmail inbox.');
+      setErrorMsg(err?.message || L('Unable to scan Gmail inbox.', 'Gmail ಇನ್‌ಬಾಕ್ಸ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'Gmail इनबॉक्स स्कैन करने में असमर्थ।'));
       addToast({
         type: 'warning',
-        title: 'Gmail Scan Error',
-        message: err?.message || 'Reconnect Gmail or ensure protection is active.',
+        title: L('Gmail Scan Error', 'Gmail ಸ್ಕ್ಯಾನ್ ದೋಷ', 'Gmail स्कैन त्रुटि'),
+        message: err?.message || L('Reconnect Gmail or ensure protection is active.', 'Gmail ಮರುಸಂಪರ್ಕಿಸಿ ಅಥವಾ ರಕ್ಷಣೆ ಸಕ್ರಿಯವಾಗಿದೆಯೇ ಖಚಿತಪಡಿಸಿ.', 'Gmail फिर से जोड़ें या सुनिश्चित करें कि सुरक्षा सक्रिय है।'),
       });
     } finally {
       setBusyAction(null);
@@ -429,8 +504,8 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
     if (typeof window === 'undefined' || typeof Notification === 'undefined') {
       addToast({
         type: 'warning',
-        title: 'Unsupported Browser',
-        message: 'Web Notifications API is not available in this browser.',
+        title: L('Unsupported Browser', 'ಬೆಂಬಲಿತವಲ್ಲದ ಬ್ರೌಸರ್', 'असमर्थित ब्राउज़र'),
+        message: L('Web Notifications API is not available in this browser.', 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ವೆಬ್ ಅಧಿಸೂಚನೆಗಳು ಲಭ್ಯವಿಲ್ಲ.', 'इस ब्राउज़र में वेब सूचना API उपलब्ध नहीं है।'),
       });
       return;
     }
@@ -443,20 +518,20 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
         type: permission === 'granted' ? 'success' : 'warning',
         title:
           permission === 'granted'
-            ? 'Instant Security Alerts Enabled'
+            ? L('Instant Security Alerts Enabled', 'ತಕ್ಷಣದ ಭದ್ರತಾ ಎಚ್ಚರಿಕೆಗಳು ಸಕ್ರಿಯಗೊಂಡಿವೆ', 'तत्काल सुरक्षा अलर्ट सक्षम')
             : permission === 'denied'
-              ? 'Browser Notifications Blocked'
-              : 'Notification Permission Dismissed',
+              ? L('Browser Notifications Blocked', 'ಬ್ರೌಸರ್ ಅಧಿಸೂಚನೆಗಳನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ', 'ब्राउज़र सूचनाएँ अवरुद्ध')
+              : L('Notification Permission Dismissed', 'ಅಧಿಸೂಚನೆ ಅನುಮತಿ ರದ್ದುಗೊಂಡಿದೆ', 'सूचना अनुमति अस्वीकृत'),
         message:
           permission === 'granted'
-            ? 'You will receive real-time alerts for Suspicious and High Risk events.'
-            : 'Allow notifications in browser site settings if you want desktop threat alerts.',
+            ? L('You will receive real-time alerts for Suspicious and High Risk events.', 'ಅನುಮಾನಾಸ್ಪದ ಮತ್ತು ಹೆಚ್ಚಿನ ಅಪಾಯದ ಘಟನೆಗಳಿಗೆ ನೈಜ-ಸಮಯದ ಎಚ್ಚರಿಕೆಗಳನ್ನು ನೀವು ಸ್ವೀಕರಿಸುತ್ತೀರಿ.', 'संदिग्ध और उच्च जोखिम घटनाओं के लिए आपको रीयल-टाइम अलर्ट मिलेंगे।')
+            : L('Allow notifications in browser site settings if you want desktop threat alerts.', 'ಡೆಸ್ಕ್‌ಟಾಪ್ ಬೆದರಿಕೆ ಎಚ್ಚರಿಕೆಗಳಿಗಾಗಿ ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಅಧಿಸೂಚನೆಗಳನ್ನು ಅನುಮತಿಸಿ.', 'डेस्कटॉप खतरा अलर्ट के लिए ब्राउज़र साइट सेटिंग्स में सूचनाओं की अनुमति दें।'),
       });
     } catch (err: any) {
       addToast({
         type: 'warning',
-        title: 'Permission Error',
-        message: err?.message || 'Could not request notification permission.',
+        title: L('Permission Error', 'ಅನುಮತಿ ದೋಷ', 'अनुमति त्रुटि'),
+        message: err?.message || L('Could not request notification permission.', 'ಅಧಿಸೂಚನೆ ಅನುಮತಿ ಕೋರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'सूचना अनुमति का अनुरोध नहीं किया जा सका।'),
       });
     } finally {
       setBusyAction(null);
@@ -476,14 +551,18 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
       }
       addToast({
         type: 'info',
-        title: 'Integration Disconnected',
-        message: `${integrationId.replace('_', ' ')} monitoring source disconnected and access revoked.`,
+        title: L('Integration Disconnected', 'ಏಕೀಕರಣ ಸಂಪರ್ಕ ಕಡಿತಗೊಂಡಿದೆ', 'एकीकरण डिस्कनेक्ट किया गया'),
+        message: L(
+          `${integrationId.replace('_', ' ')} monitoring source disconnected and access revoked.`,
+          `${integrationId.replace('_', ' ')} ಮೇಲ್ವಿಚಾರಣಾ ಮೂಲದ ಸಂಪರ್ಕ ಕಡಿತಗೊಳಿಸಲಾಗಿದೆ.`,
+          `${integrationId.replace('_', ' ')} निगरानी स्रोत डिस्कनेक्ट कर दिया गया और पहुँच रद्द कर दी गई।`
+        ),
       });
     } catch (err: any) {
       addToast({
         type: 'warning',
-        title: 'Disconnect Failed',
-        message: err?.message || 'Could not disconnect integration.',
+        title: L('Disconnect Failed', 'ಸಂಪರ್ಕ ಕಡಿತ ವಿಫಲವಾಗಿದೆ', 'डिस्कनेक्ट विफल'),
+        message: err?.message || L('Could not disconnect integration.', 'ಏಕೀಕರಣದ ಸಂಪರ್ಕ ಕಡಿತಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'एकीकरण डिस्कनेक्ट नहीं किया जा सका।'),
       });
     } finally {
       setBusyAction(null);
@@ -499,15 +578,18 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
       setDashboard(res.state);
       addToast({
         type: 'info',
-        title: 'Companion Pairing Key Issued',
-        message:
+        title: L('Companion Pairing Key Issued', 'ಕಂಪ್ಯಾನಿಯನ್ ಜೋಡಣೆ ಕೀ ನೀಡಲಾಗಿದೆ', 'कम्पैनियन पेयरिंग कुंजी जारी'),
+        message: L(
           'Copy the key into your companion app or extension. Status stays Not Connected until its first heartbeat.',
+          'ಕೀಯನ್ನು ನಿಮ್ಮ ಕಂಪ್ಯಾನಿಯನ್ ಆ್ಯಪ್ ಅಥವಾ ವಿಸ್ತರಣೆಗೆ ನಕಲಿಸಿ. ಮೊದಲ ಸಿಗ್ನಲ್ ಬರುವವರೆಗೆ ಸ್ಥಿತಿ ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ ಎಂದೇ ಇರುತ್ತದೆ.',
+          'कुंजी को अपने कम्पैनियन ऐप या एक्सटेंशन में कॉपी करें। पहले सिग्नल तक स्थिति जुड़ा नहीं रहेगी।'
+        ),
       });
     } catch (err: any) {
       addToast({
         type: 'warning',
-        title: 'Pairing Failed',
-        message: err?.message || 'Could not generate pairing key.',
+        title: L('Pairing Failed', 'ಜೋಡಣೆ ವಿಫಲವಾಗಿದೆ', 'पेयरिंग विफल'),
+        message: err?.message || L('Could not generate pairing key.', 'ಜೋಡಣೆ ಕೀ ರಚಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'पेयरिंग कुंजी उत्पन्न नहीं की जा सकी।'),
       });
     } finally {
       setBusyAction(null);
@@ -522,8 +604,8 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
     } catch (err: any) {
       addToast({
         type: 'warning',
-        title: 'Acknowledge Failed',
-        message: err?.message || 'Could not mark notifications read.',
+        title: L('Acknowledge Failed', 'ದೃಢೀಕರಣ ವಿಫಲವಾಗಿದೆ', 'पावती विफल'),
+        message: err?.message || L('Could not mark notifications read.', 'ಅಧಿಸೂಚನೆಗಳನ್ನು ಓದಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'सूचनाओं को पढ़ा हुआ चिह्नित नहीं किया जा सका।'),
       });
     } finally {
       setBusyAction(null);
@@ -538,8 +620,8 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
     } catch {
       addToast({
         type: 'warning',
-        title: 'Clipboard Unavailable',
-        message: 'Copy the snippet manually from the code block.',
+        title: L('Clipboard Unavailable', 'ಕ್ಲಿಪ್‌ಬೋರ್ಡ್ ಲಭ್ಯವಿಲ್ಲ', 'क्लिपबोर्ड उपलब्ध नहीं'),
+        message: L('Copy the snippet manually from the code block.', 'ಕೋಡ್ ಬ್ಲಾಕ್‌ನಿಂದ ಹಸ್ತಚಾಲಿತವಾಗಿ ನಕಲಿಸಿ.', 'कोड ब्लॉक से मैन्युअल रूप से कॉपी करें।'),
       });
     }
   };
@@ -552,7 +634,7 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
         riskLevel: mapThreatToRiskLevel(evt.classification, evt.riskScore),
         riskScore: evt.riskScore,
         status: 'New',
-        summary: `${CHANNEL_META[evt.channel].label} (${evt.classification}) from ${evt.senderOrSource}: ${evt.explanation}`,
+        summary: `${localizedChannelMeta[evt.channel].label} (${localizeClassification(evt.classification)}) from ${evt.senderOrSource}: ${evt.explanation}`,
         rawDataSnippet: evt.contentSnippet,
         detectedIndicators: evt.indicators,
         recommendedActions: [evt.recommendedAction],
@@ -560,14 +642,14 @@ export const RealTimeProtectionModule: React.FC<RealTimeProtectionModuleProps> =
       setEscalatedEventIds((prev) => ({ ...prev, [evt.id]: true }));
       addToast({
         type: 'success',
-        title: 'Escalated to Incident Center',
-        message: 'Threat evidence saved to your Incident Center queue.',
+        title: L('Escalated to Incident Center', 'ಘಟನೆ ಕೇಂದ್ರಕ್ಕೆ ರವಾನಿಸಲಾಗಿದೆ', 'घटना केंद्र में भेजा गया'),
+        message: L('Threat evidence saved to your Incident Center queue.', 'ಬೆದರಿಕೆ ಪುರಾವೆಯನ್ನು ನಿಮ್ಮ ಘಟನೆ ಕೇಂದ್ರದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.', 'खतरे का साक्ष्य आपके घटना केंद्र में सहेजा गया।'),
       });
     } catch (err: any) {
       addToast({
         type: 'warning',
-        title: 'Escalation Failed',
-        message: err?.message || 'Could not create incident record.',
+        title: L('Escalation Failed', 'ರವಾನೆ ವಿಫಲವಾಗಿದೆ', 'आगे भेजना विफल'),
+        message: err?.message || L('Could not create incident record.', 'ಘಟನೆ ದಾಖಲೆ ರಚಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'घटना रिकॉर्ड नहीं बनाया जा सका।'),
       });
     }
   };
@@ -662,7 +744,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
             <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-                  Real-Time Protection
+                  {t('realTime.title')}
                 </h1>
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wider ${
@@ -676,22 +758,17 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                       isMasterActive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
                     }`}
                   />
-                  <span>{isMasterActive ? 'Active' : 'Paused'}</span>
+                  <span>{isMasterActive ? t('realTime.active') : t('realTime.paused')}</span>
                 </span>
               </div>
 
               <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
-                Monitors connected SMS, Gmail, WhatsApp, Chrome URL, and UPI alert streams using
-                FinShield AI detection engines. Unpaired integrations remain truthfully{' '}
-                <strong className="text-white">Not Connected</strong> until authorized.
+                {t('realTime.subtitle')}
               </p>
 
               <div className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/25 bg-cyan-950/35 px-3 py-1.5 text-xs text-cyan-200">
                 <Lock className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
-                <span>
-                  Zero-Credential Policy: FinShield never requests bank passwords, UPI PINs, or
-                  OTPs.
-                </span>
+                <span>{t('realTime.zeroCredentialPolicy')}</span>
               </div>
             </div>
           </div>
@@ -704,7 +781,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
               disabled={Boolean(busyAction)}
               icon={<RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}
             >
-              Refresh Status
+              {t('common.refresh')}
             </ThreeDButton>
 
             <ThreeDButton
@@ -714,7 +791,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
               onClick={handleToggleMasterProtection}
               icon={isMasterActive ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             >
-              {isMasterActive ? 'Pause Protection' : 'Resume Protection'}
+              {isMasterActive ? t('realTime.pauseBtn') : t('realTime.resumeBtn')}
             </ThreeDButton>
           </div>
         </div>
@@ -736,34 +813,34 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
       {/* Summary Telemetry Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Connected Sources"
+          title={t('realTime.connectedSources')}
           value={`${connectedSourcesCount} / ${dashboard?.integrations.length || 4}`}
           subtitle={
             connectedSourcesCount === 0
-              ? 'No active integration paired yet'
-              : `${connectedSourcesCount} source(s) authorized`
+              ? L('No active integration paired yet', 'ಇನ್ನೂ ಯಾವುದೇ ಸಕ್ರಿಯ ಏಕೀಕರಣ ಜೋಡಿಸಲಾಗಿಲ್ಲ', 'अभी तक कोई सक्रिय एकीकरण युग्मित नहीं')
+              : L(`${connectedSourcesCount} source(s) authorized`, `${connectedSourcesCount} ಮೂಲ(ಗಳು) ಅಧಿಕೃತಗೊಂಡಿವೆ`, `${connectedSourcesCount} स्रोत अधिकृत`)
           }
           icon={Activity}
           accentColor={connectedSourcesCount > 0 ? 'emerald' : 'cyan'}
         />
         <StatCard
-          title="Events Screened"
+          title={t('realTime.eventsScreened')}
           value={dashboard?.stats.totalScanned ?? 0}
-          subtitle={`${dashboard?.stats.safeCount ?? 0} classified Safe`}
+          subtitle={L(`${dashboard?.stats.safeCount ?? 0} classified Safe`, `${dashboard?.stats.safeCount ?? 0} ಸುರಕ್ಷಿತ ಎಂದು ವರ್ಗೀಕರಿಸಲಾಗಿದೆ`, `${dashboard?.stats.safeCount ?? 0} सुरक्षित वर्गीकृत`)}
           icon={ShieldCheck}
           accentColor="cyan"
         />
         <StatCard
-          title="Suspicious Flagged"
+          title={t('realTime.suspiciousFlagged')}
           value={dashboard?.stats.suspiciousCount ?? 0}
-          subtitle="Requires manual verification"
+          subtitle={L('Requires manual verification', 'ಹಸ್ತಚಾಲಿತ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ', 'मैन्युअल सत्यापन आवश्यक')}
           icon={AlertTriangle}
           accentColor="amber"
         />
         <StatCard
-          title="High Risk Alerts"
+          title={t('realTime.highRiskAlerts')}
           value={dashboard?.stats.highRiskCount ?? 0}
-          subtitle={`${dashboard?.stats.unreadNotifications ?? 0} unread notification(s)`}
+          subtitle={L(`${dashboard?.stats.unreadNotifications ?? 0} unread notification(s)`, `${dashboard?.stats.unreadNotifications ?? 0} ಓದದ ಅಧಿಸೂಚನೆ(ಗಳು)`, `${dashboard?.stats.unreadNotifications ?? 0} अपठित सूचना(एँ)`)}
           icon={ShieldAlert}
           accentColor="rose"
         />
@@ -771,8 +848,8 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
 
       {/* Connected Integrations & Permission Management */}
       <HolographicPanel
-        title="Connected Integrations & Permissions"
-        subtitle="Connect supported channels with explicit consent. Unavailable or unpaired integrations honestly remain Not Connected."
+        title={t('realTime.integrationsTitle')}
+        subtitle={t('realTime.integrationsSubtitle')}
         icon={<KeyRound className="h-5 w-5" />}
         glow="cyan"
       >
@@ -790,28 +867,35 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                         <Mail className="h-5 w-5" />
                       </div>
                       <div>
-                        <h4 className="font-bold text-white text-base">Gmail Phishing Monitor</h4>
+                        <h4 className="font-bold text-white text-base">
+                          {L('Gmail Phishing Monitor', 'Gmail ಫಿಶಿಂಗ್ ಮಾನಿಟರ್', 'Gmail फ़िशिंग मॉनिटर')}
+                        </h4>
                         <p className="text-xs text-slate-400">
-                          {gmail?.accountLabel || 'Google Workspace Read-Only OAuth'}
+                          {gmail?.accountLabel || L('Google Workspace Read-Only OAuth', 'Google Workspace ಓದಲು-ಮಾತ್ರ OAuth', 'Google Workspace केवल-पढ़ने हेतु OAuth')}
                         </p>
                       </div>
                     </div>
-                    {renderIntegrationStatusBadge(gmail?.status || 'not_connected')}
+                    {renderIntegrationStatusBadge(gmail?.status || 'not_connected', statusLabels)}
                   </div>
 
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Screens recent inbox subjects, senders, snippets, and embedded URLs for phishing
-                    and BEC wire fraud. Token stays strictly in browser memory.
+                    {L(
+                      'Screens recent inbox subjects, senders, snippets, and embedded URLs for phishing and BEC wire fraud. Token stays strictly in browser memory.',
+                      'ಫಿಶಿಂಗ್ ಮತ್ತು ವಂಚನೆಗಾಗಿ ಇತ್ತೀಚಿನ ಇನ್‌ಬಾಕ್ಸ್ ವಿಷಯಗಳು, ಕಳುಹಿಸುವವರು ಮತ್ತು URL ಗಳನ್ನು ಪರಿಶೀಲಿಸುತ್ತದೆ. ಟೋಕನ್ ಬ್ರೌಸರ್ ಮೆಮೊರಿಯಲ್ಲಿಯೇ ಸುರಕ್ಷಿತವಾಗಿರುತ್ತದೆ.',
+                      'फ़िशिंग और वायर धोखाधड़ी के लिए हाल के इनबॉक्स विषय, प्रेषक और URL की जांच करता है। टोकन केवल ब्राउज़र मेमोरी में रहता है।'
+                    )}
                   </p>
 
                   <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-400 space-y-1">
-                    <div className="font-semibold text-slate-300">Permission Scope:</div>
+                    <div className="font-semibold text-slate-300">
+                      {L('Permission Scope:', 'ಅನುಮತಿ ವ್ಯಾಪ್ತಿ:', 'अनुमति क्षेत्र:')}
+                    </div>
                     <div className="font-mono text-cyan-300 break-all">
                       https://www.googleapis.com/auth/gmail.readonly
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-slate-400 tabular-nums">
-                      <span>Screened: {gmail?.eventsProcessed ?? 0}</span>
-                      <span>Last Sync: {formatTimestamp(gmail?.lastHeartbeatAt)}</span>
+                      <span>{L('Screened:', 'ಪರಿಶೀಲಿಸಿದವು:', 'जांचे गए:')} {gmail?.eventsProcessed ?? 0}</span>
+                      <span>{L('Last Sync:', 'ಕೊನೆಯ ಸಿಂಕ್:', 'अंतिम सिंक:')} {formatTimestamp(gmail?.lastHeartbeatAt, neverLabel, dateLocale)}</span>
                     </div>
                   </div>
                 </div>
@@ -843,7 +927,9 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                         />
                       </svg>
                       <span>
-                        {busyAction === 'gmail-connect' ? 'Connecting...' : 'Sign in with Google'}
+                        {busyAction === 'gmail-connect'
+                          ? L('Connecting...', 'ಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...', 'जोड़ रहे हैं...')
+                          : L('Sign in with Google', 'Google ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡಿ', 'Google से साइन इन करें')}
                       </span>
                     </button>
                   ) : (
@@ -856,7 +942,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                         onClick={handleScanGmailInbox}
                         icon={<RefreshCw className="h-3.5 w-3.5" />}
                       >
-                        Scan Inbox Now
+                        {t('realTime.scanGmail')}
                       </ThreeDButton>
                       <ThreeDButton
                         variant="secondary"
@@ -865,7 +951,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                         onClick={() => handleDisconnectIntegration('gmail')}
                         icon={<Unplug className="h-3.5 w-3.5" />}
                       >
-                        Disconnect
+                        {t('realTime.disconnect')}
                       </ThreeDButton>
                     </>
                   )}
@@ -887,32 +973,42 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                         <Smartphone className="h-5 w-5" />
                       </div>
                       <div>
-                        <h4 className="font-bold text-white text-base">Android Companion App</h4>
+                        <h4 className="font-bold text-white text-base">
+                          {L('Android Companion App', 'Android ಕಂಪ್ಯಾನಿಯನ್ ಆ್ಯಪ್', 'Android कम्पैनियन ऐप')}
+                        </h4>
                         <p className="text-xs text-slate-400">
-                          {android?.accountLabel || 'No companion device connected'}
+                          {android?.accountLabel || L('No companion device connected', 'ಯಾವುದೇ ಕಂಪ್ಯಾನಿಯನ್ ಸಾಧನ ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ', 'कोई कम्पैनियन डिवाइस जुड़ा नहीं')}
                         </p>
                       </div>
                     </div>
-                    {renderIntegrationStatusBadge(android?.status || 'not_connected')}
+                    {renderIntegrationStatusBadge(android?.status || 'not_connected', statusLabels)}
                   </div>
 
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Receives opt-in SMS, WhatsApp notification previews, and UPI payment alert events
-                    from the native Android companion bridge. Remains Not Connected until paired and
-                    active.
+                    {L(
+                      'Receives opt-in SMS, WhatsApp notification previews, and UPI payment alert events from the native Android companion bridge. Remains Not Connected until paired and active.',
+                      'ಸ್ಥಳೀಯ Android ಕಂಪ್ಯಾನಿಯನ್ ಸೇತುವೆಯಿಂದ SMS, WhatsApp ಅಧಿಸೂಚನೆ ಪೂರ್ವವೀಕ್ಷಣೆ ಮತ್ತು UPI ಪಾವತಿ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಪಡೆಯುತ್ತದೆ.',
+                      'नेटिव Android कम्पैनियन ब्रिज से SMS, WhatsApp नोटिफिकेशन प्रीव्यू और UPI भुगतान अलर्ट प्राप्त करता है। पेयर होने तक जुड़ा नहीं रहता है।'
+                    )}
                   </p>
 
                   <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-400 space-y-1">
-                    <div className="font-semibold text-slate-300">Supported Channels:</div>
+                    <div className="font-semibold text-slate-300">
+                      {L('Supported Channels:', 'ಬೆಂಬಲಿತ ಚಾನಲ್‌ಗಳು:', 'समर्थित चैनल:')}
+                    </div>
                     <div className="text-slate-300">
-                      SMS Monitoring • WhatsApp Notifications • UPI Risk Alerts
+                      {L(
+                        'SMS Monitoring • WhatsApp Notifications • UPI Risk Alerts',
+                        'SMS ಮೇಲ್ವಿಚಾರಣೆ • WhatsApp ಅಧಿಸೂಚನೆಗಳು • UPI ಅಪಾಯ ಎಚ್ಚರಿಕೆಗಳು',
+                        'SMS निगरानी • WhatsApp सूचनाएँ • UPI जोखिम अलर्ट'
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 tabular-nums">
-                      <span>Events: {android?.eventsProcessed ?? 0}</span>
+                      <span>{L('Events:', 'ಘಟನೆಗಳು:', 'इवेंट्स:')} {android?.eventsProcessed ?? 0}</span>
                       <span>
-                        Key: {android?.tokenPrefix ? android.tokenPrefix : 'None issued'}
+                        {L('Key:', 'ಕೀ:', 'कुंजी:')} {android?.tokenPrefix ? android.tokenPrefix : L('None issued', 'ಯಾವುದೂ ಇಲ್ಲ', 'कोई जारी नहीं')}
                       </span>
-                      <span>Heartbeat: {formatTimestamp(android?.lastHeartbeatAt)}</span>
+                      <span>{L('Heartbeat:', 'ಸಂಪರ್ಕ:', 'हार्टबीट:')} {formatTimestamp(android?.lastHeartbeatAt, neverLabel, dateLocale)}</span>
                     </div>
                   </div>
                 </div>
@@ -928,7 +1024,9 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                     }}
                     icon={<KeyRound className="h-3.5 w-3.5" />}
                   >
-                    {android?.tokenPrefix ? 'Manage Companion Key' : 'Pair Android Companion'}
+                    {android?.tokenPrefix
+                      ? L('Manage Companion Key', 'ಕಂಪ್ಯಾನಿಯನ್ ಕೀ ನಿರ್ವಹಿಸಿ', 'कम्पैनियन कुंजी प्रबंधित करें')
+                      : L('Pair Android Companion', 'Android ಕಂಪ್ಯಾನಿಯನ್ ಜೋಡಿಸಿ', 'Android कम्पैनियन पेयर करें')}
                   </ThreeDButton>
 
                   {(isConnected || android?.tokenPrefix) && (
@@ -939,7 +1037,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                       onClick={() => handleDisconnectIntegration('android')}
                       icon={<Unplug className="h-3.5 w-3.5" />}
                     >
-                      Disconnect
+                      {t('realTime.disconnect')}
                     </ThreeDButton>
                   )}
                 </div>
@@ -960,29 +1058,38 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                         <Chrome className="h-5 w-5" />
                       </div>
                       <div>
-                        <h4 className="font-bold text-white text-base">Chrome Browser Extension</h4>
+                        <h4 className="font-bold text-white text-base">
+                          {L('Chrome Browser Extension', 'Chrome ಬ್ರೌಸರ್ ವಿಸ್ತರಣೆ', 'Chrome ब्राउज़र एक्सटेंशन')}
+                        </h4>
                         <p className="text-xs text-slate-400">
-                          {chrome?.accountLabel || 'Manifest V3 extension not connected'}
+                          {chrome?.accountLabel || L('Manifest V3 extension not connected', 'Manifest V3 ವಿಸ್ತರಣೆ ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ', 'Manifest V3 एक्सटेंशन जुड़ा नहीं')}
                         </p>
                       </div>
                     </div>
-                    {renderIntegrationStatusBadge(chrome?.status || 'not_connected')}
+                    {renderIntegrationStatusBadge(chrome?.status || 'not_connected', statusLabels)}
                   </div>
 
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Automatic URL phishing screening for visited browser tabs via the FinShield
-                    Manifest V3 extension bridge. Remains Not Connected until extension handshake.
+                    {L(
+                      'Automatic URL phishing screening for visited browser tabs via the FinShield Manifest V3 extension bridge. Remains Not Connected until extension handshake.',
+                      'FinShield Manifest V3 ವಿಸ್ತರಣೆಯ ಮೂಲಕ ಭೇಟಿ ನೀಡಿದ ಬ್ರೌಸರ್ ಟ್ಯಾಬ್‌ಗಳ ಸ್ವಯಂಚಾಲಿತ URL ಫಿಶಿಂಗ್ ಪರಿಶೀಲನೆ.',
+                      'FinShield Manifest V3 एक्सटेंशन के ज़रिए देखे गए ब्राउज़र टैब के लिए स्वचालित URL फ़िशिंग जांच।'
+                    )}
                   </p>
 
                   <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-400 space-y-1">
-                    <div className="font-semibold text-slate-300">Required Browser Permission:</div>
-                    <div className="text-slate-300">Active Tab URL Verification (No form passwords)</div>
+                    <div className="font-semibold text-slate-300">
+                      {L('Required Browser Permission:', 'ಅಗತ್ಯವಿರುವ ಬ್ರೌಸರ್ ಅನುಮತಿ:', 'आवश्यक ब्राउज़र अनुमति:')}
+                    </div>
+                    <div className="text-slate-300">
+                      {L('Active Tab URL Verification (No form passwords)', 'ಸಕ್ರಿಯ ಟ್ಯಾಬ್ URL ಪರಿಶೀಲನೆ (ಪಾಸ್‌ವರ್ಡ್ ಇಲ್ಲ)', 'सक्रिय टैब URL सत्यापन (कोई फ़ॉर्म पासवर्ड नहीं)')}
+                    </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 tabular-nums">
-                      <span>URLs Checked: {chrome?.eventsProcessed ?? 0}</span>
+                      <span>{L('URLs Checked:', 'ಪರಿಶೀಲಿಸಿದ URLಗಳು:', 'जांचे गए URL:')} {chrome?.eventsProcessed ?? 0}</span>
                       <span>
-                        Key: {chrome?.tokenPrefix ? chrome.tokenPrefix : 'None issued'}
+                        {L('Key:', 'ಕೀ:', 'कुंजी:')} {chrome?.tokenPrefix ? chrome.tokenPrefix : L('None issued', 'ಯಾವುದೂ ಇಲ್ಲ', 'कोई जारी नहीं')}
                       </span>
-                      <span>Heartbeat: {formatTimestamp(chrome?.lastHeartbeatAt)}</span>
+                      <span>{L('Heartbeat:', 'ಸಂಪರ್ಕ:', 'हार्टबीट:')} {formatTimestamp(chrome?.lastHeartbeatAt, neverLabel, dateLocale)}</span>
                     </div>
                   </div>
                 </div>
@@ -998,7 +1105,9 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                     }}
                     icon={<KeyRound className="h-3.5 w-3.5" />}
                   >
-                    {chrome?.tokenPrefix ? 'Manage Extension Key' : 'Pair Chrome Extension'}
+                    {chrome?.tokenPrefix
+                      ? L('Manage Extension Key', 'ವಿಸ್ತರಣೆ ಕೀ ನಿರ್ವಹಿಸಿ', 'एक्सटेंशन कुंजी प्रबंधित करें')
+                      : L('Pair Chrome Extension', 'Chrome ವಿಸ್ತರಣೆ ಜೋಡಿಸಿ', 'Chrome एक्सटेंशन पेयर करें')}
                   </ThreeDButton>
 
                   {(isConnected || chrome?.tokenPrefix) && (
@@ -1009,7 +1118,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                       onClick={() => handleDisconnectIntegration('chrome')}
                       icon={<Unplug className="h-3.5 w-3.5" />}
                     >
-                      Disconnect
+                      {t('realTime.disconnect')}
                     </ThreeDButton>
                   )}
                 </div>
@@ -1031,34 +1140,39 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                       </div>
                       <div>
                         <h4 className="font-bold text-white text-base">
-                          Instant Security Notifications
+                          {L('Instant Security Notifications', 'ತಕ್ಷಣದ ಭದ್ರತಾ ಅಧಿಸೂಚನೆಗಳು', 'तत्काल सुरक्षा सूचनाएँ')}
                         </h4>
                         <p className="text-xs text-slate-400">
-                          {notif?.accountLabel || 'Browser Web Notifications API'}
+                          {notif?.accountLabel || L('Browser Web Notifications API', 'ಬ್ರೌಸರ್ ವೆಬ್ ಅಧಿಸೂಚನೆ API', 'ब्राउज़र वेब सूचना API')}
                         </p>
                       </div>
                     </div>
-                    {renderIntegrationStatusBadge(notif?.status || 'not_connected')}
+                    {renderIntegrationStatusBadge(notif?.status || 'not_connected', statusLabels)}
                   </div>
 
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Dispatches immediate browser security notifications whenever any connected stream
-                    detects a Suspicious or High Risk threat.
+                    {L(
+                      'Dispatches immediate browser security notifications whenever any connected stream detects a Suspicious or High Risk threat.',
+                      'ಯಾವುದೇ ಸಂಪರ್ಕಿತ ಸ್ಟ್ರೀಮ್ ಅನುಮಾನಾಸ್ಪದ ಅಥವಾ ಹೆಚ್ಚಿನ ಅಪಾಯದ ಬೆದರಿಕೆಯನ್ನು ಪತ್ತೆಹಚ್ಚಿದಾಗ ತಕ್ಷಣವೇ ಬ್ರೌಸರ್ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಕಳುಹಿಸುತ್ತದೆ.',
+                      'जब भी कोई जुड़ा स्रोत संदिग्ध या उच्च जोखिम का पता लगाता है तो तुरंत ब्राउज़र सुरक्षा सूचनाएँ भेजता है।'
+                    )}
                   </p>
 
                   <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-400 space-y-1">
-                    <div className="font-semibold text-slate-300">Platform Permission:</div>
+                    <div className="font-semibold text-slate-300">
+                      {L('Platform Permission:', 'ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಅನುಮತಿ:', 'प्लेटफ़ॉर्म अनुमति:')}
+                    </div>
                     <div className="text-slate-300">
-                      Browser Notifications (
+                      {L('Browser Notifications', 'ಬ್ರೌಸರ್ ಅಧಿಸೂಚನೆಗಳು', 'ब्राउज़र सूचनाएँ')} (
                       <span className="font-mono text-cyan-300">
                         {typeof Notification !== 'undefined'
                           ? Notification.permission
-                          : 'unavailable'}
+                          : L('unavailable', 'ಲಭ್ಯವಿಲ್ಲ', 'उपलब्ध नहीं')}
                       </span>
                       )
                     </div>
                     <div className="pt-1 tabular-nums">
-                      Total Alerts Recorded: {dashboard?.notifications.length ?? 0}
+                      {L('Total Alerts Recorded:', 'ದಾಖಲಾದ ಒಟ್ಟು ಎಚ್ಚರಿಕೆಗಳು:', 'दर्ज कुल अलर्ट:')} {dashboard?.notifications.length ?? 0}
                     </div>
                   </div>
                 </div>
@@ -1072,7 +1186,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                       onClick={handleRequestBrowserNotifications}
                       icon={<Bell className="h-3.5 w-3.5" />}
                     >
-                      Enable Instant Alerts
+                      {t('realTime.enableAlerts')}
                     </ThreeDButton>
                   ) : (
                     <ThreeDButton
@@ -1082,7 +1196,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                       onClick={() => handleDisconnectIntegration('browser_notifications')}
                       icon={<Unplug className="h-3.5 w-3.5" />}
                     >
-                      Mute Desktop Alerts
+                      {L('Mute Desktop Alerts', 'ಡೆಸ್ಕ್‌ಟಾಪ್ ಎಚ್ಚರಿಕೆ ಮ್ಯೂಟ್ ಮಾಡಿ', 'डेस्कटॉप अलर्ट म्यूट करें')}
                     </ThreeDButton>
                   )}
                 </div>
@@ -1094,8 +1208,12 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
 
       {/* Channel Monitoring Controls */}
       <HolographicPanel
-        title="Channel Monitoring Policies"
-        subtitle="Enable or disable individual threat monitoring channels. Actual protection requires the corresponding integration to be connected and protection Active."
+        title={t('realTime.channelsTitle')}
+        subtitle={L(
+          'Enable or disable individual threat monitoring channels. Actual protection requires the corresponding integration to be connected and protection Active.',
+          'ಪ್ರತ್ಯೇಕ ಬೆದರಿಕೆ ಮೇಲ್ವಿಚಾರಣಾ ಚಾನಲ್‌ಗಳನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ ಅಥವಾ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ. ನೈಜ ರಕ್ಷಣೆಗಾಗಿ ಏಕೀಕರಣವು ಸಂಪರ್ಕಗೊಂಡಿರಬೇಕು ಮತ್ತು ರಕ್ಷಣೆ ಸಕ್ರಿಯವಾಗಿರಬೇಕು.',
+          'अलग-अलग खतरा निगरानी चैनलों को सक्षम या अक्षम करें। वास्तविक सुरक्षा के लिए संबंधित एकीकरण जुड़ा होना और सुरक्षा सक्रिय होना आवश्यक है।'
+        )}
         icon={<ShieldCheck className="h-5 w-5" />}
         glow="purple"
       >
@@ -1110,6 +1228,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
             ] as const
           ).map(({ channel, field }) => {
             const meta = CHANNEL_META[channel];
+            const locMeta = localizedChannelMeta[channel];
             const Icon = meta.icon;
             const enabled = Boolean(dashboard?.settings[field]);
             const reqIntegration = integrationMap.get(meta.requiredIntegration);
@@ -1145,8 +1264,8 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                   </div>
 
                   <div>
-                    <div className="text-sm font-bold text-white">{meta.label}</div>
-                    <div className="text-[11px] text-slate-400">{meta.sourceLabel}</div>
+                    <div className="text-sm font-bold text-white">{locMeta.label}</div>
+                    <div className="text-[11px] text-slate-400">{locMeta.sourceLabel}</div>
                   </div>
                 </div>
 
@@ -1154,14 +1273,16 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                   {liveGuarding ? (
                     <span className="text-emerald-300 flex items-center gap-1.5">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                      Actively Monitoring
+                      {L('Actively Monitoring', 'ಸಕ್ರಿಯವಾಗಿ ಮೇಲ್ವಿಚಾರಣೆ ನಡೆಸುತ್ತಿದೆ', 'सक्रिय निगरानी')}
                     </span>
                   ) : !isMasterActive ? (
-                    <span className="text-amber-300">Paused Globally</span>
+                    <span className="text-amber-300">{L('Paused Globally', 'ಜಾಗತಿಕವಾಗಿ ವಿರಾಮಗೊಂಡಿದೆ', 'वैश्विक स्तर पर विराम')}</span>
                   ) : !enabled ? (
-                    <span className="text-slate-400">Disabled by Policy</span>
+                    <span className="text-slate-400">{L('Disabled by Policy', 'ನೀತಿಯಿಂದ ನಿಷ್ಕ್ರಿಯಗೊಂಡಿದೆ', 'नीति द्वारा अक्षम')}</span>
                   ) : (
-                    <span className="text-slate-400">Waiting: {meta.sourceLabel}</span>
+                    <span className="text-slate-400">
+                      {L('Waiting:', 'ನಿರೀಕ್ಷಿಸುತ್ತಿದೆ:', 'प्रतीक्षारत:')} {locMeta.sourceLabel}
+                    </span>
                   )}
                 </div>
               </div>
@@ -1175,8 +1296,12 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
         {/* Recent Detected Threats */}
         <div className="xl:col-span-8">
           <HolographicPanel
-            title="Recent Detected Threats & Screened Events"
-            subtitle="Real-time risk classifications across Safe, Suspicious, and High Risk using FinShield engines."
+            title={t('realTime.feedTitle')}
+            subtitle={L(
+              'Real-time risk classifications across Safe, Suspicious, and High Risk using FinShield engines.',
+              'FinShield ಎಂಜಿನ್‌ಗಳನ್ನು ಬಳಸಿಕೊಂಡು ಸುರಕ್ಷಿತ, ಅನುಮಾನಾಸ್ಪದ ಮತ್ತು ಹೆಚ್ಚಿನ ಅಪಾಯದ ನೈಜ-ಸಮಯದ ವರ್ಗೀಕರಣಗಳು.',
+              'FinShield इंजन का उपयोग करके सुरक्षित, संदिग्ध और उच्च जोखिम का रीयल-टाइम वर्गीकरण।'
+            )}
             icon={<ShieldAlert className="h-5 w-5" />}
             glow="cyan"
           >
@@ -1195,7 +1320,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                           : 'bg-slate-900/80 text-slate-400 border border-slate-800 hover:text-white'
                       }`}
                     >
-                      {ch === 'all' ? 'All Channels' : CHANNEL_META[ch].shortLabel}
+                      {ch === 'all' ? L('All Channels', 'ಎಲ್ಲಾ ಚಾನಲ್‌ಗಳು', 'सभी चैनल') : localizedChannelMeta[ch].shortLabel}
                     </button>
                   )
                 )}
@@ -1213,7 +1338,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                         : 'bg-slate-900/80 text-slate-400 border border-slate-800 hover:text-white'
                     }`}
                   >
-                    {tier === 'all' ? 'All Risk Tiers' : tier}
+                    {tier === 'all' ? L('All Risk Tiers', 'ಎಲ್ಲಾ ಅಪಾಯ ಮಟ್ಟಗಳು', 'सभी जोखिम स्तर') : localizeClassification(tier)}
                   </button>
                 ))}
               </div>
@@ -1222,16 +1347,20 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
             {filteredEvents.length === 0 ? (
               <div className="py-12 px-4 text-center space-y-2 rounded-xl border border-dashed border-slate-800 bg-slate-950/40">
                 <ShieldCheck className="h-9 w-9 text-cyan-400/70 mx-auto" />
-                <div className="text-sm font-bold text-white">No screened events recorded yet</div>
+                <div className="text-sm font-bold text-white">{t('realTime.noEvents')}</div>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
-                  Connect Gmail to scan your inbox now, or pair your Android Companion / Chrome
-                  Extension to stream real-time SMS, WhatsApp, UPI, and URL detections here.
+                  {L(
+                    'Connect Gmail to scan your inbox now, or pair your Android Companion / Chrome Extension to stream real-time SMS, WhatsApp, UPI, and URL detections here.',
+                    'ನಿಮ್ಮ ಇನ್‌ಬಾಕ್ಸ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಲು Gmail ಸಂಪರ್ಕಿಸಿ, ಅಥವಾ ನೈಜ-ಸಮಯದ SMS, WhatsApp, UPI ಮತ್ತು URL ಪತ್ತೆಗಾಗಿ ನಿಮ್ಮ Android ಕಂಪ್ಯಾನಿಯನ್ / Chrome ವಿಸ್ತರಣೆಯನ್ನು ಜೋಡಿಸಿ.',
+                    'अपना इनबॉक्स स्कैन करने के लिए Gmail जोड़ें, या रीयल-टाइम SMS, WhatsApp, UPI और URL पहचान के लिए Android कम्पैनियन / Chrome एक्सटेंशन पेयर करें।'
+                  )}
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
                 {filteredEvents.map((evt) => {
                   const meta = CHANNEL_META[evt.channel];
+                  const locMeta = localizedChannelMeta[evt.channel];
                   const ChannelIcon = meta.icon;
                   const alreadyEscalated = Boolean(escalatedEventIds[evt.id]);
 
@@ -1245,7 +1374,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-cyan-300">
                               <ChannelIcon className="h-3 w-3" />
-                              <span>{meta.shortLabel}</span>
+                              <span>{locMeta.shortLabel}</span>
                             </span>
                             <span className="text-xs font-mono text-slate-400 truncate max-w-xs">
                               {evt.senderOrSource}
@@ -1257,9 +1386,9 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          {renderClassificationBadge(evt.classification, evt.riskScore)}
+                          {renderClassificationBadge(evt.classification, evt.riskScore, localizeClassification(evt.classification))}
                           <span className="text-[11px] font-mono text-slate-400">
-                            {formatTimestamp(evt.detectedAt)}
+                            {formatTimestamp(evt.detectedAt, neverLabel, dateLocale)}
                           </span>
                         </div>
                       </div>
@@ -1270,11 +1399,11 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
 
                       <div className="text-xs text-slate-300 space-y-1">
                         <div>
-                          <span className="font-semibold text-slate-200">Assessment: </span>
+                          <span className="font-semibold text-slate-200">{L('Assessment:', 'ಮೌಲ್ಯಮಾಪನ:', 'मूल्यांकन:')} </span>
                           {evt.explanation}
                         </div>
                         <div>
-                          <span className="font-semibold text-cyan-300">Guidance: </span>
+                          <span className="font-semibold text-cyan-300">{L('Guidance:', 'ಮಾರ್ಗದರ್ಶನ:', 'मार्गदर्शन:')} </span>
                           {evt.recommendedAction}
                         </div>
                       </div>
@@ -1303,8 +1432,8 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                             <ShieldAlert className="h-3.5 w-3.5" />
                             <span>
                               {alreadyEscalated
-                                ? 'Saved to Incident Center'
-                                : 'Escalate to Incident Center'}
+                                ? L('Saved to Incident Center', 'ಘಟನೆ ಕೇಂದ್ರದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ', 'घटना केंद्र में सहेजा गया')
+                                : L('Escalate to Incident Center', 'ಘಟನೆ ಕೇಂದ್ರಕ್ಕೆ ರವಾನಿಸಿ', 'घटना केंद्र में भेजें')}
                             </span>
                           </button>
                         )}
@@ -1313,13 +1442,17 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                           type="button"
                           onClick={() =>
                             onNavigateToCopilot(
-                              `Explain this ${CHANNEL_META[evt.channel].shortLabel} alert (${evt.classification}, score ${evt.riskScore}/100) from "${evt.senderOrSource}": ${evt.subjectOrTarget} — ${evt.contentSnippet}`
+                              L(
+                                `Explain this ${locMeta.shortLabel} alert (${localizeClassification(evt.classification)}, score ${evt.riskScore}/100) from "${evt.senderOrSource}": ${evt.subjectOrTarget} — ${evt.contentSnippet}`,
+                                `"${evt.senderOrSource}" ನಿಂದ ಬಂದ ಈ ${locMeta.shortLabel} ಎಚ್ಚರಿಕೆಯನ್ನು (${localizeClassification(evt.classification)}, ಸ್ಕೋರ್ ${evt.riskScore}/100) ವಿವರಿಸಿ: ${evt.subjectOrTarget} — ${evt.contentSnippet}`,
+                                `"${evt.senderOrSource}" से प्राप्त इस ${locMeta.shortLabel} अलर्ट (${localizeClassification(evt.classification)}, स्कोर ${evt.riskScore}/100) की व्याख्या करें: ${evt.subjectOrTarget} — ${evt.contentSnippet}`
+                              )
                             )
                           }
                           className="inline-flex items-center gap-1.5 rounded-lg border border-purple-500/35 bg-purple-500/10 px-3 py-1.5 text-xs font-semibold text-purple-200 hover:bg-purple-500/20 transition-colors cursor-pointer"
                         >
                           <BotMessageSquare className="h-3.5 w-3.5" />
-                          <span>Ask Safety Copilot</span>
+                          <span>{L('Ask Safety Copilot', 'ಸುರಕ್ಷತಾ ಸಹಾಯಕವನ್ನು ಕೇಳಿ', 'सुरक्षा सहायक से पूछें')}</span>
                         </button>
                       </div>
                     </div>
@@ -1333,8 +1466,8 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
         {/* Instant Security Notification History */}
         <div className="xl:col-span-4">
           <HolographicPanel
-            title="Security Notification History"
-            subtitle="Instant alerts generated for Suspicious and High Risk activity."
+            title={t('realTime.notificationsTitle')}
+            subtitle={L('Instant alerts generated for Suspicious and High Risk activity.', 'ಅನುಮಾನಾಸ್ಪದ ಮತ್ತು ಹೆಚ್ಚಿನ ಅಪಾಯದ ಚಟುವಟಿಕೆಗೆ ರಚಿಸಲಾದ ತಕ್ಷಣದ ಎಚ್ಚರಿಕೆಗಳು.', 'संदिग्ध और उच्च जोखिम गतिविधि के लिए उत्पन्न तत्काल अलर्ट।')}
             icon={<Bell className="h-5 w-5" />}
             glow="amber"
             headerAction={
@@ -1345,7 +1478,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                   disabled={busyAction === 'ack-all'}
                   className="text-xs font-semibold text-cyan-300 hover:text-cyan-200 cursor-pointer"
                 >
-                  Mark all read
+                  {t('realTime.acknowledgeAll')}
                 </button>
               ) : undefined
             }
@@ -1353,10 +1486,13 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
             {!dashboard?.notifications.length ? (
               <div className="py-10 px-4 text-center space-y-2 rounded-xl border border-dashed border-slate-800 bg-slate-950/40">
                 <CheckCircle2 className="h-8 w-8 text-emerald-400/70 mx-auto" />
-                <div className="text-sm font-semibold text-white">No security alerts yet</div>
+                <div className="text-sm font-semibold text-white">{t('realTime.noNotifications')}</div>
                 <p className="text-xs text-slate-400">
-                  Suspicious or High Risk detections automatically appear here with instant alert
-                  logs.
+                  {L(
+                    'Suspicious or High Risk detections automatically appear here with instant alert logs.',
+                    'ಅನುಮಾನಾಸ್ಪದ ಅಥವಾ ಹೆಚ್ಚಿನ ಅಪಾಯದ ಪತ್ತೆಗಳು ತಕ್ಷಣದ ಎಚ್ಚರಿಕೆ ಲಾಗ್‌ಗಳೊಂದಿಗೆ ಇಲ್ಲಿ ಕಾಣಿಸಿಕೊಳ್ಳುತ್ತವೆ.',
+                    'संदिग्ध या उच्च जोखिम पहचान तत्काल अलर्ट लॉग के साथ स्वचालित रूप से यहाँ दिखाई देती हैं।'
+                  )}
                 </p>
               </div>
             ) : (
@@ -1372,7 +1508,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="text-xs font-bold text-white leading-snug">{notif.title}</div>
-                      {renderClassificationBadge(notif.classification)}
+                      {renderClassificationBadge(notif.classification, undefined, localizeClassification(notif.classification))}
                     </div>
 
                     <p className="text-xs text-slate-300 leading-relaxed break-words">
@@ -1380,14 +1516,14 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                     </p>
 
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-1">
-                      <span className="font-mono">{formatTimestamp(notif.createdAt)}</span>
+                      <span className="font-mono">{formatTimestamp(notif.createdAt, neverLabel, dateLocale)}</span>
                       {!notif.read && (
                         <button
                           type="button"
                           onClick={() => handleAckNotifications(notif.id)}
                           className="text-cyan-300 hover:text-cyan-200 font-semibold cursor-pointer"
                         >
-                          Acknowledge
+                          {L('Acknowledge', 'ದೃಢೀಕರಿಸಿ', 'पुष्टि करें')}
                         </button>
                       )}
                     </div>
@@ -1405,7 +1541,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Companion Integration Setup"
+          aria-label={L('Companion Integration Setup', 'ಕಂಪ್ಯಾನಿಯನ್ ಏಕೀಕರಣ ಸೆಟಪ್', 'कम्पैनियन एकीकरण सेटअप')}
         >
           <div className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-2xl border border-cyan-500/35 bg-[#09122a] shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
@@ -1420,11 +1556,15 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                 <div>
                   <h3 className="text-base sm:text-lg font-bold text-white">
                     {pairingTarget === 'android'
-                      ? 'Android Companion App Integration'
-                      : 'Chrome Browser Extension Integration'}
+                      ? L('Android Companion App Integration', 'Android ಕಂಪ್ಯಾನಿಯನ್ ಆ್ಯಪ್ ಏಕೀಕರಣ', 'Android कम्पैनियन ऐप एकीकरण')
+                      : L('Chrome Browser Extension Integration', 'Chrome ಬ್ರೌಸರ್ ವಿಸ್ತರಣೆ ಏಕೀಕರಣ', 'Chrome ब्राउज़र एक्सटेंशन एकीकरण')}
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Authenticated companion bridge · Zero PIN/OTP/Password collection
+                    {L(
+                      'Authenticated companion bridge · Zero PIN/OTP/Password collection',
+                      'ದೃಢೀಕೃತ ಕಂಪ್ಯಾನಿಯನ್ ಸೇತುವೆ · PIN/OTP/ಪಾಸ್‌ವರ್ಡ್ ಸಂಗ್ರಹವಿಲ್ಲ',
+                      'प्रमाणित कम्पैनियन ब्रिज · कोई PIN/OTP/पासवर्ड संग्रह नहीं'
+                    )}
                   </p>
                 </div>
               </div>
@@ -1432,7 +1572,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
               <button
                 type="button"
                 onClick={() => setPairingTarget(null)}
-                aria-label="Close pairing dialog"
+                aria-label={t('common.close')}
                 className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
@@ -1443,24 +1583,23 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
               <div className="rounded-xl border border-cyan-500/25 bg-cyan-950/25 p-3.5 text-xs text-slate-200 space-y-1.5">
                 <div className="font-bold text-cyan-300 flex items-center gap-1.5">
                   <Lock className="h-3.5 w-3.5" />
-                  <span>Explicit Permission & Privacy Scope</span>
+                  <span>{L('Explicit Permission & Privacy Scope', 'ಸ್ಪಷ್ಟ ಅನುಮತಿ ಮತ್ತು ಗೌಪ್ಯತೆ ವ್ಯಾಪ್ತಿ', 'स्पष्ट अनुमति और गोपनीयता क्षेत्र')}</span>
                 </div>
                 {pairingTarget === 'android' ? (
                   <p className="text-slate-300 leading-relaxed">
-                    The native Android companion listens only to opt-in SMS / WhatsApp notification
-                    previews and UPI payment alerts via Android{' '}
-                    <span className="font-mono text-cyan-300">NotificationListenerService</span>.
-                    Payloads containing OTPs, UPI PINs, CVVs, or banking passwords are rejected by
-                    the server. Status remains <strong>Not Connected</strong> until your app sends a
-                    valid heartbeat.
+                    {L(
+                      'The native Android companion listens only to opt-in SMS / WhatsApp notification previews and UPI payment alerts via NotificationListenerService. Payloads containing OTPs, UPI PINs, CVVs, or banking passwords are rejected by the server. Status remains Not Connected until your app sends a valid heartbeat.',
+                      'ಸ್ಥಳೀಯ Android ಕಂಪ್ಯಾನಿಯನ್ ಕೇವಲ ಆಯ್ಕೆಮಾಡಿದ SMS / WhatsApp ಅಧಿಸೂಚನೆಗಳು ಮತ್ತು UPI ಪಾವತಿ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಮಾತ್ರ ಕೇಳುತ್ತದೆ. OTP, UPI PIN, CVV ಅಥವಾ ಬ್ಯಾಂಕ್ ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಹೊಂದಿರುವ ಸಂದೇಶಗಳನ್ನು ಸರ್ವರ್ ತಿರಸ್ಕರಿಸುತ್ತದೆ.',
+                      'नेटिव Android कम्पैनियन केवल ऑप्ट-इन SMS / WhatsApp नोटिफिकेशन प्रीव्यू और UPI भुगतान अलर्ट सुनता है। OTP, UPI PIN, CVV या बैंकिंग पासवर्ड वाले पेलोड सर्वर द्वारा अस्वीकार किए जाते हैं।'
+                    )}
                   </p>
                 ) : (
                   <p className="text-slate-300 leading-relaxed">
-                    The Chrome Manifest V3 extension screens visited{' '}
-                    <span className="font-mono text-cyan-300">http(s)://</span> tab URLs against
-                    FinShield&apos;s URL phishing engine. It never reads page passwords, cookies, or
-                    form inputs. Status remains <strong>Not Connected</strong> until the extension
-                    connects.
+                    {L(
+                      "The Chrome Manifest V3 extension screens visited http(s):// tab URLs against FinShield's URL phishing engine. It never reads page passwords, cookies, or form inputs. Status remains Not Connected until the extension connects.",
+                      'Chrome Manifest V3 ವಿಸ್ತರಣೆಯು ಭೇಟಿ ನೀಡಿದ http(s):// ಟ್ಯಾಬ್ URLಗಳನ್ನು FinShield ಫಿಶಿಂಗ್ ಎಂಜಿನ್‌ನೊಂದಿಗೆ ಪರಿಶೀಲಿಸುತ್ತದೆ. ಇದು ಪಾಸ್‌ವರ್ಡ್‌ಗಳು, ಕುಕೀಗಳು ಅಥವಾ ಫಾರ್ಮ್ ಇನ್‌ಪುಟ್‌ಗಳನ್ನು ಓದುವುದಿಲ್ಲ.',
+                      'Chrome Manifest V3 एक्सटेंशन देखे गए http(s):// टैब URL को FinShield के फ़िशिंग इंजन से जांचता है। यह पेज के पासवर्ड, कुकीज़ या फ़ॉर्म इनपुट कभी नहीं पढ़ता।'
+                    )}
                   </p>
                 )}
               </div>
@@ -1473,9 +1612,17 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                   className="mt-0.5 h-4 w-4 rounded border-slate-600 accent-cyan-500"
                 />
                 <span className="text-xs text-slate-300 leading-relaxed">
-                  I explicitly consent to pairing my{' '}
-                  {pairingTarget === 'android' ? 'Android companion app' : 'Chrome browser extension'}{' '}
-                  with FinShield Real-Time Protection and understand I can revoke this key anytime.
+                  {pairingTarget === 'android'
+                    ? L(
+                        'I explicitly consent to pairing my Android companion app with FinShield Real-Time Protection and understand I can revoke this key anytime.',
+                        'ನನ್ನ Android ಕಂಪ್ಯಾನಿಯನ್ ಆ್ಯಪ್ ಅನ್ನು FinShield ನೈಜ-ಸಮಯದ ರಕ್ಷಣೆಯೊಂದಿಗೆ ಜೋಡಿಸಲು ನಾನು ಸ್ಪಷ್ಟ ಸಮ್ಮತಿ ನೀಡುತ್ತೇನೆ ಮತ್ತು ಈ ಕೀಯನ್ನು ಯಾವಾಗ ಬೇಕಾದರೂ ಹಿಂಪಡೆಯಬಹುದು ಎಂದು ಅರ್ಥಮಾಡಿಕೊಂಡಿದ್ದೇನೆ.',
+                        'मैं अपने Android कम्पैनियन ऐप को FinShield रीयल-टाइम सुरक्षा के साथ पेयर करने की स्पष्ट सहमति देता हूँ और समझता हूँ कि मैं इस कुंजी को कभी भी रद्द कर सकता हूँ।'
+                      )
+                    : L(
+                        'I explicitly consent to pairing my Chrome browser extension with FinShield Real-Time Protection and understand I can revoke this key anytime.',
+                        'ನನ್ನ Chrome ಬ್ರೌಸರ್ ವಿಸ್ತರಣೆಯನ್ನು FinShield ನೈಜ-ಸಮಯದ ರಕ್ಷಣೆಯೊಂದಿಗೆ ಜೋಡಿಸಲು ನಾನು ಸ್ಪಷ್ಟ ಸಮ್ಮತಿ ನೀಡುತ್ತೇನೆ ಮತ್ತು ಈ ಕೀಯನ್ನು ಯಾವಾಗ ಬೇಕಾದರೂ ಹಿಂಪಡೆಯಬಹುದು ಎಂದು ಅರ್ಥಮಾಡಿಕೊಂಡಿದ್ದೇನೆ.',
+                        'मैं अपने Chrome ब्राउज़र एक्सटेंशन को FinShield रीयल-टाइम सुरक्षा के साथ पेयर करने की स्पष्ट सहमति देता हूँ और समझता हूँ कि मैं इस कुंजी को कभी भी रद्द कर सकता हूँ।'
+                      )}
                 </span>
               </label>
 
@@ -1489,8 +1636,8 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                   icon={<KeyRound className="h-3.5 w-3.5" />}
                 >
                   {generatedPairingToken
-                    ? 'Regenerate Pairing Key'
-                    : 'Generate Companion Pairing Key'}
+                    ? L('Regenerate Pairing Key', 'ಜೋಡಣೆ ಕೀ ಮರುರಚಿಸಿ', 'पेयरिंग कुंजी पुनः उत्पन्न करें')
+                    : L('Generate Companion Pairing Key', 'ಕಂಪ್ಯಾನಿಯನ್ ಜೋಡಣೆ ಕೀ ರಚಿಸಿ', 'कम्पैनियन पेयरिंग कुंजी बनाएं')}
                 </ThreeDButton>
               </div>
 
@@ -1498,7 +1645,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                 <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-3.5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-emerald-300">
-                      One-Time Pairing Token (Store securely in companion app)
+                      {L('One-Time Pairing Token (Store securely in companion app)', 'ಒಮ್ಮೆ ಬಳಸುವ ಜೋಡಣೆ ಟೋಕನ್ (ಸುರಕ್ಷಿತವಾಗಿ ಉಳಿಸಿ)', 'वन-टाइम पेयरिंग टोकन (कम्पैनियन ऐप में सुरक्षित रखें)')}
                     </span>
                     <button
                       type="button"
@@ -1508,12 +1655,12 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                       {copiedKey === 'token' ? (
                         <>
                           <Check className="h-3 w-3" />
-                          <span>Copied</span>
+                          <span>{t('common.copied')}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="h-3 w-3" />
-                          <span>Copy Token</span>
+                          <span>{L('Copy Token', 'ಟೋಕನ್ ನಕಲಿಸಿ', 'टोकन कॉपी करें')}</span>
                         </>
                       )}
                     </button>
@@ -1528,8 +1675,8 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-200">
                     {pairingTarget === 'android'
-                      ? 'Android Companion API Integration Spec'
-                      : 'Chrome Manifest V3 Extension Bridge Snippet'}
+                      ? L('Android Companion API Integration Spec', 'Android ಕಂಪ್ಯಾನಿಯನ್ API ಏಕೀಕರಣ ವಿವರ', 'Android कम्पैनियन API एकीकरण विवरण')
+                      : L('Chrome Manifest V3 Extension Bridge Snippet', 'Chrome Manifest V3 ವಿಸ್ತರಣೆ ಕೋಡ್', 'Chrome Manifest V3 एक्सटेंशन स्निपेट')}
                   </span>
                   <button
                     type="button"
@@ -1546,12 +1693,12 @@ chrome.tabs.onUpdated.addListener(async (_tabId, changeInfo, tab) => {
                     {copiedKey === 'snippet' ? (
                       <>
                         <Check className="h-3 w-3 text-emerald-400" />
-                        <span>Copied</span>
+                        <span>{t('common.copied')}</span>
                       </>
                     ) : (
                       <>
                         <Copy className="h-3 w-3" />
-                        <span>Copy Snippet</span>
+                        <span>{L('Copy Snippet', 'ಕೋಡ್ ನಕಲಿಸಿ', 'स्निपेट कॉपी करें')}</span>
                       </>
                     )}
                   </button>

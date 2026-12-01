@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, Square, RefreshCw, Upload, X } from 'lucide-react';
 import { transcribeAudio } from '../../services/api';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { getLanguageMeta } from '../../i18n/types';
 
 export type VoiceInputPhase = 'idle' | 'requesting' | 'listening' | 'processing' | 'error';
 
@@ -176,11 +178,16 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
   onError,
   onStatusChange,
   disabled = false,
-  label = 'Voice Input',
+  label,
   allowFileUpload = false,
   preferSpeechRecognition = true,
   variant = 'cyan',
 }) => {
+  const { language, t } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+  const resolvedLabel = label || t('common.voiceDictation');
+
   const [phase, setPhase] = useState<VoiceInputPhase>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
@@ -386,8 +393,7 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
       rec.continuous = true;
       rec.interimResults = true;
       rec.maxAlternatives = 1;
-      rec.lang =
-        (typeof navigator !== 'undefined' && navigator.language) || 'en-IN';
+      rec.lang = getLanguageMeta(language).speechLocale;
 
       finalTranscriptRef.current = '';
       interimTranscriptRef.current = '';
@@ -397,7 +403,13 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
 
       rec.onstart = () => {
         setElapsedSeconds(0);
-        emitStatus('listening', { message: 'Listening... Speak your question clearly.' });
+        emitStatus('listening', {
+          message: L(
+            'Listening... Speak clearly.',
+            'ಆಲಿಸಲಾಗುತ್ತಿದೆ... ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ.',
+            'सुन रहा है... स्पष्ट बोलें।'
+          ),
+        });
         timerRef.current = window.setInterval(() => {
           setElapsedSeconds((prev) => {
             if (prev + 1 >= 90) {
@@ -676,18 +688,20 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
             type="button"
             onClick={stopListening}
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-rose-500/60 bg-rose-950/80 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-rose-100 hover:bg-rose-900/80 transition-colors cursor-pointer"
-            title="Stop listening and place recognized text into input"
+            title={t('common.stopListening')}
           >
             <span className="h-2.5 w-2.5 rounded-full bg-rose-400 animate-pulse" />
             <Square className="h-3.5 w-3.5 fill-rose-400 text-rose-400" />
-            <span>Stop ({formatDuration(elapsedSeconds)})</span>
+            <span>
+              {L('Stop', 'ನಿಲ್ಲಿಸಿ', 'रोकें')} ({formatDuration(elapsedSeconds)})
+            </span>
           </button>
 
           <button
             type="button"
             onClick={cancelListening}
-            aria-label="Cancel voice input"
-            title="Cancel listening without adding text"
+            aria-label={t('common.cancel')}
+            title={t('common.cancel')}
             className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900/90 p-2.5 text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
@@ -699,22 +713,22 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
           onClick={() => void startListening()}
           disabled={disabled || isBusy}
           className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${idleButtonClasses}`}
-          title="Speak your question using browser speech recognition"
+          title={resolvedLabel}
         >
           {phase === 'processing' ? (
             <>
               <RefreshCw className="h-4 w-4 animate-spin" />
-              <span>Processing...</span>
+              <span>{L('Processing...', 'ಪ್ರಕ್ರಿಯೆಗೊಳಿಸಲಾಗುತ್ತಿದೆ...', 'प्रोसेस हो रहा है...')}</span>
             </>
           ) : phase === 'requesting' ? (
             <>
               <RefreshCw className="h-4 w-4 animate-spin" />
-              <span>Mic Access...</span>
+              <span>{L('Mic Access...', 'ಮೈಕ್ ಅನುಮತಿ...', 'माइक अनुमति...')}</span>
             </>
           ) : (
             <>
               <Mic className="h-4 w-4" />
-              <span>{label}</span>
+              <span>{resolvedLabel}</span>
             </>
           )}
         </button>
@@ -733,12 +747,12 @@ export const AudioTranscribeButton: React.FC<AudioTranscribeButtonProps> = ({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={disabled || isBusy}
-            aria-label="Upload audio clip to transcribe"
+            aria-label={L('Upload audio clip to transcribe', 'ಆಡಿಯೋ ಕ್ಲಿಪ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', 'ऑडियो क्लिप अपलोड करें')}
             className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            title="Upload an audio clip or voicemail to transcribe"
+            title={L('Upload audio clip', 'ಆಡಿಯೋ ಕ್ಲಿಪ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', 'ऑडियो क्लिप अपलोड करें')}
           >
             <Upload className="h-4 w-4 shrink-0" />
-            <span className="hidden sm:inline">Audio Clip</span>
+            <span className="hidden sm:inline">{L('Audio Clip', 'ಆಡಿಯೋ ಕ್ಲಿಪ್', 'ऑडियो क्लिप')}</span>
           </button>
         </>
       )}

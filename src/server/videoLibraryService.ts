@@ -302,9 +302,9 @@ const BLOCKED_ENTERTAINMENT_PATTERNS: RegExp[] = [
 
 const CYBER_POSITIVE_PATTERNS: RegExp[] = [
   /\b(scam|scams|scammer|fraud|frauds|phishing|smishing|vishing|cybercrime|cyber\s*crime|cybersecurity|cyber\s*security|cyber\s*safety|online safety|digital safety)\b/i,
-  /\b(upi|qr code|otp|kyc|banking fraud|identity theft|deepfake|voice clone|ai scam|malware|spyware|ransomware|apk|sim swap)\b/i,
-  /\b(cyberbullying|cyber bullying|cyber abuse|harassment|sextortion|doxxing|digital arrest|money mule|investment scam|job scam|shopping scam|fake store|fake website)\b/i,
-  /\b(rbi|reserve bank|cisa|ftc|cyberdost|i4c|cert-in|ncsc|1930|cybercrime\.gov\.in)\b/i,
+  /\b(upi|qr code|otp|kyc|banking fraud|loan app|instant loan|lottery|prize|identity theft|deepfake|voice clone|ai scam|malware|spyware|ransomware|apk|sim swap|sim box)\b/i,
+  /\b(cyberbullying|cyber bullying|cyber abuse|harassment|sextortion|doxxing|digital arrest|money mule|investment scam|trading scam|job scam|prepaid task|payment screenshot|impersonation|fake police|fake website|fake ad|fake app)\b/i,
+  /\b(rbi|reserve bank|cisa|ftc|cyberdost|cybersafelive|i4c|cert-in|ncsc|npci|upi chalega|knowitallwithupi|1930|cybercrime\.gov\.in|it act)\b/i,
 ];
 
 const TRUSTED_CYBER_CHANNELS = new Set([
@@ -312,9 +312,12 @@ const TRUSTED_CYBER_CHANNELS = new Set([
   'cisa',
   'ftcvideos',
   'cyberdost i4c',
+  'cyberdost',
+  'i4c',
+  'upi chalega',
+  'npci',
   'ncsc',
   'cert-in',
-  'npci',
   'google india',
   'kaspersky',
   'malwarebytes',

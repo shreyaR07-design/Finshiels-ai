@@ -17,50 +17,56 @@ import { AiStatusInfo, CopilotMessage } from '../../types';
 import { HolographicPanel } from '../3d/HolographicPanel';
 import { ThreeDButton } from '../3d/ThreeDButton';
 import { AudioTranscribeButton, VoiceStatusState } from '../common/AudioTranscribeButton';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface SafetyCopilotModuleProps {
   initialPrompt?: string;
   aiStatus?: AiStatusInfo;
 }
 
-const DEFAULT_MESSAGES: CopilotMessage[] = [
-  {
-    id: 'msg-1',
-    role: 'assistant',
-    content:
-      "Hello! I am your FinShield Financial Safety Copilot. Ask me any natural-language question about UPI fraud, phishing links, suspicious SMS/WhatsApp messages, fake websites, OTP scams, transaction safety, or account security—and you can also ask follow-up questions.\n\n*Important Notice: I am an educational security assistant, not a bank or law enforcement authority. Never share confidential OTPs, UPI PINs, CVVs, or passwords.* How can I assist your security today?",
-    timestamp: 'Just now',
-    aiPowered: false,
-    analysisMode: 'rule-based',
-    modelName: 'Rule-Based Safety Engine',
-  },
-];
-
-const SUGGESTED_QUESTIONS = [
-  'What should I do if I accidentally clicked a phishing link?',
-  'Someone on OLX asked me to scan a QR code to receive payment. Is it safe?',
-  'I accidentally shared an OTP on a call—what should I do right now?',
-  'How can I tell if an online shopping or bank website is fake?',
-  'How do I report an unauthorized UPI transaction to 1930?',
-];
-
 export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
   initialPrompt,
   aiStatus,
 }) => {
+  const { language, t } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+
+  const welcomeMessage: CopilotMessage = {
+    id: 'msg-1',
+    role: 'assistant',
+    content: t('copilot.welcome'),
+    timestamp: t('common.justNow'),
+    aiPowered: false,
+    analysisMode: 'rule-based',
+    modelName: L('Rule-Based Safety Engine', 'ನಿಯಮ-ಆಧಾರಿತ ಸುರಕ್ಷತಾ ಎಂಜಿನ್', 'नियम-आधारित सुरक्षा इंजन'),
+  };
+
+  const suggestedQuestions = [
+    t('copilot.prompt1'),
+    t('copilot.prompt2'),
+    t('copilot.prompt3'),
+    t('copilot.prompt4'),
+    L(
+      'How can I tell if an online shopping or bank website is fake?',
+      'ಆನ್‌ಲೈನ್ ಶಾಪಿಂಗ್ ಅಥವಾ ಬ್ಯಾಂಕ್ ವೆಬ್‌ಸೈಟ್ ನಕಲಿಯೇ ಎಂದು ನಾನು ಹೇಗೆ ತಿಳಿಯುವುದು?',
+      'मैं कैसे पहचानूं कि कोई ऑनलाइन शॉपिंग या बैंक वेबसाइट नकली है?'
+    ),
+  ];
+
   const [messages, setMessages] = useState<CopilotMessage[]>(() => {
     if (initialPrompt) {
       return [
-        ...DEFAULT_MESSAGES,
+        welcomeMessage,
         {
           id: 'init-user',
           role: 'user',
-          content: `I analyzed this message:\n"${initialPrompt}"\nCan you give me deeper defense instructions on what to do next?`,
-          timestamp: 'Just now',
+          content: initialPrompt,
+          timestamp: t('common.justNow'),
         },
       ];
     }
-    return DEFAULT_MESSAGES;
+    return [welcomeMessage];
   });
 
   const [input, setInput] = useState('');
@@ -123,7 +129,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
         id: 'init-user',
         role: 'user',
         content: queryText,
-        timestamp: 'Just now',
+        timestamp: t('common.justNow'),
       },
     ]);
   };
@@ -156,7 +162,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
 
   const handleResetChat = () => {
     if (loading) return;
-    setMessages(DEFAULT_MESSAGES);
+    setMessages([welcomeMessage]);
     setApiError(null);
     setVoiceError(null);
   };
@@ -172,10 +178,10 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
         <div className="min-w-0">
           <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
             <BotMessageSquare className="h-6 w-6 sm:h-7 sm:w-7 text-purple-400 shrink-0 mt-0.5 sm:mt-0" />
-            <span>AI Financial Safety Copilot</span>
+            <span>{t('copilot.title')}</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
-            Ask natural-language questions and follow-ups on UPI fraud, phishing, fake websites, OTP scams, and account security.
+            {t('copilot.subtitle')}
           </p>
         </div>
 
@@ -193,7 +199,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
             ) : (
               <ShieldCheck className="h-4 w-4 text-cyan-400" />
             )}
-            {aiStatus?.aiAvailable ? aiStatus.model : 'Rule-Based Fallback Mode'}
+            {aiStatus?.aiAvailable ? aiStatus.model : t('common.ruleBased')}
           </span>
 
           <button
@@ -201,10 +207,10 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
             onClick={handleResetChat}
             disabled={loading}
             className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-            title="Start a new Copilot conversation"
+            title={L('New Chat', 'ಹೊಸ ಚಾಟ್', 'नई चैट')}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>New Chat</span>
+            <span>{L('New Chat', 'ಹೊಸ ಚಾಟ್', 'नई चैट')}</span>
           </button>
         </div>
       </div>
@@ -218,11 +224,18 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
           <Info className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
           <div className="space-y-0.5">
             <div className="font-semibold text-amber-200">
-              External AI service is currently unavailable — Rule-Based Safety Engine active
+              {L(
+                'Rule-Based Safety Engine Active',
+                'ನಿಯಮ-ಆಧಾರಿತ ಸುರಕ್ಷತಾ ಎಂಜಿನ್ ಸಕ್ರಿಯವಾಗಿದೆ',
+                'नियम-आधारित सुरक्षा इंजन सक्रिय है'
+              )}
             </div>
             <p className="text-xs text-amber-200/80 leading-relaxed">
-              {aiStatus.reason ||
-                'No live LLM API key is active on the server. Responses are clearly labeled as Rule-Based Fallback guidance rather than AI-generated output.'}
+              {L(
+                'Structured local fraud response guidance is active right now.',
+                'ಸ್ಥಳೀಯ ವಂಚನೆ ರಕ್ಷಣಾ ಮಾರ್ಗದರ್ಶನ ಈಗ ಸಕ್ರಿಯವಾಗಿದೆ.',
+                'स्थानीय धोखाधड़ी सुरक्षा मार्गदर्शन अभी सक्रिय है।'
+              )}
             </p>
           </div>
         </div>
@@ -232,10 +245,10 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
       <div>
         <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-300 mb-3 flex items-center gap-2">
           <Lightbulb className="h-4 w-4 text-cyan-400" />
-          <span>Quick Inquiries (or type/speak any question below):</span>
+          <span>{t('copilot.quickPrompts')}</span>
         </label>
         <div className="flex flex-wrap gap-2.5">
-          {SUGGESTED_QUESTIONS.map((q, idx) => (
+          {suggestedQuestions.map((q, idx) => (
             <button
               key={idx}
               type="button"
@@ -250,8 +263,8 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
 
       {/* Chat Workspace */}
       <HolographicPanel
-        title="Interactive Safety Consultation Chamber"
-        subtitle="Context-aware conversational financial fraud guidance"
+        title={t('copilot.title')}
+        subtitle={t('copilot.subtitle')}
         icon={<BotMessageSquare className="h-5 w-5 text-purple-400" />}
         glow="purple"
       >
@@ -261,6 +274,8 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
             {messages.map((m) => {
               const isAssistant = m.role === 'assistant';
               const isRuleBased = isAssistant && !m.aiPowered;
+              const displayContent = m.id === 'msg-1' ? t('copilot.welcome') : m.content;
+              const displayTimestamp = m.id === 'msg-1' ? t('common.justNow') : m.timestamp;
               return (
                 <div
                   key={m.id}
@@ -283,10 +298,10 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                         : 'bg-gradient-to-r from-cyan-950 to-blue-950 text-cyan-100 border border-cyan-500/40'
                     }`}
                   >
-                    <div className="whitespace-pre-wrap font-sans [overflow-wrap:anywhere]">{m.content}</div>
+                    <div className="whitespace-pre-wrap font-sans [overflow-wrap:anywhere]">{displayContent}</div>
 
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-mono">
-                      <span>{m.timestamp}</span>
+                      <span>{displayTimestamp}</span>
                       {isAssistant && (
                         <span
                           title={m.fallbackReason || undefined}
@@ -303,8 +318,8 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                           )}
                           <span>
                             {isRuleBased
-                              ? `Rule-Based Fallback · ${m.modelName || 'FinShield Engine'}`
-                              : m.modelName || 'AI Model'}
+                              ? `${t('common.ruleBased')} · FinShield`
+                              : m.modelName || t('common.aiPowered')}
                           </span>
                         </span>
                       )}
@@ -322,11 +337,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                 <div className="rounded-2xl bg-slate-900/90 p-4 border border-slate-800 text-sm text-slate-300">
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-purple-400 animate-pulse" />
-                    <span>
-                      {aiStatus?.aiAvailable
-                        ? `Analyzing safety context with ${aiStatus.model}...`
-                        : 'Evaluating question with Rule-Based Safety Engine...'}
-                    </span>
+                    <span>{t('copilot.thinking')}</span>
                   </div>
                 </div>
               </div>
@@ -350,14 +361,14 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                   disabled={loading}
                   className="rounded-lg border border-rose-400/50 bg-rose-900/40 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-800/60 cursor-pointer"
                 >
-                  Retry
+                  {t('common.retry')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setApiError(null)}
                   className="text-xs text-rose-300 hover:text-white cursor-pointer"
                 >
-                  Dismiss
+                  {t('common.close')}
                 </button>
               </div>
             </div>
@@ -375,15 +386,15 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                 <Mic className="h-4 w-4 text-purple-300 animate-pulse shrink-0" />
                 <span>
                   {voiceStatus.phase === 'requesting'
-                    ? 'Requesting microphone permission...'
+                    ? L('Requesting microphone permission...', 'ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ಕೇಳಲಾಗುತ್ತಿದೆ...', 'माइक्रोफ़ोन अनुमति मांगी जा रही है...')
                     : voiceStatus.phase === 'processing'
-                      ? 'Processing recognized speech into input box...'
-                      : voiceStatus.message || 'Listening... Speak your question clearly.'}
+                      ? L('Processing recognized speech...', 'ಧ್ವನಿಯನ್ನು ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಲಾಗುತ್ತಿದೆ...', 'बोली गई आवाज़ को टेक्स्ट में बदला जा रहा है...')
+                      : t('common.listening')}
                 </span>
               </div>
               {voiceStatus.interimText && (
                 <p className="text-xs text-purple-200/80 italic pl-6">
-                  Heard: &ldquo;{voiceStatus.interimText}&rdquo;
+                  &ldquo;{voiceStatus.interimText}&rdquo;
                 </p>
               )}
             </div>
@@ -403,12 +414,12 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                 onClick={() => setVoiceError(null)}
                 className="text-xs text-rose-300 hover:text-white cursor-pointer"
               >
-                Dismiss
+                {t('common.close')}
               </button>
             </div>
           )}
 
-          {/* Input Bar (editable textarea so recognized speech can be reviewed & edited before sending) */}
+          {/* Input Bar */}
           <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row sm:items-end gap-3">
             <textarea
               rows={2}
@@ -423,13 +434,13 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                   void handleSend();
                 }
               }}
-              placeholder="Ask any financial safety question or click Speak to dictate and edit before sending..."
+              placeholder={t('copilot.placeholder')}
               className="w-full sm:flex-1 min-w-0 resize-none rounded-xl border border-slate-700 bg-[#050a17] px-3.5 sm:px-4 py-3 text-base text-slate-100 placeholder-slate-500 focus:border-purple-500 focus:outline-none"
             />
 
             <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto shrink-0">
               <AudioTranscribeButton
-                label="Speak"
+                label={t('common.voiceDictation')}
                 variant="purple"
                 preferSpeechRecognition
                 disabled={loading}
@@ -454,7 +465,7 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
                 className="flex-1 sm:flex-initial min-h-[44px]"
                 icon={<Send className="h-5 w-5" />}
               >
-                Send
+                {t('copilot.send')}
               </ThreeDButton>
             </div>
           </div>
@@ -462,7 +473,11 @@ export const SafetyCopilotModule: React.FC<SafetyCopilotModuleProps> = ({
           <div className="text-xs sm:text-sm text-slate-400 flex items-center gap-2">
             <Info className="h-4 w-4 text-cyan-400 shrink-0" />
             <span>
-              Copilot never asks for OTPs, UPI PINs, or passwords. For active monetary fraud, call <strong>1930</strong> immediately.
+              {L(
+                'Copilot never asks for OTPs, UPI PINs, or passwords. For active monetary fraud, call 1930 immediately.',
+                'ಕಾಪೈಲಟ್ ಎಂದಿಗೂ OTP, UPI PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಕೇಳುವುದಿಲ್ಲ. ಹಣ ಕಳೆದುಕೊಂಡರೆ ತಕ್ಷಣ 1930 ಕ್ಕೆ ಕರೆ ಮಾಡಿ.',
+                'कोपायलट कभी भी OTP, UPI PIN या पासवर्ड नहीं मांगता। वित्तीय धोखाधड़ी होने पर तुरंत 1930 पर कॉल करें।'
+              )}
             </span>
           </div>
         </div>

@@ -2,6 +2,7 @@ package com.finshield.mobile.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,14 +35,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finshield.mobile.R
 import com.finshield.mobile.domain.model.BackendConnectionState
 import com.finshield.mobile.domain.model.FraudAlertRecord
 import com.finshield.mobile.domain.model.FraudAnalysisResult
 import com.finshield.mobile.domain.model.RiskClassification
+import com.finshield.mobile.platform.locale.AppLanguage
 import com.finshield.mobile.ui.theme.HighRiskRose
 import com.finshield.mobile.ui.theme.HighRiskRoseContainer
 import com.finshield.mobile.ui.theme.NavyBorder
@@ -60,6 +64,60 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
+fun LanguageSelectionList(
+    selectedLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppLanguage.entries.forEach { lang ->
+            val selected = lang == selectedLanguage
+            val displayText = when (lang) {
+                AppLanguage.ENGLISH -> stringResource(R.string.lang_english_label)
+                AppLanguage.KANNADA -> stringResource(R.string.lang_kannada_label)
+                AppLanguage.HINDI -> stringResource(R.string.lang_hindi_label)
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelectLanguage(lang) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) ShieldCyan.copy(alpha = 0.16f) else NavySurfaceElevated,
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) ShieldCyan else NavyBorder
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = displayText,
+                            color = if (selected) ShieldCyan else TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            lineHeight = 20.sp
+                        )
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = ShieldCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun RiskBadge(
     classification: RiskClassification,
     score: Int? = null,
@@ -70,6 +128,7 @@ fun RiskBadge(
         RiskClassification.SUSPICIOUS -> SuspiciousAmber to SuspiciousAmberContainer.copy(alpha = 0.45f)
         RiskClassification.HIGH_RISK -> HighRiskRose to HighRiskRoseContainer.copy(alpha = 0.45f)
     }
+    val labelText = stringResource(classification.labelRes)
 
     Surface(
         modifier = modifier,
@@ -89,11 +148,10 @@ fun RiskBadge(
                     .background(fg)
             )
             Text(
-                text = if (score != null) "${classification.label} ($score)" else classification.label,
+                text = if (score != null) "$labelText ($score)" else labelText,
                 color = fg,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -101,10 +159,10 @@ fun RiskBadge(
 
 @Composable
 fun BackendStatusChip(state: BackendConnectionState) {
-    val (color, label) = when (state) {
-        BackendConnectionState.CONNECTED -> SafeEmerald to "Backend Connected"
-        BackendConnectionState.PAUSED -> SuspiciousAmber to "Backend Paused"
-        BackendConnectionState.NOT_CONNECTED -> TextSecondary to "Backend Not Connected"
+    val (color, labelRes) = when (state) {
+        BackendConnectionState.CONNECTED -> SafeEmerald to R.string.backend_chip_connected
+        BackendConnectionState.PAUSED -> SuspiciousAmber to R.string.backend_chip_paused
+        BackendConnectionState.NOT_CONNECTED -> TextSecondary to R.string.backend_chip_not_connected
     }
 
     Surface(
@@ -124,10 +182,11 @@ fun BackendStatusChip(state: BackendConnectionState) {
                     .background(color)
             )
             Text(
-                text = label,
+                text = stringResource(labelRes),
                 color = color,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
             )
         }
     }
@@ -166,11 +225,11 @@ fun MetricTile(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = label.uppercase(),
+                text = label,
                 color = TextSecondary,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -208,12 +267,12 @@ fun AnalysisResultPanel(result: FraudAnalysisResult) {
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        Text(text = result.explanation, color = TextPrimary, fontSize = 13.sp)
+        Text(text = result.explanation, color = TextPrimary, fontSize = 13.sp, lineHeight = 20.sp)
 
         if (result.indicators.isNotEmpty()) {
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "THREAT INDICATORS",
+                text = stringResource(R.string.threat_indicators_heading),
                 color = ShieldBlue,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
@@ -224,6 +283,7 @@ fun AnalysisResultPanel(result: FraudAnalysisResult) {
                     text = "• $indicator",
                     color = TextSecondary,
                     fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     modifier = Modifier.padding(vertical = 2.dp)
                 )
             }
@@ -237,7 +297,7 @@ fun AnalysisResultPanel(result: FraudAnalysisResult) {
         ) {
             Column(modifier = Modifier.padding(10.dp)) {
                 Text(
-                    text = "Recommended Action",
+                    text = stringResource(R.string.recommended_action_heading),
                     color = ShieldCyan,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
@@ -246,17 +306,17 @@ fun AnalysisResultPanel(result: FraudAnalysisResult) {
                 Text(
                     text = result.recommendedAction,
                     color = TextPrimary,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Engine: ${result.evaluatedBy}",
+            text = stringResource(R.string.engine_label, result.evaluatedBy),
             color = TextSecondary,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace
+            fontSize = 11.sp
         )
     }
 }
@@ -276,6 +336,7 @@ fun AlertHistoryCard(
         RiskClassification.SUSPICIOUS -> SuspiciousAmber
         RiskClassification.SAFE -> SafeEmerald
     }
+    val channelName = stringResource(alert.channel.labelRes)
 
     SecurityCard(
         borderColor = if (alert.acknowledged) NavyBorder else tint.copy(alpha = 0.45f)
@@ -292,7 +353,7 @@ fun AlertHistoryCard(
             ) {
                 Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
                 Text(
-                    text = "${alert.channel.label} · ${alert.source}",
+                    text = "$channelName · ${alert.source}",
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
@@ -303,9 +364,9 @@ fun AlertHistoryCard(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
-        Text(text = alert.previewSnippet, color = TextSecondary, fontSize = 12.sp, maxLines = 2)
+        Text(text = alert.previewSnippet, color = TextSecondary, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2)
         Spacer(modifier = Modifier.height(6.dp))
-        Text(text = alert.recommendedAction, color = ShieldBlue, fontSize = 12.sp)
+        Text(text = alert.recommendedAction, color = ShieldBlue, fontSize = 12.sp, lineHeight = 18.sp)
 
         Spacer(modifier = Modifier.height(8.dp))
         Row(
@@ -324,7 +385,7 @@ fun AlertHistoryCard(
                     onClick = onAcknowledge,
                     border = BorderStroke(1.dp, ShieldCyan.copy(alpha = 0.5f))
                 ) {
-                    Text("Acknowledge", color = ShieldCyan, fontSize = 11.sp)
+                    Text(stringResource(R.string.action_acknowledge), color = ShieldCyan, fontSize = 11.sp)
                 }
             }
         }
@@ -346,9 +407,9 @@ fun PermissionStatusRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(text = title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 20.sp)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(text = description, color = TextSecondary, fontSize = 12.sp)
+                Text(text = description, color = TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
             }
             Spacer(modifier = Modifier.width(10.dp))
             Button(
@@ -360,7 +421,11 @@ fun PermissionStatusRow(
             ) {
                 Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(if (granted) "Granted" else actionLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (granted) stringResource(R.string.permission_granted_label) else actionLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

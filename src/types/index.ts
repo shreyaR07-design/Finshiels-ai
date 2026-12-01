@@ -538,6 +538,7 @@ export interface HelpCenterSessionInfo {
   isAuthenticated: boolean;
   email?: string;
   displayName?: string;
+  role?: 'user' | 'admin';
 }
 
 export interface HelpCenterComplaint {
@@ -583,15 +584,16 @@ export interface HelpCenterSupportRequest {
 }
 
 export type VideoScamCategory =
-  | 'UPI and QR code scams'
-  | 'Phishing and fake websites'
-  | 'OTP and banking fraud'
-  | 'WhatsApp and social media scams'
-  | 'Online shopping fraud'
-  | 'Identity theft'
-  | 'Investment and job scams'
-  | 'Cyberbullying and online safety'
-  | 'AI-generated scams and deepfakes';
+  | 'UPI and payment fraud awareness'
+  | 'WhatsApp scams and OTP fraud'
+  | 'Phishing links and fake websites'
+  | 'Fake job and internship scams'
+  | 'Digital arrest and fake police scams'
+  | 'Online investment and trading scams'
+  | 'Fake loan apps and banking fraud'
+  | 'QR code and payment screenshot scams'
+  | 'Lottery and prize scams'
+  | 'Social media impersonation and account hacking';
 
 export type VideoLanguage = 'English' | 'Hindi' | 'Bilingual' | 'Gujarati';
 
@@ -865,5 +867,54 @@ export interface TransactionFraudCaseRecord extends DualCsvCaseDraftSummary {
   caseRef: string;
   status: TransactionFraudCaseStatus;
   createdAt: string;
+}
+
+// =============================================================================
+// Cybersecurity Case Management System Types (CybersecurityCases DB Entity)
+// =============================================================================
+
+export type CybersecurityCaseStatus =
+  | 'Submitted'
+  | 'Under Review'
+  | 'Investigation in Progress'
+  | 'Resolved'
+  | 'Rejected';
+
+export type CybersecuritySeverityLevel = 'Low' | 'Medium' | 'High' | 'Critical';
+
+export interface CybersecurityCaseUpdate {
+  id: string;
+  status: CybersecurityCaseStatus;
+  message: string;
+  author: string;
+  createdAt: string;
+}
+
+export interface CybersecurityCaseRecord {
+  id: string;
+  caseId: string;
+  userId: string;
+  reporterName: string;
+  reporterEmail: string;
+  caseTitle: string;
+  incidentType: string;
+  description: string;
+  hasEvidence: boolean;
+  evidenceName?: string;
+  evidenceMime?: string;
+  evidenceSize?: number;
+  evidenceDataUrl?: string;
+  evidenceNotes?: string;
+  submittedAt: string;
+  severityLevel: CybersecuritySeverityLevel;
+  caseStatus: CybersecurityCaseStatus;
+  assignedOfficer?: string;
+  updates: CybersecurityCaseUpdate[];
+  updatedAt: string;
+}
+
+export interface CybersecurityAdminAuthStatus {
+  isAdmin: boolean;
+  mode: 'env' | 'claimed' | 'unclaimed';
 }
 

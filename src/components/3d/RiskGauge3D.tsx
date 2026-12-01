@@ -4,6 +4,7 @@ import { RiskLevel } from '../../types';
 
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { detectSoftwareWebGL } from './proceduralModels';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 function afterDrawGauge(fn: () => void): () => void {
   let canceled = false;
@@ -30,9 +31,14 @@ export const RiskGauge3D: React.FC<RiskGauge3DProps> = ({
   score,
   level,
   size = 220,
-  label = 'Overall Threat Index',
+  label,
   showDetails = true,
 }) => {
+  const { language, localizeRisk } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+  const resolvedLabel = label || L('Overall Threat Index', 'ಒಟ್ಟು ಅಪಾಯ ಸೂಚ್ಯಂಕ', 'समग्र जोखिम सूचकांक');
+  const localizedLevel = localizeRisk(String(level));
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglSupported, setWebglSupported] = useState(true);
   const currentAngleRef = useRef(0);
@@ -293,7 +299,9 @@ export const RiskGauge3D: React.FC<RiskGauge3DProps> = ({
     return (
       <div className="flex flex-col items-center justify-center p-4 rounded-xl border border-slate-800 bg-[#081024]">
         <div className="text-3xl font-black font-mono text-cyan-400">{clampedScore} / 100</div>
-        <div className="text-sm font-semibold text-slate-300 mt-1">{level} Risk</div>
+        <div className="text-sm font-semibold text-slate-300 mt-1">
+          {localizedLevel} {L('Risk', 'ಅಪಾಯ', 'जोखिम')}
+        </div>
       </div>
     );
   }
@@ -334,11 +342,11 @@ export const RiskGauge3D: React.FC<RiskGauge3DProps> = ({
       {/* Label and Risk Level Badge */}
       {showDetails && (
         <div className="mt-1.5 flex flex-col items-center gap-1.5 text-center max-w-full">
-          <span className="text-xs sm:text-sm font-bold text-slate-300 tracking-wide">{label}</span>
+          <span className="text-xs sm:text-sm font-bold text-slate-300 tracking-wide">{resolvedLabel}</span>
           <span
             className={`px-3 py-0.5 rounded-full text-[11px] sm:text-xs font-mono font-bold uppercase tracking-wider border ${levelColor}`}
           >
-            {level} Severity
+            {localizedLevel} {L('Severity', 'ತೀವ್ರತೆ', 'गंभीरता')}
           </span>
         </div>
       )}

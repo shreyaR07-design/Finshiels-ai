@@ -13,13 +13,13 @@ import {
   Lock,
   Unlock,
 } from 'lucide-react';
-import { scanUrlSafety, SAMPLE_URLS } from '../../services/urlEngine';
+import { scanUrlSafety, getSampleUrls } from '../../services/urlEngine';
 import { UrlScanResult, IncidentRecord } from '../../types';
-import { RiskBadge } from '../common/RiskBadge';
 import { RiskGauge3D } from '../3d/RiskGauge3D';
 import { HolographicPanel } from '../3d/HolographicPanel';
 import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface UrlScannerModuleProps {
   onSaveAsIncident: (incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>) => void;
@@ -28,7 +28,12 @@ interface UrlScannerModuleProps {
 export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
   onSaveAsIncident,
 }) => {
-  const [urlInput, setUrlInput] = useState(SAMPLE_URLS[0].url);
+  const { language, t, localizeRisk } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+
+  const sampleUrls = getSampleUrls(language);
+  const [urlInput, setUrlInput] = useState(sampleUrls[0].url);
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState<UrlScanResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -38,15 +43,15 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
     setErrorMessage(null);
     setSavedSuccess(false);
     if (!urlInput.trim()) {
-      setErrorMessage('Please provide a URL to analyze.');
+      setErrorMessage(t('urlScanner.invalidUrl'));
       return;
     }
 
     setScanning(true);
     setTimeout(() => {
-      const scanOutcome = scanUrlSafety(urlInput);
+      const scanOutcome = scanUrlSafety(urlInput, language);
       if (!scanOutcome.valid || !scanOutcome.result) {
-        setErrorMessage(scanOutcome.error || 'Failed to parse URL.');
+        setErrorMessage(scanOutcome.error || t('urlScanner.invalidUrl'));
         setResult(null);
       } else {
         setResult(scanOutcome.result);
@@ -80,25 +85,25 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
         <div className="min-w-0">
           <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
             <GlobeLock className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
-            <span>URL Phishing &amp; Domain Impersonation Scanner</span>
+            <span>{t('urlScanner.title')}</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
-            Structural syntax auditing, brand typosquatting, high-risk TLD checks, and spoofing indicators.
+            {t('urlScanner.subtitle')}
           </p>
         </div>
 
         <span className="self-start sm:self-auto text-xs sm:text-sm font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-500/40 px-3.5 py-1.5 rounded-xl font-semibold shadow-sm shrink-0">
-          Passive Heuristic Sandbox
+          {L('Passive Heuristic Sandbox', 'ನಿಷ್ಕ್ರಿಯ ಭದ್ರತಾ ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್', 'निष्क्रिय सुरक्षा सैंडबॉक्स')}
         </span>
       </div>
 
       {/* Preset Fictional URLs */}
       <div>
         <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-300 mb-3">
-          Test Sample Deceptive URLs (Click to test):
+          {t('urlScanner.samplesTitle')}:
         </label>
         <div className="flex flex-wrap gap-2.5">
-          {SAMPLE_URLS.map((sample, idx) => (
+          {sampleUrls.map((sample, idx) => (
             <button
               key={idx}
               onClick={() => {
@@ -117,8 +122,12 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
 
       {/* URL Input Holographic Panel */}
       <HolographicPanel
-        title="URL Target Ingestion"
-        subtitle="Audits structural characteristics without executing remote code"
+        title={t('urlScanner.inputLabel')}
+        subtitle={L(
+          'Audits structural characteristics without executing remote code',
+          'ವೆಬ್‌ಸೈಟ್ ತೆರೆಯದೆಯೇ URL ವಿನ್ಯಾಸವನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಪರಿಶೀಲಿಸುತ್ತದೆ',
+          'रिमोट कोड चलाए बिना URL की संरचना की सुरक्षित जांच करता है'
+        )}
         icon={<GlobeLock className="h-5 w-5 text-cyan-400" />}
         glow="cyan"
       >
@@ -139,7 +148,7 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
                     handleScan();
                   }
                 }}
-                placeholder="https://example.com/login?token=..."
+                placeholder={t('urlScanner.inputPlaceholder')}
                 className="w-full min-w-0 min-h-[46px] rounded-xl border border-slate-700 bg-[#050a17] pl-12 pr-4 py-3 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-mono"
               />
             </div>
@@ -153,7 +162,7 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
               icon={<Search className="h-5 w-5" />}
               className="w-full sm:w-auto"
             >
-              Scan URL Safety
+              {scanning ? t('urlScanner.scanning') : t('urlScanner.scanBtn')}
             </ThreeDButton>
           </div>
 
@@ -165,7 +174,13 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
 
           <div className="text-xs sm:text-sm text-slate-400 flex items-center gap-2">
             <Info className="h-4 w-4 text-cyan-400 shrink-0" />
-            <span>Inspection is 100% passive: FinShield analyzes lexical entropy and typosquatting tokens without loading remote JavaScript.</span>
+            <span>
+              {L(
+                'Inspection is 100% passive: FinShield analyzes lexical entropy and typosquatting tokens without loading remote JavaScript.',
+                'ಪರಿಶೀಲನೆಯು 100% ಸುರಕ್ಷಿತವಾಗಿದೆ: FinShield ಲಿಂಕ್ ಅನ್ನು ತೆರೆಯದೆಯೇ ನಕಲಿ ಡೊಮೇನ್ ಚಿಹ್ನೆಗಳನ್ನು ಪರೀಕ್ಷಿಸುತ್ತದೆ.',
+                'यह जांच 100% सुरक्षित है: FinShield किसी लिंक को खोले बिना ही नकली डोमेन संकेतों का विश्लेषण करता है।'
+              )}
+            </span>
           </div>
         </div>
       </HolographicPanel>
@@ -173,8 +188,8 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
       {/* Scan Results Display with 3D Risk Gauge */}
       {result && (
         <HolographicPanel
-          title="Domain Threat Profile & Lexical Analysis"
-          subtitle={`Evaluated: ${result.domain}`}
+          title={t('urlScanner.domainBreakdown')}
+          subtitle={`${L('Evaluated:', 'ಪರಿಶೀಲಿಸಿದ ಡೊಮೇನ್:', 'जांचा गया डोमेन:')} ${result.domain}`}
           glow={result.riskCategory === 'Critical' || result.riskCategory === 'High' ? 'rose' : 'emerald'}
           headerAction={
             <ThreeDButton
@@ -184,7 +199,9 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
               onClick={handleSaveIncident}
               disabled={savedSuccess}
             >
-              {savedSuccess ? 'Logged ✓' : 'Save to Incident Center'}
+              {savedSuccess
+                ? L('Logged ✓', 'ದಾಖಲಿಸಲಾಗಿದೆ ✓', 'दर्ज हो गया ✓')
+                : t('scamDetection.reportAsCase')}
             </ThreeDButton>
           }
         >
@@ -193,57 +210,69 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-6 border-b border-slate-800">
               <div className="rounded-2xl border border-slate-800 bg-[#060c1d] p-6 flex flex-col items-center justify-center text-center space-y-3">
                 <span className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
-                  Phishing Threat Score
+                  {L('Phishing Threat Score', 'ಫಿಶಿಂಗ್ ಅಪಾಯ ಸ್ಕೋರ್', 'फ़िशिंग जोखिम स्कोर')}
                 </span>
 
                 <RiskGauge3D
                   score={result.riskScore}
                   level={result.riskCategory}
                   size={200}
-                  label="Domain Risk"
+                  label={L('Domain Risk', 'ಡೊಮೇನ್ ಅಪಾಯ', 'डोमेन जोखिम')}
                 />
 
                 <div className="text-sm sm:text-base font-bold text-white pt-2">
-                  {result.riskCategory} Threat Level
+                  {localizeRisk(result.riskCategory)} {L('Threat Level', 'ಅಪಾಯ ಮಟ್ಟ', 'जोखिम स्तर')}
                 </div>
               </div>
 
               <div className="lg:col-span-2 min-w-0 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 min-w-0">
-                    <span className="text-xs font-mono text-slate-400 uppercase font-bold">Protocol</span>
+                    <span className="text-xs font-mono text-slate-400 uppercase font-bold">
+                      {L('Protocol', 'ಪ್ರೋಟೋಕಾಲ್', 'प्रोटोकॉल')}
+                    </span>
                     <div className="text-base sm:text-lg font-bold text-white flex items-center gap-2 mt-1">
                       {result.isHttps ? (
                         <>
                           <Lock className="h-4 w-4 text-emerald-400 shrink-0" />
-                          <span className="text-emerald-400">HTTPS Valid</span>
+                          <span className="text-emerald-400">
+                            {L('HTTPS Valid', 'HTTPS ಸುರಕ್ಷಿತ', 'HTTPS सुरक्षित')}
+                          </span>
                         </>
                       ) : (
                         <>
                           <Unlock className="h-4 w-4 text-rose-400 shrink-0" />
-                          <span className="text-rose-400">Insecure HTTP</span>
+                          <span className="text-rose-400">
+                            {L('Insecure HTTP', 'ಅಸುರಕ್ಷಿತ HTTP', 'असुरक्षित HTTP')}
+                          </span>
                         </>
                       )}
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 min-w-0">
-                    <span className="text-xs font-mono text-slate-400 uppercase font-bold">Top-Level Domain</span>
+                    <span className="text-xs font-mono text-slate-400 uppercase font-bold">
+                      {L('Top-Level Domain', 'ಡೊಮೇನ್ ವಿಸ್ತರಣೆ', 'शीर्ष-स्तरीय डोमेन')}
+                    </span>
                     <div className="text-base sm:text-lg font-bold text-cyan-400 font-mono mt-1 break-all">
                       .{result.domain.split('.').pop() || 'com'}
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 min-w-0">
-                    <span className="text-xs font-mono text-slate-400 uppercase font-bold">Brand Target</span>
+                    <span className="text-xs font-mono text-slate-400 uppercase font-bold">
+                      {L('Brand Target', 'ನಕಲು ಗುರಿ ಬ್ರ್ಯಾಂಡ್', 'लक्षित ब्रांड')}
+                    </span>
                     <div className="text-base sm:text-lg font-bold text-amber-400 mt-1 break-words">
-                      {result.brandImpersonation || 'None Detected'}
+                      {result.brandImpersonation || L('None Detected', 'ಯಾವುದೂ ಕಂಡುಬಂದಿಲ್ಲ', 'कोई नकल नहीं मिली')}
                     </div>
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 font-mono text-xs sm:text-sm text-slate-200 [overflow-wrap:anywhere] leading-relaxed">
-                  <span className="text-cyan-400 font-bold block mb-1">Target URL String:</span>
+                  <span className="text-cyan-400 font-bold block mb-1">
+                    {L('Target URL String:', 'ಪರಿಶೀಲಿಸಿದ URL ವಿಳಾಸ:', 'जांचा गया URL पता:')}
+                  </span>
                   {result.url}
                 </div>
               </div>
@@ -252,7 +281,7 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
             {/* Security Indicators with DepthCards */}
             <div className="space-y-4">
               <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300">
-                Structural & Syntactic Indicators ({result.indicators.length})
+                {L('Structural & Syntactic Indicators', 'ತಾಂತ್ರಿಕ ಮತ್ತು ರಚನಾತ್ಮಕ ಸೂಚನೆಗಳು', 'संरचनात्मक और तकनीकी संकेत')} ({result.indicators.length})
               </h4>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -278,7 +307,11 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
                             : 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
                         }`}
                       >
-                        {ind.level}
+                        {ind.level === 'danger'
+                          ? t('risk.highRisk')
+                          : ind.level === 'warning'
+                          ? t('risk.suspicious')
+                          : t('risk.safe')}
                       </span>
                     </div>
                     <p className="text-xs sm:text-sm text-slate-300 leading-relaxed [overflow-wrap:anywhere]">{ind.detail}</p>
@@ -291,7 +324,7 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
             <div className="space-y-3 pt-2">
               <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-emerald-400" />
-                <span>Recommended Defense Measures</span>
+                <span>{t('scamDetection.actions')}</span>
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

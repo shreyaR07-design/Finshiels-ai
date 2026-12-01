@@ -14,7 +14,6 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.finshield.mobile.R
 import com.finshield.mobile.domain.model.QrPayloadType
 import com.finshield.mobile.ui.FinShieldViewModel
 import com.finshield.mobile.ui.components.AnalysisResultPanel
@@ -86,21 +87,22 @@ fun QrScannerScreen(viewModel: FinShieldViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(text = "QR Code Fraud Scanner", style = MaterialTheme.typography.headlineSmall)
+            Text(text = stringResource(R.string.qr_title), style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Scan UPI payment QR codes or web QR links using your device camera before paying or opening links.",
+                text = stringResource(R.string.qr_subtitle),
                 color = TextSecondary,
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                lineHeight = 19.sp
             )
         }
 
         if (!perms.cameraGranted) {
             item {
                 PermissionStatusRow(
-                    title = "Camera Permission Required",
-                    description = "Grant camera access to decode QR codes inside FinShield without leaving the app.",
+                    title = stringResource(R.string.qr_perm_title),
+                    description = stringResource(R.string.qr_perm_desc),
                     granted = false,
-                    actionLabel = "Allow Camera",
+                    actionLabel = stringResource(R.string.qr_perm_btn),
                     onAction = { cameraLauncher.launch(Manifest.permission.CAMERA) }
                 )
             }
@@ -109,7 +111,7 @@ fun QrScannerScreen(viewModel: FinShieldViewModel) {
                 SecurityCard(borderColor = ShieldCyan.copy(alpha = 0.45f)) {
                     if (scanningEnabled && qrResult == null) {
                         Text(
-                            text = "Point camera at a QR code",
+                            text = stringResource(R.string.qr_camera_prompt),
                             color = ShieldCyan,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
@@ -138,7 +140,7 @@ fun QrScannerScreen(viewModel: FinShieldViewModel) {
                                 border = BorderStroke(1.dp, ShieldCyan.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "On-device ML Kit QR Detection Active",
+                                    text = stringResource(R.string.qr_mlkit_active),
                                     color = TextPrimary,
                                     fontSize = 11.sp,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -159,7 +161,7 @@ fun QrScannerScreen(viewModel: FinShieldViewModel) {
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Scan Another QR Code", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.qr_scan_another), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -170,20 +172,37 @@ fun QrScannerScreen(viewModel: FinShieldViewModel) {
             item {
                 SecurityCard(borderColor = ShieldBlue.copy(alpha = 0.45f)) {
                     Text(
-                        text = "Decoded QR Payload (${parsed.payloadType.name})",
+                        text = stringResource(R.string.qr_decoded_title, parsed.payloadType.name),
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     if (parsed.payloadType == QrPayloadType.UPI_PAYMENT) {
-                        Text("Payee VPA: ${parsed.upiPayeeVpa.orEmpty()}", color = TextPrimary, fontSize = 13.sp)
+                        Text(
+                            text = stringResource(R.string.qr_payee_vpa, parsed.upiPayeeVpa.orEmpty()),
+                            color = TextPrimary,
+                            fontSize = 13.sp
+                        )
                         parsed.upiPayeeName?.let {
-                            Text("Payee Name: $it", color = TextSecondary, fontSize = 12.sp)
+                            Text(
+                                text = stringResource(R.string.qr_payee_name, it),
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
                         }
                         parsed.upiAmount?.let {
-                            Text("Amount: ₹$it", color = ShieldCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = stringResource(R.string.qr_amount, it.toString()),
+                                color = ShieldCyan,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                         parsed.upiNote?.let {
-                            Text("Note: $it", color = TextSecondary, fontSize = 12.sp)
+                            Text(
+                                text = stringResource(R.string.qr_note, it),
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
                         }
                     } else {
                         Surface(

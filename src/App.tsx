@@ -41,8 +41,12 @@ import {
 } from './types';
 import { Shield } from 'lucide-react';
 import { ImmersiveScene } from './components/3d/ImmersiveScene';
+import { useLanguage } from './i18n/LanguageContext';
 
 export default function App() {
+  const { language, t } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
   const [currentModule, setCurrentModule] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -202,8 +206,16 @@ export default function App() {
       replaceStoredIncidents(next);
       if (data.riskLevel === 'High' || data.riskLevel === 'Critical') {
         addNotification({
-          title: `New ${data.riskLevel} Incident Flagged`,
-          message: `${data.title} (${created.caseNumber}) recorded in case repository.`,
+          title: L(
+            `New ${data.riskLevel} Incident Flagged`,
+            `ಹೊಸ ${data.riskLevel === 'Critical' ? 'ಗಂಭೀರ' : 'ಹೆಚ್ಚಿನ'} ಅಪಾಯದ ಪ್ರಕರಣ ಗುರುತಿಸಲಾಗಿದೆ`,
+            `नई ${data.riskLevel === 'Critical' ? 'गंभीर' : 'उच्च'} जोखिम वाली घटना चिह्नित`
+          ),
+          message: L(
+            `${data.title} (${created.caseNumber}) recorded in case repository.`,
+            `${data.title} (${created.caseNumber}) ಪ್ರಕರಣ ದಾಖಲೆಯಲ್ಲಿ ಸೇರ್ಪಡೆಯಾಗಿದೆ.`,
+            `${data.title} (${created.caseNumber}) केस रिपॉज़िटरी में दर्ज किया गया।`
+          ),
           level: data.riskLevel,
           linkModule: 'incidents',
         });
@@ -248,7 +260,13 @@ export default function App() {
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/20">
           <Shield className="h-6 w-6 text-white animate-pulse" />
         </div>
-        <div className="text-sm font-mono text-slate-400">Verifying FinShield AI session...</div>
+        <div className="text-sm font-mono text-slate-400">
+          {L(
+            'Verifying FinShield AI session...',
+            'FinShield AI ಸೆಶನ್ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...',
+            'FinShield AI सत्र सत्यापित किया जा रहा है...'
+          )}
+        </div>
       </div>
     );
   }
@@ -321,6 +339,7 @@ export default function App() {
                   incidents={incidents}
                   onSaveAsIncident={handleSaveIncident}
                   onSyncIncident={handleSyncIncident}
+                  authSession={authSession}
                 />
               )}
 
@@ -347,13 +366,18 @@ export default function App() {
                   onCreateIncident={handleSaveIncident}
                   focusedIncidentId={focusedIncidentId}
                   onFocusedIncidentHandled={() => setFocusedIncidentId(null)}
+                  authSession={authSession}
                 />
               )}
 
               {currentModule === 'simulator' && <AwarenessSimulatorModule />}
 
               {currentModule === 'admin' && (
-                <AdminIntelligenceModule incidents={incidents} />
+                <AdminIntelligenceModule
+                  incidents={incidents}
+                  authSession={authSession}
+                  onSessionUpdated={(updatedSession) => setAuthSession(updatedSession)}
+                />
               )}
 
               {currentModule === 'help' && <HelpCenterModule />}
@@ -374,17 +398,21 @@ export default function App() {
             <footer className="border-t border-slate-900 bg-[#040711]/90 px-4 sm:px-6 py-4 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
               <div className="flex items-center justify-center sm:justify-start gap-2">
                 <Shield className="h-4 w-4 text-cyan-400 shrink-0" />
-                <span>
-                  <strong>FinShield AI</strong> — Financial Fraud & Scam Prevention Platform.
-                </span>
+                <span>{t('nav.footerNotice')}</span>
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px]">
-                <span>Command Center v3.0</span>
+                <span>{L('Command Center v3.0', 'ಕಮಾಂಡ್ ಸೆಂಟರ್ v3.0', 'कमांड सेंटर v3.0')}</span>
                 <span className="hidden sm:inline">•</span>
-                <span>1930 Cyber Helpline Integrated</span>
+                <span>{t('common.helpline1930')}</span>
                 <span className="hidden sm:inline">•</span>
-                <span className="text-slate-400">Never input live credentials</span>
+                <span className="text-slate-400">
+                  {L(
+                    'Never input live credentials',
+                    'ಲೈವ್ ಪಾಸ್‌ವರ್ಡ್ / PIN ನಮೂದಿಸಬೇಡಿ',
+                    'कभी भी लाइव पासवर्ड या पिन दर्ज न करें'
+                  )}
+                </span>
               </div>
             </footer>
           </div>

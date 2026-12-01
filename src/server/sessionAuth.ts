@@ -33,6 +33,7 @@ export interface SessionPayload {
   isAuthenticated: boolean;
   email?: string;
   displayName?: string;
+  role?: 'user' | 'admin';
   exp: number;
 }
 

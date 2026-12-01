@@ -29,6 +29,8 @@ import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
 import { HolographicPanel } from '../3d/HolographicPanel';
 import { NetworkGraph } from '../common/NetworkGraph';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { getLanguageMeta } from '../../i18n/types';
 
 interface DashboardOverviewProps {
   onNavigate: (module: string) => void;
@@ -41,10 +43,15 @@ interface DashboardOverviewProps {
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onNavigate,
   incidents,
-  notifications,
+  notifications: _notifications,
   onOpenQuickScan,
   aiStatus,
 }) => {
+  const { language, t, localizeIncidentStatus } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+  const dateLocale = getLanguageMeta(language).dateLocale;
+
   const scamScans = getScamScanHistory();
   const securePayTxns = getSecurePayTransactions();
 
@@ -86,7 +93,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       d.setDate(d.getDate() - offset);
       buckets.push({
         key: d.toISOString().slice(0, 10),
-        date: offset === 0 ? 'Today' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        date:
+          offset === 0
+            ? L('Today', 'ಇಂದು', 'आज')
+            : d.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' }),
         total: 0,
         flagged: 0,
       });
@@ -136,20 +146,24 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-2">
             <span className="rounded-full bg-cyan-950/80 border border-cyan-500/50 px-3 sm:px-3.5 py-1 text-xs sm:text-sm font-mono font-bold text-cyan-300 uppercase tracking-widest">
-              DEFENSE MATRIX ACTIVE
+              {L('DEFENSE MATRIX ACTIVE', 'ರಕ್ಷಣಾ ವ್ಯವಸ್ಥೆ ಸಕ್ರಿಯವಾಗಿದೆ', 'रक्षा प्रणाली सक्रिय है')}
             </span>
             <span className="hidden sm:inline text-slate-600">·</span>
             <span className="text-xs sm:text-base font-mono text-purple-300 flex items-center gap-1.5 font-semibold">
               <Sparkles className="h-4 w-4 shrink-0" />
-              <span>{aiStatus?.aiAvailable ? aiStatus.model : aiStatus?.model || 'Rule-Based + Local OCR'}</span>
+              <span>
+                {aiStatus?.aiAvailable
+                  ? aiStatus.model
+                  : aiStatus?.model || L('Rule-Based + Local OCR', 'ನಿಯಮ-ಆಧಾರಿತ + ಸ್ಥಳೀಯ OCR', 'नियम-आधारित + स्थानीय OCR')}
+              </span>
             </span>
           </div>
 
           <h1 className="text-xl min-[360px]:text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white flex items-center gap-3">
-            Financial Security Command Center
+            {t('dashboard.title')}
           </h1>
           <p className="text-sm sm:text-lg text-slate-300 font-normal mt-2 max-w-3xl leading-relaxed">
-            Multi-dimensional threat detection across digital payments, phishing messages, malicious URLs, and transactional fraud.
+            {t('dashboard.subtitle')}
           </p>
         </div>
 
@@ -162,7 +176,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             onClick={onOpenQuickScan}
             className="w-full sm:w-auto"
           >
-            Launch Instant Scanner
+            {t('nav.quickScan')}
           </ThreeDButton>
 
           <ThreeDButton
@@ -172,7 +186,17 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             onClick={() => onNavigate('copilot')}
             className="w-full sm:w-auto"
           >
-            AI Safety Copilot
+            {t('nav.mod.safetyCopilot')}
+          </ThreeDButton>
+
+          <ThreeDButton
+            variant="secondary"
+            size="md"
+            icon={<ShieldAlert className="h-5 w-5 text-cyan-400" />}
+            onClick={() => onNavigate('incidents')}
+            className="w-full sm:w-auto"
+          >
+            {t('dashboard.openCasePortal')}
           </ThreeDButton>
         </div>
       </div>
@@ -188,13 +212,17 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="flex items-start justify-between gap-2.5 min-w-0">
             <div className="space-y-1 min-w-0 flex-1">
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold block">
-                Stored Security Events
+                {L('Stored Security Events', 'ಸಂಗ್ರಹಿಸಿದ ಭದ್ರತಾ ಘಟನೆಗಳು', 'सहेजे गए सुरक्षा स्कैन')}
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-white">
                 {totalScansExecuted}
               </div>
               <div className="text-xs sm:text-sm text-cyan-400 font-medium">
-                {incidents.length} cases · {scamScans.length} scans
+                {L(
+                  `${incidents.length} cases · ${scamScans.length} scans`,
+                  `${incidents.length} ಪ್ರಕರಣಗಳು · ${scamScans.length} ಸ್ಕ್ಯಾನ್‌ಗಳು`,
+                  `${incidents.length} मामले · ${scamScans.length} स्कैन`
+                )}
               </div>
             </div>
             <div className="p-2.5 sm:p-3 rounded-xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-400 shrink-0">
@@ -202,7 +230,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
           </div>
           <div className="mt-3 text-xs sm:text-sm text-slate-400">
-            Messages, URLs, CSVs &amp; Vision OCR
+            {L('Messages, URLs, CSVs & Vision OCR', 'ಸಂದೇಶಗಳು, URL ಗಳು, CSV ಮತ್ತು OCR', 'संदेश, URL, CSV और विज़न OCR')}
           </div>
         </DepthCard>
 
@@ -210,13 +238,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="flex items-start justify-between gap-2.5 min-w-0">
             <div className="space-y-1 min-w-0 flex-1">
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold block">
-                High-Risk Anomalies
+                {t('dashboard.kpiHighRisk')}
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400">
                 {highRiskCount}
               </div>
               <div className="text-xs sm:text-sm text-rose-400 font-medium">
-                Active stored threat detections
+                {L('Active stored threat detections', 'ಪತ್ತೆಯಾದ ಸಕ್ರಿಯ ಅಪಾಯಗಳು', 'सक्रिय पहचाने गए खतरे')}
               </div>
             </div>
             <div className="p-2.5 sm:p-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-400 shrink-0">
@@ -224,7 +252,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
           </div>
           <div className="mt-3 text-xs sm:text-sm text-slate-400">
-            Critical &amp; High Threat Score
+            {L('Critical & High Threat Score', 'ಗಂಭೀರ ಮತ್ತು ಹೆಚ್ಚಿನ ಅಪಾಯದ ಸ್ಕೋರ್', 'गंभीर और उच्च जोखिम स्कोर')}
           </div>
         </DepthCard>
 
@@ -232,19 +260,21 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="flex items-start justify-between gap-2.5 min-w-0">
             <div className="space-y-1 min-w-0 flex-1">
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold block">
-                Active Incident Cases
+                {t('dashboard.kpiCases')}
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-amber-400">
                 {openIncidentsCount}
               </div>
-              <div className="text-xs sm:text-sm text-amber-400 font-medium">Awaiting triage</div>
+              <div className="text-xs sm:text-sm text-amber-400 font-medium">
+                {L('Awaiting triage', 'ಪರಿಶೀಲನೆಗೆ ಬಾಕಿ ಇದೆ', 'समीक्षा की प्रतीक्षा में')}
+              </div>
             </div>
             <div className="p-2.5 sm:p-3 rounded-xl bg-amber-950/60 border border-amber-500/30 text-amber-400 shrink-0">
               <AlertTriangle className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
           </div>
           <div className="mt-3 text-xs sm:text-sm text-cyan-400 font-semibold flex items-center gap-1">
-            <span>View Incident Center</span>
+            <span>{L('View Incident Center', 'ದೂರು ಕೇಂದ್ರವನ್ನು ನೋಡಿ', 'शिकायत केंद्र देखें')}</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </div>
         </DepthCard>
@@ -253,17 +283,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="flex items-start justify-between gap-2.5 min-w-0">
             <div className="space-y-1 min-w-0 flex-1">
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold block">
-                Defense Latency
+                {L('Defense Latency', 'ರಕ್ಷಣಾ ವೇಗ', 'सुरक्षा विलंबता')}
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-purple-300">195 ms</div>
-              <div className="text-xs sm:text-sm text-emerald-400 font-medium">Real-time inference</div>
+              <div className="text-xs sm:text-sm text-emerald-400 font-medium">
+                {L('Real-time inference', 'ತತ್‌ಕ್ಷಣ ವಿಶ್ಲೇಷಣೆ', 'रीयल-टाइम विश्लेषण')}
+              </div>
             </div>
             <div className="p-2.5 sm:p-3 rounded-xl bg-purple-950/60 border border-purple-500/30 text-purple-400 shrink-0">
               <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
           </div>
           <div className="mt-3 text-xs sm:text-sm text-slate-400">
-            Sub-second heuristic verification
+            {L('Sub-second heuristic verification', 'ಸೆಕೆಂಡ್‌ಗಿಂತ ಕಡಿಮೆ ಸಮಯದಲ್ಲಿ ಪರಿಶೀಲನೆ', 'एक सेकंड से कम में त्वरित जांच')}
           </div>
         </DepthCard>
       </div>
@@ -272,8 +304,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Real 3D WebGL Risk Gauge */}
         <HolographicPanel
-          title="Dynamic Threat Index"
-          subtitle="Real-time WebGL risk level telemetry"
+          title={L('Dynamic Threat Index', 'ಕ್ರಿಯಾತ್ಮಕ ಅಪಾಯ ಸೂಚ್ಯಂಕ', 'गतिशील जोखिम सूचकांक')}
+          subtitle={L('Real-time WebGL risk level telemetry', 'ತತ್‌ಕ್ಷಣದ ಅಪಾಯ ಮಟ್ಟದ ಮಾಪನ', 'रीयल-टाइम जोखिम स्तर टेलीमेट्री')}
           icon={<Activity className="h-5 w-5" />}
           glow="cyan"
           className="flex flex-col justify-between"
@@ -283,31 +315,39 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               score={avgPlatformScore}
               level={platformRiskLevel}
               size={230}
-              label="Platform Risk Score"
+              label={L('Platform Risk Score', 'ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಅಪಾಯ ಸ್ಕೋರ್', 'प्लेटफ़ॉर्म जोखिम स्कोर')}
             />
           </div>
 
           <div className="border-t border-slate-800/80 pt-4 mt-2 text-center">
             <p className="text-xs sm:text-sm text-slate-300 font-medium">
-              Elevated threat state due to detected KYC phishing campaign & rapid off-hours card bursts.
+              {L(
+                'Elevated threat state due to detected KYC phishing campaign & rapid off-hours card bursts.',
+                'KYC ಫಿಶಿಂಗ್ ದಾಳಿ ಮತ್ತು ಅನುಮಾನಾಸ್ಪದ ವಹಿವಾಟುಗಳಿಂದ ಎಚ್ಚರಿಕೆ ಮಟ್ಟ ಹೆಚ್ಚಾಗಿದೆ.',
+                'पहचाने गए KYC फ़िशिंग अभियान और असामान्य लेनदेन के कारण चेतावनी स्तर बढ़ा है।'
+              )}
             </p>
           </div>
         </HolographicPanel>
 
         {/* Threat Trend Area Chart */}
         <HolographicPanel
-          title="Detection Velocity Trends"
-          subtitle="Evaluations versus flagged fraudulent patterns over 7 days"
+          title={t('dashboard.activityTrend')}
+          subtitle={L(
+            'Evaluations versus flagged fraudulent patterns over 7 days',
+            'ಕಳೆದ 7 ದಿನಗಳಲ್ಲಿ ಪರಿಶೀಲಿಸಿದ ಮತ್ತು ಗುರುತಿಸಿದ ವಂಚನೆ ಮಾದರಿಗಳು',
+            'पिछले 7 दिनों में जांचे गए बनाम चिह्नित धोखाधड़ी पैटर्न'
+          )}
           icon={<TrendingUp className="h-5 w-5" />}
           glow="purple"
           className="lg:col-span-2 min-w-0"
           headerAction={
             <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-mono">
               <span className="flex items-center gap-1.5 text-slate-300">
-                <span className="h-2.5 w-2.5 rounded-full bg-cyan-400 shrink-0" /> Total Scanned
+                <span className="h-2.5 w-2.5 rounded-full bg-cyan-400 shrink-0" /> {t('charts.scansTotal')}
               </span>
               <span className="flex items-center gap-1.5 text-rose-400">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500 shrink-0" /> Flagged
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-500 shrink-0" /> {t('charts.fraudBlocked')}
               </span>
             </div>
           }
@@ -324,7 +364,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       {/* Quick Jump 3D Module Grid */}
       <div>
         <h3 className="text-xl sm:text-2xl font-bold text-white mb-4 flex items-center gap-2">
-          <span>Security Modules & Workspaces</span>
+          <span>{t('dashboard.quickActions')}</span>
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -333,14 +373,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <MessageSquareWarning className="h-6 w-6" />
             </div>
             <div className="mt-3 font-bold text-base sm:text-lg text-white">
-              AI Scam Detection
+              {t('nav.mod.scamDetection')}
             </div>
             <div className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
-              Detect deceptive SMS, WhatsApp, and KYC phishing offers with{' '}
-              {aiStatus?.aiAvailable ? `${aiStatus.model} + rule-based checks` : 'heuristic & OCR analysis'}.
+              {t('nav.mod.scamDetectionDesc')}
             </div>
             <div className="mt-4 flex items-center gap-1 text-xs sm:text-sm font-semibold text-cyan-400">
-              <span>Open Scanner</span>
+              <span>{t('dashboard.openScanner')}</span>
               <ArrowRight className="h-4 w-4" />
             </div>
           </DepthCard>
@@ -350,13 +389,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <CreditCard className="h-6 w-6" />
             </div>
             <div className="mt-3 font-bold text-base sm:text-lg text-white">
-              Financial Fraud Audit
+              {t('nav.mod.financialFraud')}
             </div>
             <div className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
-              Upload payment CSVs for statistical Z-score outlier and velocity anomaly scoring.
+              {t('nav.mod.financialFraudDesc')}
             </div>
             <div className="mt-4 flex items-center gap-1 text-xs sm:text-sm font-semibold text-purple-400">
-              <span>Audit Transactions</span>
+              <span>{t('financial.runAudit')}</span>
               <ArrowRight className="h-4 w-4" />
             </div>
           </DepthCard>
@@ -366,13 +405,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <GlobeLock className="h-6 w-6" />
             </div>
             <div className="mt-3 font-bold text-base sm:text-lg text-white">
-              URL Safety Scanner
+              {t('nav.mod.urlScanner')}
             </div>
             <div className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
-              Inspect suspicious links, detect brand typosquatting, and verify SSL indicators.
+              {t('nav.mod.urlScannerDesc')}
             </div>
             <div className="mt-4 flex items-center gap-1 text-xs sm:text-sm font-semibold text-rose-400">
-              <span>Check URL</span>
+              <span>{t('urlScanner.scanBtn')}</span>
               <ArrowRight className="h-4 w-4" />
             </div>
           </DepthCard>
@@ -382,13 +421,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <ShieldAlert className="h-6 w-6" />
             </div>
             <div className="mt-3 font-bold text-base sm:text-lg text-white">
-              Incident Reporting Center
+              {t('nav.mod.incidentCenter')}
             </div>
             <div className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
-              Manage tracked fraud cases, export JSON/CSV reports, and connect to 1930 Helpline.
+              {t('nav.mod.incidentCenterDesc')}
             </div>
             <div className="mt-4 flex items-center gap-1 text-xs sm:text-sm font-semibold text-amber-400">
-              <span>Manage Cases</span>
+              <span>{t('dashboard.openCasePortal')}</span>
               <ArrowRight className="h-4 w-4" />
             </div>
           </DepthCard>
@@ -399,8 +438,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Risk Distribution Matrix */}
         <HolographicPanel
-          title="Threat Distribution Matrix"
-          subtitle="Cumulative risk category breakdown"
+          title={t('dashboard.riskDistribution')}
+          subtitle={L('Cumulative risk category breakdown', 'ಒಟ್ಟು ಅಪಾಯ ವರ್ಗಗಳ ವಿವರ', 'संचयी जोखिम श्रेणी विवरण')}
           glow="cyan"
         >
           <div className="my-auto py-3">
@@ -409,15 +448,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
           <div className="border-t border-slate-800/80 pt-4 text-center">
             <span className="text-xs font-mono text-slate-400">
-              *Evaluated across all active module streams & benchmark datasets
+              {L(
+                '*Evaluated across all active module streams & benchmark datasets',
+                '*ಎಲ್ಲಾ ಸಕ್ರಿಯ ಭದ್ರತಾ ವಿಭಾಗಗಳಿಂದ ಮೌಲ್ಯಮಾಪನ ಮಾಡಲಾಗಿದೆ',
+                '*सभी सक्रिय सुरक्षा मॉड्यूल और डेटासेट से मूल्यांकित'
+              )}
             </span>
           </div>
         </HolographicPanel>
 
         {/* Active Cyber Incident Stream */}
         <HolographicPanel
-          title="Active Cyber Incident Stream"
-          subtitle="Latest flagged threats in persistent repository"
+          title={t('dashboard.recentThreats')}
+          subtitle={L('Latest flagged threats in persistent repository', 'ಸಂಗ್ರಹಿಸಿರುವ ಇತ್ತೀಚಿನ ಭದ್ರತಾ ಪ್ರಕರಣಗಳು', 'डेटाबेस में दर्ज नवीनतम खतरे')}
           icon={<ShieldAlert className="h-5 w-5 text-rose-400" />}
           glow="purple"
           className="lg:col-span-2 min-w-0"
@@ -427,36 +470,42 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               onClick={() => onNavigate('incidents')}
               className="min-h-[40px] sm:min-h-0 text-xs sm:text-sm font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
             >
-              <span>Open Repository</span>
+              <span>{L('Open Repository', 'ದೂರು ಪಟ್ಟಿ ತೆರೆಯಿರಿ', 'मामले खोलें')}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           }
         >
           <div className="divide-y divide-slate-800/60">
-            {incidents.slice(0, 4).map((inc) => (
-              <div
-                key={inc.id}
-                onClick={() => onNavigate('incidents')}
-                className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/40 px-2 sm:px-3 rounded-xl transition-colors cursor-pointer min-w-0"
-              >
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="font-mono text-xs sm:text-sm font-bold text-cyan-300 shrink-0">
-                      {inc.caseNumber}
-                    </span>
-                    <span className="text-sm sm:text-base font-semibold text-white break-words">{inc.title}</span>
+            {incidents.length === 0 ? (
+              <p className="py-6 text-sm text-slate-400 text-center">
+                {t('dashboard.noRecentScans')}
+              </p>
+            ) : (
+              incidents.slice(0, 4).map((inc) => (
+                <div
+                  key={inc.id}
+                  onClick={() => onNavigate('incidents')}
+                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/40 px-2 sm:px-3 rounded-xl transition-colors cursor-pointer min-w-0"
+                >
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="font-mono text-xs sm:text-sm font-bold text-cyan-300 shrink-0">
+                        {inc.caseNumber}
+                      </span>
+                      <span className="text-sm sm:text-base font-semibold text-white break-words">{inc.title}</span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 sm:line-clamp-1 [overflow-wrap:anywhere]">{inc.summary}</p>
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 sm:line-clamp-1 [overflow-wrap:anywhere]">{inc.summary}</p>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
-                  <RiskBadge level={inc.riskLevel} score={inc.riskScore} size="md" />
-                  <span className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-xs font-mono font-semibold text-slate-300 border border-slate-700">
-                    {inc.status}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+                    <RiskBadge level={inc.riskLevel} score={inc.riskScore} size="md" />
+                    <span className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-xs font-mono font-semibold text-slate-300 border border-slate-700">
+                      {localizeIncidentStatus(inc.status)}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </HolographicPanel>
       </div>

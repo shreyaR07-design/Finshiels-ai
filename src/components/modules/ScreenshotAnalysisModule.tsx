@@ -21,6 +21,7 @@ import { RiskGauge3D } from '../3d/RiskGauge3D';
 import { HolographicPanel } from '../3d/HolographicPanel';
 import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface ScreenshotAnalysisModuleProps {
   onSaveAsIncident: (incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>) => void;
@@ -46,6 +47,10 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
   onSaveAsIncident,
   aiStatus,
 }) => {
+  const { language, t, localizeRisk } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+
   const [imagePreview, setImagePreview] = useState<string | null>(SAMPLE_SCREENSHOT_PRESETS[0].mockBase64);
   const [imageMime, setImageMime] = useState<string>('image/svg+xml');
   const [extractedText, setExtractedText] = useState(SAMPLE_SCREENSHOT_PRESETS[0].previewText);
@@ -81,12 +86,24 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
 
     const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
     if (!allowedTypes.includes(file.type)) {
-      setErrorMsg('Unsupported file format. Please upload a PNG, JPEG, WebP, or GIF screenshot.');
+      setErrorMsg(
+        L(
+          'Unsupported file format. Please upload a PNG, JPEG, WebP, or GIF screenshot.',
+          'ಬೆಂಬಲವಿಲ್ಲದ ಫೈಲ್ ಸ್ವರೂಪ. ದಯವಿಟ್ಟು PNG, JPEG, WebP ಅಥವಾ GIF ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+          'असमर्थित फ़ाइल प्रारूप। कृपया PNG, JPEG, WebP या GIF स्क्रीनशॉट अपलोड करें।'
+        )
+      );
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
-      setErrorMsg('Image size exceeds 10MB limit. Please upload a smaller screenshot.');
+      setErrorMsg(
+        L(
+          'Image size exceeds 10MB limit. Please upload a smaller screenshot.',
+          'ಚಿತ್ರದ ಗಾತ್ರ 10MB ಮಿತಿಯನ್ನು ಮೀರಿದೆ. ದಯವಿಟ್ಟು ಚಿಕ್ಕ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+          'छवि का आकार 10MB सीमा से अधिक है। कृपया छोटा स्क्रीनशॉट अपलोड करें।'
+        )
+      );
       return;
     }
 
@@ -98,7 +115,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
     reader.onload = (event) => {
       const base64 = event.target?.result;
       if (typeof base64 !== 'string' || !base64.startsWith('data:image/')) {
-        setErrorMsg('Could not read image contents cleanly.');
+        setErrorMsg(L('Could not read image contents cleanly.', 'ಚಿತ್ರವನ್ನು ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'छवि को सही ढंग से पढ़ा नहीं जा सका।'));
         return;
       }
       setImagePreview(base64);
@@ -106,7 +123,13 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
       void runOcrAnalysis(base64, file.type);
     };
     reader.onerror = () => {
-      setErrorMsg('Failed to read the selected screenshot file. Please try another file.');
+      setErrorMsg(
+        L(
+          'Failed to read the selected screenshot file. Please try another file.',
+          'ಆಯ್ಕೆಮಾಡಿದ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಓದಲು ವಿಫಲವಾಗಿದೆ. ಬೇರೆ ಫೈಲ್ ಪ್ರಯತ್ನಿಸಿ.',
+          'चयनित स्क्रीनशॉट फ़ाइल पढ़ने में विफल। कृपया दूसरी फ़ाइल आज़माएं।'
+        )
+      );
     };
     reader.readAsDataURL(file);
   };
@@ -143,7 +166,11 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
       setResult(null);
       setErrorMsg(
         err?.message ||
-          'Vision OCR could not complete. You can edit the extracted text on the right and click "Scan Extracted Text" to analyze text manually.'
+          L(
+            'Vision OCR could not complete. You can edit the extracted text on the right and click "Scan Extracted Text" to analyze text manually.',
+            'ವಿಷನ್ OCR ಪೂರ್ಣಗೊಳ್ಳಲಿಲ್ಲ. ನೀವು ಬಲಭಾಗದಲ್ಲಿ ಪಠ್ಯವನ್ನು ಸರಿಪಡಿಸಿ "ಪಠ್ಯವನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಿ" ಕ್ಲಿಕ್ ಮಾಡಬಹುದು.',
+            'विज़न OCR पूरा नहीं हो सका। आप दाईं ओर टेक्स्ट संपादित करके "निकाला गया टेक्स्ट स्कैन करें" पर क्लिक कर सकते हैं।'
+          )
       );
     } finally {
       setLoading(false);
@@ -173,7 +200,14 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
     } catch (err: any) {
       console.error(err);
       setResult(null);
-      setErrorMsg(err?.message || 'Unable to analyze extracted text right now.');
+      setErrorMsg(
+        err?.message ||
+          L(
+            'Unable to analyze extracted text right now.',
+            'ಈಗ ಪಠ್ಯವನ್ನು ವಿಶ್ಲೇಷಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'अभी निकाले गए टेक्स्ट का विश्लेषण करने में असमर्थ।'
+          )
+      );
     } finally {
       setLoading(false);
     }
@@ -195,6 +229,11 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
     setSavedSuccess(true);
   };
 
+  const presetTitles = [
+    L('Bank KYC Threat Screenshot', 'ಬ್ಯಾಂಕ್ KYC ಬೆದರಿಕೆ ಸ್ಕ್ರೀನ್‌ಶಾಟ್', 'बैंक KYC धमकी स्क्रीनशॉट'),
+    L('UPI Reverse PIN OLX Chat', 'UPI ಪಿನ್ ವಂಚನೆ OLX ಚಾಟ್', 'UPI पिन धोखाधड़ी OLX चैट'),
+  ];
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -202,10 +241,10 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
         <div className="min-w-0">
           <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
             <ScanEye className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
-            <span>Screenshot OCR &amp; Visual Phishing Analyzer</span>
+            <span>{t('screenshot.title')}</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
-            Extract text from banking SMS screenshots, WhatsApp chats, and fraudulent payment confirmations.
+            {t('screenshot.subtitle')}
           </p>
         </div>
 
@@ -217,8 +256,8 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
             <Sparkles className="h-4 w-4 text-purple-400 shrink-0" />
             <span>
               {aiStatus?.aiAvailable
-                ? `${aiStatus.model} + Local OCR`
-                : 'Local Tesseract OCR + Rule-Based Engine'}
+                ? `${aiStatus.model} + OCR`
+                : L('Local OCR + Rule-Based Engine', 'ಸ್ಥಳೀಯ OCR + ನಿಯಮ ಎಂಜಿನ್', 'स्थानीय OCR + नियम-आधारित इंजन')}
             </span>
           </span>
         </div>
@@ -227,17 +266,17 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
       {/* Preset Test Case Chips */}
       <div>
         <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-300 mb-3">
-          Test Synthetic Attack Screenshots:
+          {L('Test Synthetic Attack Screenshots:', 'ಮಾದರಿ ವಂಚನೆ ಸ್ಕ್ರೀನ್‌ಶಾಟ್‌ಗಳನ್ನು ಪರೀಕ್ಷಿಸಿ:', 'नकली धोखाधड़ी स्क्रीनशॉट आज़माएं:')}
         </label>
         <div className="flex flex-wrap gap-2.5">
-          {SAMPLE_SCREENSHOT_PRESETS.map((p, idx) => (
+          {SAMPLE_SCREENSHOT_PRESETS.map((_, idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => handleSelectPreset(idx)}
               className="min-h-[44px] sm:min-h-[38px] rounded-xl border border-slate-800 bg-[#0c1427]/90 px-3.5 py-2 text-xs sm:text-sm text-slate-200 hover:border-cyan-500/50 hover:bg-[#112040] hover:text-white transition-all text-left cursor-pointer font-medium [overflow-wrap:anywhere]"
             >
-              {p.title}
+              {presetTitles[idx]}
             </button>
           ))}
         </div>
@@ -247,8 +286,8 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Upload Container */}
         <HolographicPanel
-          title="Image Artifact & Preview"
-          subtitle="PNG, JPEG, WebP, GIF screenshots up to 10MB"
+          title={L('Image Artifact & Preview', 'ಚಿತ್ರ ಮತ್ತು ಮುನ್ನೋಟ', 'छवि पूर्वावलोकन')}
+          subtitle={t('screenshot.uploadPrompt')}
           icon={<ImageIcon className="h-5 w-5 text-cyan-400" />}
           glow="cyan"
         >
@@ -258,12 +297,12 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                 <div className="space-y-3 w-full flex flex-col items-center">
                   <img
                     src={imagePreview}
-                    alt="Uploaded screenshot"
+                    alt={L('Uploaded screenshot', 'ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಸ್ಕ್ರೀನ್‌ಶಾಟ್', 'अपलोड किया गया स्क्रीनशॉट')}
                     className="max-h-[200px] sm:max-h-[220px] max-w-full rounded-xl object-contain shadow-md border border-slate-700"
                   />
                   <div className="flex flex-wrap items-center justify-center gap-2.5 w-full">
                     <label className="inline-flex min-h-[42px] items-center justify-center px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 cursor-pointer hover:bg-slate-700 hover:text-white transition-colors">
-                      Upload Another Image
+                      {L('Upload Another Image', 'ಬೇರೆ ಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', 'दूसरी छवि अपलोड करें')}
                       <input
                         type="file"
                         accept="image/png,image/jpeg,image/webp,image/gif"
@@ -278,7 +317,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                       className="inline-flex min-h-[42px] items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-950/60 border border-purple-500/40 text-xs font-semibold text-purple-200 hover:bg-purple-900/60 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
                     >
                       <Sparkles className="h-3.5 w-3.5 text-purple-400" />
-                      <span>Run Vision OCR</span>
+                      <span>{loading ? t('screenshot.analyzing') : t('screenshot.analyzeBtn')}</span>
                     </button>
                   </div>
                 </div>
@@ -287,7 +326,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                   <Upload className="h-10 w-10 text-cyan-400 mx-auto" />
                   <div>
                     <label className="inline-block px-4 py-2 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-sm font-bold text-cyan-300 cursor-pointer hover:bg-cyan-500/30 transition-colors">
-                      Choose Screenshot
+                      {L('Choose Screenshot', 'ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಆಯ್ಕೆಮಾಡಿ', 'स्क्रीनशॉट चुनें')}
                       <input
                         type="file"
                         accept="image/png,image/jpeg,image/webp,image/gif"
@@ -296,7 +335,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                       />
                     </label>
                     <p className="text-xs text-slate-400 mt-2">
-                      Upload mobile screenshot of suspicious SMS or chat
+                      {t('screenshot.uploadPrompt')}
                     </p>
                   </div>
                 </div>
@@ -313,8 +352,12 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
 
         {/* Extracted Text & Inspection Panel */}
         <HolographicPanel
-          title="Extracted Text & OCR Payload"
-          subtitle="Editable OCR string ready for semantic safety verification"
+          title={t('screenshot.extractedText')}
+          subtitle={L(
+            'Editable OCR string ready for semantic safety verification',
+            'ಭದ್ರತಾ ಪರಿಶೀಲನೆಗಾಗಿ ಸಂಪಾದಿಸಬಹುದಾದ OCR ಪಠ್ಯ',
+            'सुरक्षा जांच के लिए संपादन योग्य OCR टेक्स्ट'
+          )}
           icon={<FileText className="h-5 w-5 text-purple-400" />}
           glow="purple"
           headerAction={
@@ -324,7 +367,11 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
               className="min-h-[40px] sm:min-h-0 flex items-center gap-1.5 text-xs sm:text-sm font-mono font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
             >
               <Edit3 className="h-4 w-4" />
-              <span>{isEditing ? 'Lock Text' : 'Edit Text'}</span>
+              <span>
+                {isEditing
+                  ? L('Lock Text', 'ಪಠ್ಯ ಲಾಕ್ ಮಾಡಿ', 'टेक्स्ट लॉक करें')
+                  : L('Edit Text', 'ಪಠ್ಯ ಸಂಪಾದಿಸಿ', 'टेक्स्ट संपादित करें')}
+              </span>
             </button>
           }
         >
@@ -334,7 +381,11 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
               readOnly={!isEditing}
               value={extractedText}
               onChange={(e) => setExtractedText(e.target.value)}
-              placeholder="OCR extracted text will appear here. You can manually edit or correct any OCR misreads..."
+              placeholder={L(
+                'OCR extracted text will appear here. You can manually edit or correct any OCR misreads...',
+                'ಚಿತ್ರದಿಂದ ತೆಗೆದ ಪಠ್ಯ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ. ಅಗತ್ಯವಿದ್ದರೆ ನೀವು ಪಠ್ಯವನ್ನು ಸರಿಪಡಿಸಬಹುದು...',
+                'छवि से निकाला गया टेक्स्ट यहाँ दिखाई देगा। आप आवश्यकता होने पर इसे संपादित कर सकते हैं...'
+              )}
               className={`w-full rounded-xl border p-3.5 sm:p-4 text-base text-slate-100 font-sans leading-relaxed transition-all ${
                 isEditing
                   ? 'border-cyan-500 bg-[#050a17] focus:outline-none focus:ring-1 focus:ring-cyan-500'
@@ -344,7 +395,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
               <span className="text-xs sm:text-sm font-mono text-slate-400">
-                Payload: {extractedText.length} characters
+                {extractedText.length} {L('characters', 'ಅಕ್ಷರಗಳು', 'अक्षर')}
               </span>
 
               <ThreeDButton
@@ -356,7 +407,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                 className="w-full sm:w-auto"
                 icon={<Sparkles className="h-5 w-5" />}
               >
-                Scan Extracted Text
+                {L('Scan Extracted Text', 'ತೆಗೆದ ಪಠ್ಯವನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಿ', 'निकाला गया टेक्स्ट स्कैन करें')}
               </ThreeDButton>
             </div>
           </div>
@@ -366,8 +417,8 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
       {/* Analysis Results with 3D Risk Gauge */}
       {result && (
         <HolographicPanel
-          title="OCR Threat Analysis & Scam Classification"
-          subtitle={`Threat Category: ${result.scamTypeDetected || 'Visual Fraud Inspection'}`}
+          title={L('OCR Threat Analysis & Scam Classification', 'OCR ಅಪಾಯ ವಿಶ್ಲೇಷಣೆ ಮತ್ತು ವಂಚನೆ ವರ್ಗೀಕರಣ', 'OCR जोखिम विश्लेषण और घोटाला वर्गीकरण')}
+          subtitle={`${t('scamDetection.scamType')}: ${result.scamTypeDetected || L('Visual Fraud Inspection', 'ಚಿತ್ರ ವಂಚನೆ ಪರಿಶೀಲನೆ', 'छवि धोखाधड़ी जांच')}`}
           glow={result.riskCategory === 'Critical' || result.riskCategory === 'High' ? 'rose' : 'emerald'}
           headerAction={
             <ThreeDButton
@@ -377,7 +428,9 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
               onClick={handleSaveIncident}
               disabled={savedSuccess}
             >
-              {savedSuccess ? 'Logged ✓' : 'Save as Incident'}
+              {savedSuccess
+                ? L('Logged ✓', 'ದಾಖಲಿಸಲಾಗಿದೆ ✓', 'दर्ज हो गया ✓')
+                : t('scamDetection.reportAsCase')}
             </ThreeDButton>
           }
         >
@@ -385,18 +438,18 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-6 border-b border-slate-800">
               <div className="rounded-2xl border border-slate-800 bg-[#060c1d] p-6 flex flex-col items-center justify-center text-center space-y-3">
                 <span className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
-                  Vision Risk Telemetry
+                  {L('Vision Risk Telemetry', 'ದೃಶ್ಯ ಅಪಾಯ ಮಾಪನ', 'विज़न जोखिम स्कोर')}
                 </span>
 
                 <RiskGauge3D
                   score={result.riskScore}
                   level={result.riskCategory}
                   size={200}
-                  label="Threat Score"
+                  label={L('Threat Score', 'ಅಪಾಯ ಸ್ಕೋರ್', 'जोखिम स्कोर')}
                 />
 
                 <div className="text-sm sm:text-base font-bold text-white pt-2">
-                  {result.scamTypeDetected || `${result.riskCategory} Threat`}
+                  {result.scamTypeDetected || localizeRisk(result.riskCategory)}
                 </div>
 
                 <span
@@ -407,9 +460,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
                   }`}
                 >
                   {result.modelName ||
-                    (result.aiPowered
-                      ? 'AI Vision Classification'
-                      : 'Local Tesseract OCR + Rule-Based Engine')}
+                    (result.aiPowered ? t('common.aiPowered') : t('common.ruleBased'))}
                 </span>
                 {result.fallbackReason && (
                   <span className="text-[11px] font-mono text-slate-400 leading-snug">
@@ -420,14 +471,14 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
 
               <div className="lg:col-span-2 min-w-0 space-y-4">
                 <h3 className="text-lg sm:text-xl font-bold text-white">
-                  Executive Security Assessment
+                  {t('scamDetection.resultTitle')}
                 </h3>
                 <p className="text-sm sm:text-base text-slate-200 leading-relaxed bg-slate-900/70 p-4 rounded-xl border border-slate-800 [overflow-wrap:anywhere]">
                   {result.summary}
                 </p>
 
                 <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs sm:text-sm text-slate-300 font-mono leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
-                  <span className="text-cyan-400 font-bold block mb-1">Inspected OCR Text:</span>
+                  <span className="text-cyan-400 font-bold block mb-1">{t('screenshot.extractedText')}:</span>
                   {result.extractedText}
                 </div>
               </div>
@@ -436,13 +487,13 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
             {/* Indicators */}
             <div className="space-y-4">
               <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300">
-                Detected Fraud Triggers ({result.detectedIndicators.length})
+                {t('scamDetection.indicators')} ({result.detectedIndicators.length})
               </h4>
 
               {result.detectedIndicators.length === 0 ? (
                 <div className="rounded-xl border border-emerald-900/40 bg-emerald-950/20 p-4 text-sm text-emerald-300 flex items-center gap-2.5">
                   <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
-                  <span>No phishing triggers or social-engineering cues detected in the screenshot text.</span>
+                  <span>{t('scamDetection.noIndicators')}</span>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -471,7 +522,7 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
               <div className="space-y-3 pt-2">
                 <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                   <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                  <span>Recommended Defense Actions</span>
+                  <span>{t('scamDetection.actions')}</span>
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {result.recommendedActions.map((action, i) => (

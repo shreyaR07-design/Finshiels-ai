@@ -2,7 +2,6 @@ package com.finshield.mobile.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,10 +36,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finshield.mobile.R
 import com.finshield.mobile.domain.model.UpiCheckInput
 import com.finshield.mobile.ui.FinShieldViewModel
 import com.finshield.mobile.ui.components.AnalysisResultPanel
@@ -63,17 +64,21 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
     var amountText by remember { mutableStateOf("") }
     var transactionNote by remember { mutableStateOf("") }
 
+    val sampleScamNote = stringResource(R.string.upi_sample_scam_note)
+    val sampleSafeNote = stringResource(R.string.upi_sample_safe_note)
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(text = "UPI Payment Safety Checker", style = MaterialTheme.typography.headlineSmall)
+            Text(text = stringResource(R.string.upi_title), style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Verify a payee VPA, amount, and payment remark before approving any UPI collect or send request.",
+                text = stringResource(R.string.upi_subtitle),
                 color = TextSecondary,
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                lineHeight = 19.sp
             )
         }
 
@@ -97,9 +102,10 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Zero-PIN Guarantee: Never enter your UPI PIN, bank password, or OTP anywhere here. Receiving money never requires entering a UPI PIN.",
+                        text = stringResource(R.string.upi_zero_pin_banner),
                         color = TextPrimary,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
                     )
                 }
             }
@@ -107,14 +113,14 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
 
         item {
             SecurityCard {
-                Text("Transaction Details", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.upi_card_title), style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
                     value = upiIdOrMobile,
                     onValueChange = { upiIdOrMobile = it },
-                    label = { Text("Payee UPI ID (VPA) or Mobile") },
-                    placeholder = { Text("merchant@okicici or 98XXXXXXXX") },
+                    label = { Text(stringResource(R.string.upi_id_label)) },
+                    placeholder = { Text(stringResource(R.string.upi_id_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -123,7 +129,7 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
                 OutlinedTextField(
                     value = recipientName,
                     onValueChange = { recipientName = it },
-                    label = { Text("Displayed Payee Name (optional)") },
+                    label = { Text(stringResource(R.string.upi_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -132,8 +138,8 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
-                    label = { Text("Amount in INR (optional)") },
-                    placeholder = { Text("e.g. 2500") },
+                    label = { Text(stringResource(R.string.upi_amount_label)) },
+                    placeholder = { Text(stringResource(R.string.upi_amount_placeholder)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -143,8 +149,8 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
                 OutlinedTextField(
                     value = transactionNote,
                     onValueChange = { transactionNote = it },
-                    label = { Text("Payment Remark / Collect Message (optional)") },
-                    placeholder = { Text("e.g. Refund verification / Electricity KYC") },
+                    label = { Text(stringResource(R.string.upi_note_label)) },
+                    placeholder = { Text(stringResource(R.string.upi_note_placeholder)) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -178,7 +184,7 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
                     } else {
                         Icon(Icons.Default.AccountBalanceWallet, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Check UPI Safety", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.upi_check_btn), fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -192,7 +198,7 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
                             upiIdOrMobile = "refund.claim-desk@ybl"
                             recipientName = "Customer Care Refund Support"
                             amountText = "19999"
-                            transactionNote = "Enter UPI PIN to receive cashback refund immediately"
+                            transactionNote = sampleScamNote
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -203,7 +209,7 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Test Scam", fontSize = 12.sp)
+                        Text(stringResource(R.string.upi_test_scam_btn), fontSize = 12.sp)
                     }
 
                     OutlinedButton(
@@ -211,7 +217,7 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
                             upiIdOrMobile = "freshmart.groceries@okhdfcbank"
                             recipientName = "FreshMart Groceries"
                             amountText = "480"
-                            transactionNote = "Grocery order #4192"
+                            transactionNote = sampleSafeNote
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -222,7 +228,7 @@ fun UpiSafetyScreen(viewModel: FinShieldViewModel) {
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Test Safe", fontSize = 12.sp)
+                        Text(stringResource(R.string.upi_test_safe_btn), fontSize = 12.sp)
                     }
                 }
             }

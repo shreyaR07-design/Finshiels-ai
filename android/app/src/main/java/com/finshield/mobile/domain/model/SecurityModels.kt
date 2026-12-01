@@ -1,23 +1,26 @@
 package com.finshield.mobile.domain.model
 
-enum class RiskClassification(val label: String) {
-    SAFE("Safe"),
-    SUSPICIOUS("Suspicious"),
-    HIGH_RISK("High Risk")
+import androidx.annotation.StringRes
+import com.finshield.mobile.R
+
+enum class RiskClassification(val label: String, @StringRes val labelRes: Int) {
+    SAFE("Safe", R.string.risk_safe),
+    SUSPICIOUS("Suspicious", R.string.risk_suspicious),
+    HIGH_RISK("High Risk", R.string.risk_high_risk)
 }
 
-enum class ThreatChannel(val label: String) {
-    SMS("SMS"),
-    WHATSAPP_NOTIFICATION("WhatsApp Notification"),
-    URL("Suspicious Link"),
-    QR_CODE("QR Scan"),
-    UPI("UPI Check")
+enum class ThreatChannel(val label: String, @StringRes val labelRes: Int) {
+    SMS("SMS", R.string.channel_sms),
+    WHATSAPP_NOTIFICATION("WhatsApp Notification", R.string.channel_whatsapp_notification),
+    URL("Suspicious Link", R.string.channel_url),
+    QR_CODE("QR Scan", R.string.channel_qr_code),
+    UPI("UPI Check", R.string.channel_upi)
 }
 
-enum class BackendConnectionState(val label: String) {
-    NOT_CONNECTED("Not Connected"),
-    CONNECTED("Connected"),
-    PAUSED("Paused")
+enum class BackendConnectionState(val label: String, @StringRes val labelRes: Int) {
+    NOT_CONNECTED("Not Connected", R.string.backend_not_connected),
+    CONNECTED("Connected", R.string.backend_connected),
+    PAUSED("Paused", R.string.backend_paused)
 }
 
 data class FraudAnalysisResult(

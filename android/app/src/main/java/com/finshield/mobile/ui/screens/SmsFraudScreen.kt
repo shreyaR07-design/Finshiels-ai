@@ -4,13 +4,13 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -31,9 +31,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finshield.mobile.R
 import com.finshield.mobile.ui.FinShieldViewModel
 import com.finshield.mobile.ui.components.AnalysisResultPanel
 import com.finshield.mobile.ui.components.PermissionStatusRow
@@ -64,39 +66,42 @@ fun SmsFraudScreen(viewModel: FinShieldViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(text = "SMS Fraud Detection", style = MaterialTheme.typography.headlineSmall)
+            Text(text = stringResource(R.string.sms_title), style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Analyze suspicious SMS texts and manage opt-in automatic SMS monitoring. FinShield never stores OTPs, UPI PINs, or passwords.",
+                text = stringResource(R.string.sms_subtitle),
                 color = TextSecondary,
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                lineHeight = 19.sp
             )
         }
 
         item {
             PermissionStatusRow(
-                title = "Automatic SMS Screening (RECEIVE_SMS)",
-                description = if (perms.smsReceiveGranted && prefs.smsAutoMonitorEnabled) {
-                    "Granted and active. Incoming SMS threats trigger instant alerts."
-                } else if (perms.smsReceiveGranted) {
-                    "Permission granted. Enable Auto-Monitor in Settings to screen incoming SMS."
-                } else {
-                    "Optional runtime permission needed only if you want automatic incoming SMS screening."
-                },
+                title = stringResource(R.string.sms_perm_title),
+                description = stringResource(
+                    if (perms.smsReceiveGranted && prefs.smsAutoMonitorEnabled) {
+                        R.string.sms_perm_active
+                    } else if (perms.smsReceiveGranted) {
+                        R.string.sms_perm_granted_inactive
+                    } else {
+                        R.string.sms_perm_missing
+                    }
+                ),
                 granted = perms.smsReceiveGranted,
-                actionLabel = "Grant SMS",
+                actionLabel = stringResource(R.string.sms_perm_grant_btn),
                 onAction = { smsPermissionLauncher.launch(Manifest.permission.RECEIVE_SMS) }
             )
         }
 
         item {
             SecurityCard {
-                Text("Inspect SMS Content", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.sms_card_title), style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
                     value = sender,
                     onValueChange = { sender = it },
-                    label = { Text("Sender / Header (optional)") },
+                    label = { Text(stringResource(R.string.sms_sender_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -104,7 +109,7 @@ fun SmsFraudScreen(viewModel: FinShieldViewModel) {
                 OutlinedTextField(
                     value = messageText,
                     onValueChange = { messageText = it },
-                    label = { Text("Paste suspicious SMS message") },
+                    label = { Text(stringResource(R.string.sms_message_label)) },
                     minLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -124,11 +129,15 @@ fun SmsFraudScreen(viewModel: FinShieldViewModel) {
                         modifier = Modifier.weight(1f)
                     ) {
                         if (busy) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, color = NavyBackground)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = NavyBackground
+                            )
                         } else {
                             Icon(Icons.Default.Sms, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Analyze SMS", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.sms_analyze_btn), fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -140,7 +149,7 @@ fun SmsFraudScreen(viewModel: FinShieldViewModel) {
                     ) {
                         Icon(Icons.Default.Security, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Sample Scam", fontSize = 12.sp)
+                        Text(stringResource(R.string.sms_sample_btn), fontSize = 12.sp)
                     }
                 }
             }

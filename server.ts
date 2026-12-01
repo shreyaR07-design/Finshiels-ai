@@ -14,9 +14,11 @@ import {
 } from './src/services/securePayRiskLogic';
 import { analyzeMessageHeuristically } from './src/services/scamHeuristics';
 import { generateRuleBasedCopilotReply } from './src/services/copilotFallback';
+import { AppLanguage, normalizeAppLanguage } from './src/i18n/types';
 import { helpCenterRouter } from './src/server/helpCenterService';
 import { videoLibraryRouter } from './src/server/videoLibraryService';
 import { cybercrimeReportRouter } from './src/server/cybercrimeReportService';
+import { cybersecurityCasesRouter } from './src/server/cybersecurityCasesService';
 import { realTimeProtectionRouter } from './src/server/realTimeProtectionService';
 import {
   AndroidIncidentInput,
@@ -670,6 +672,23 @@ app.get('/api/health', async (_req: Request, res: Response) => {
   return res.json(snapshot);
 });
 
+function extractRequestLanguage(req?: Request): AppLanguage {
+  const bodyLang = (req?.body as any)?.language;
+  const queryLang = req?.query?.lang || req?.query?.language;
+  const headerLang = req?.headers?.['x-finshield-language'];
+  return normalizeAppLanguage(bodyLang || queryLang || headerLang || 'en');
+}
+
+function getTargetLanguageDirective(lang: AppLanguage): string {
+  if (lang === 'kn') {
+    return 'LANGUAGE REQUIREMENT: Write all human-readable prose fields (summary, scamTypeDetected, detectedIndicators[].explanation, recommendedActions, reply, additionalRiskReason, aiSummary, aiWarnings[].title/explanation/category) in natural, clear Kannada script (ಕನ್ನಡ). Keep JSON property keys and exact enum/classification codes ("Safe", "Suspicious", "High Risk", "Low", "Medium", "High", "Critical", and indicator categories) in English.';
+  }
+  if (lang === 'hi') {
+    return 'LANGUAGE REQUIREMENT: Write all human-readable prose fields (summary, scamTypeDetected, detectedIndicators[].explanation, recommendedActions, reply, additionalRiskReason, aiSummary, aiWarnings[].title/explanation/category) in natural, clear Hindi Devanagari script (हिन्दी). Keep JSON property keys and exact enum/classification codes ("Safe", "Suspicious", "High Risk", "Low", "Medium", "High", "Critical", and indicator categories) in English.';
+  }
+  return 'LANGUAGE REQUIREMENT: Respond in clear English.';
+}
+
 // Helper: execute JSON Scam Analysis across Groq -> OpenRouter -> Gemini -> Rule-Based + Local OCR
 async function runAiScamAnalysis(params: {
   trimmedMessage: string;
@@ -677,6 +696,7 @@ async function runAiScamAnalysis(params: {
   normalizedImage: { data: string; mimeType: string } | null;
   cleanQrPayload: string;
   allowPaidGemini?: boolean;
+  language?: AppLanguage;
 }): Promise<{ parsed: any; modelName: string } | { fallbackReason: string }> {
   const {
     trimmedMessage,
@@ -684,9 +704,11 @@ async function runAiScamAnalysis(params: {
     normalizedImage,
     cleanQrPayload,
     allowPaidGemini = true,
+    language = 'en',
   } = params;
   const systemInstruction = `You are FinShield AI, an expert financial fraud and social-engineering security analyst.
 Evaluate user-submitted SMS messages, emails, WhatsApp/Telegram chats, payment requests, and images accurately.
+${getTargetLanguageDirective(language)}
 Return ONLY valid JSON matching this schema:
 {
   "classification": "Safe" | "Suspicious" | "High Risk",
@@ -896,11 +918,14 @@ app.post('/api/gemini/analyze-scam', async (req: Request, res: Response) => {
         ? 'Camera / Image Scam Capture'
         : 'General Financial Message';
 
+  const language = extractRequestLanguage(req);
+
   const aiAttempt = await runAiScamAnalysis({
     trimmedMessage,
     channelLabel,
     normalizedImage,
     cleanQrPayload,
+    language,
   });
 
   if ('parsed' in aiAttempt) {
@@ -965,7 +990,11 @@ app.post('/api/gemini/analyze-scam', async (req: Request, res: Response) => {
   if (!combinedText && !cleanQrPayload) {
     return res.status(422).json({
       error:
-        'Local OCR could not detect readable text or a QR code in this image. Paste any visible message text or upload a clearer screenshot.',
+        language === 'kn'
+          ? 'ಈ ಚಿತ್ರದಲ್ಲಿ ಓದಬಹುದಾದ ಪಠ್ಯ ಅಥವಾ QR ಕೋಡ್ ಕಂಡುಬಂದಿಲ್ಲ. ದಯವಿಟ್ಟು ಸ್ಪಷ್ಟ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.'
+          : language === 'hi'
+            ? 'इस इमेज में पठनीय टेक्स्ट या QR कोड नहीं मिला। कृपया स्पष्ट स्क्रीनशॉट अपलोड करें।'
+            : 'Local OCR could not detect readable text or a QR code in this image. Paste any visible message text or upload a clearer screenshot.',
       code: 'NO_READABLE_IMAGE_CONTENT',
     });
   }
@@ -975,6 +1004,7 @@ app.post('/api/gemini/analyze-scam', async (req: Request, res: Response) => {
     extractedViaOcr: Boolean(normalizedImage && ocrExtracted),
     qrPayload: cleanQrPayload || undefined,
     fallbackReason: aiAttempt.fallbackReason,
+    language,
   });
 
   return res.json({
@@ -1081,7 +1111,10 @@ app.post('/api/gemini/copilot-chat', async (req: Request, res: Response) => {
     });
   }
 
+  const language = extractRequestLanguage(req);
+
   const systemInstruction = `You are FinShield Copilot, an expert financial fraud prevention and cybersecurity advisory assistant built into the FinShield AI platform.
+${getTargetLanguageDirective(language)}
 You answer natural-language questions and follow-ups about:
 - UPI & QR payment safety, collect request scams, reverse-PIN tricks, and merchant verification
 - Phishing links, smishing/vishing, malicious APKs, and remote-access tools (AnyDesk/TeamViewer)
@@ -1089,7 +1122,7 @@ You answer natural-language questions and follow-ups about:
 - Fake websites, lookalike/typosquatted domains, SSL misconceptions, and checkout safety
 - Transaction safety, unauthorized debits, card fraud, OTP fraud, call-forwarding/SIM-swap defense
 - Financial cybersecurity, account security, 2FA/password hygiene, and reporting fraud (India 1930 / cybercrime.gov.in, bank chargeback desks)
-- How to use FinShield AI's 10 security modules (including 10. Help Center).
+- How to use FinShield AI's security modules (including Help Center).
 
 IMPORTANT COMPLIANCE & CONVERSATION RULES:
 - Clearly remember you are an educational and advisory assistant, not a bank or law enforcement authority.
@@ -1172,7 +1205,8 @@ ${incidentContext ? `\nActive incident context in workspace:\n${JSON.stringify(i
 
   const fallback = generateRuleBasedCopilotReply(
     sanitized.map((s) => ({ role: s.role, content: s.text })),
-    incidentContext
+    incidentContext,
+    language
   );
 
   return res.json({
@@ -1195,7 +1229,10 @@ app.post('/api/gemini/analyze-screenshot', async (req: Request, res: Response) =
     return res.status(400).json({ error: imgCheck.error, code: imgCheck.code });
   }
 
+  const language = extractRequestLanguage(req);
+
   const visionPrompt = `Analyze this uploaded screenshot containing financial communications, SMS, chat, QR prompt, or payment interface.
+${getTargetLanguageDirective(language)}
 ${cleanQrPayload ? `Detected QR payload: ${cleanQrPayload}\n` : ''}
 Return ONLY valid JSON:
 {
@@ -1373,15 +1410,27 @@ Return ONLY valid JSON:
   if (!finalText) {
     return res.json({
       extractedText: '',
-      scamTypeDetected: 'No Readable Text Detected',
+      scamTypeDetected:
+        language === 'kn'
+          ? 'ಓದಬಹುದಾದ ಪಠ್ಯ ಪತ್ತೆಯಾಗಿಲ್ಲ'
+          : language === 'hi'
+            ? 'कोई पठनीय टेक्स्ट नहीं मिला'
+            : 'No Readable Text Detected',
       riskCategory: 'Low',
       riskScore: 10,
       summary:
-        'Local Tesseract OCR did not detect legible text or a QR code in this image. You can type or edit the text manually on the right and click "Scan Extracted Text".',
+        language === 'kn'
+          ? 'ಸ್ಥಳೀಯ OCR ಈ ಚಿತ್ರದಲ್ಲಿ ಸ್ಪಷ್ಟ ಪಠ್ಯ ಅಥವಾ QR ಕೋಡ್ ಅನ್ನು ಕಂಡುಹಿಡಿಯಲಿಲ್ಲ. ಬಲಭಾಗದಲ್ಲಿ ಪಠ್ಯವನ್ನು ನಮೂದಿಸಿ ಪರಿಶೀಲಿಸಿ.'
+          : language === 'hi'
+            ? 'स्थानीय OCR को इस इमेज में पठनीय टेक्स्ट या QR कोड नहीं मिला। आप दाईं ओर टेक्स्ट टाइप करके स्कैन कर सकते हैं।'
+            : 'Local Tesseract OCR did not detect legible text or a QR code in this image. You can type or edit the text manually on the right and click "Scan Extracted Text".',
       detectedIndicators: [],
       recommendedActions: [
-        'Upload a sharper, cropped screenshot of the SMS, WhatsApp chat, or payment request.',
-        'Or paste/edit the text manually in the Extracted Text box and run "Scan Extracted Text".',
+        language === 'kn'
+          ? 'SMS, WhatsApp ಚಾಟ್ ಅಥವಾ ಪಾವತಿ ವಿನಂತಿಯ ಸ್ಪಷ್ಟವಾದ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.'
+          : language === 'hi'
+            ? 'SMS, WhatsApp चैट या भुगतान अनुरोध का स्पष्ट स्क्रीनशॉट अपलोड करें।'
+            : 'Upload a sharper, cropped screenshot of the SMS, WhatsApp chat, or payment request.',
       ],
       aiPowered: false,
       analysisMode: 'rule-based',
@@ -1396,6 +1445,7 @@ Return ONLY valid JSON:
     extractedViaOcr: Boolean(ocrText),
     qrPayload: ocrText && cleanQrPayload ? cleanQrPayload : undefined,
     fallbackReason: failureNotes[0] || 'Processed locally via Tesseract OCR + Rule-Based Engine.',
+    language,
   });
 
   return res.json({
@@ -1683,7 +1733,7 @@ app.post('/api/gemini/transcribe-audio', async (req: Request, res: Response) => 
 });
 
 async function evaluateUpiPaymentWithExistingEngine(
-  input: MobileTransactionEngineInput & { localDatabaseMatch?: any }
+  input: MobileTransactionEngineInput & { localDatabaseMatch?: any; language?: AppLanguage }
 ) {
   const {
     upiId,
@@ -1696,26 +1746,30 @@ async function evaluateUpiPaymentWithExistingEngine(
     qrSource,
     localDatabaseMatch,
   } = input;
+  const language: AppLanguage = normalizeAppLanguage(input.language);
 
   const cleanTr =
     typeof transactionRef === 'string'
       ? transactionRef.trim().replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 35)
       : '';
 
-  const deterministic = evaluateDeterministicUpiRisk({
-    upiId: typeof upiId === 'string' ? upiId : '',
-    preferredPspHandle: typeof preferredPspHandle === 'string' ? preferredPspHandle : undefined,
-    recipientName: typeof recipientName === 'string' ? recipientName.slice(0, 100) : undefined,
-    amount: Number(amount),
-    transactionNote: typeof transactionNote === 'string' ? transactionNote.slice(0, 140) : undefined,
-    transactionRef: cleanTr || undefined,
-    qrMode: typeof qrMode === 'string' ? qrMode.slice(0, 20) : undefined,
-    qrSource: typeof qrSource === 'string' ? qrSource.slice(0, 20) : 'manual',
-    reportedDbMatch:
-      localDatabaseMatch && typeof localDatabaseMatch === 'object'
-        ? localDatabaseMatch
-        : null,
-  });
+  const deterministic = evaluateDeterministicUpiRisk(
+    {
+      upiId: typeof upiId === 'string' ? upiId : '',
+      preferredPspHandle: typeof preferredPspHandle === 'string' ? preferredPspHandle : undefined,
+      recipientName: typeof recipientName === 'string' ? recipientName.slice(0, 100) : undefined,
+      amount: Number(amount),
+      transactionNote: typeof transactionNote === 'string' ? transactionNote.slice(0, 140) : undefined,
+      transactionRef: cleanTr || undefined,
+      qrMode: typeof qrMode === 'string' ? qrMode.slice(0, 20) : undefined,
+      qrSource: typeof qrSource === 'string' ? qrSource.slice(0, 20) : 'manual',
+      reportedDbMatch:
+        localDatabaseMatch && typeof localDatabaseMatch === 'object'
+          ? localDatabaseMatch
+          : null,
+    },
+    language
+  );
 
   if (!deterministic.valid) {
     return {
@@ -1739,6 +1793,7 @@ async function evaluateUpiPaymentWithExistingEngine(
   const numericAmount = Number(amount);
 
   const systemInstruction = `You are FinShield Secure Pay AI, a cautious financial payment risk analyst for Indian UPI payments.
+${getTargetLanguageDirective(language)}
 Inspect the deterministic findings and payment context, and return ONLY valid JSON:
 {
   "additionalContextualRiskPoints": integer (0 to 25),
@@ -1957,8 +2012,63 @@ STRICT TRUTHFULNESS RULES:
   const paymentBlocked = deterministic.paymentBlocked || verdict === 'High Risk';
 
   const ruleSummary = deterministic.databaseMatch.matched
-    ? `Rule-Based Analysis blocked this payment (${finalScore}/100): "${cleanUpiId}" matched ${deterministic.databaseMatch.reportCount} reported fraud record(s) in FinShield's database.`
-    : `Rule-Based Analysis assigned ${finalScore}/100 (${verdict === 'Low Risk' ? 'Safe / Low Risk' : verdict}) using ${deterministic.inputType === 'mobile' ? 'mobile number' : 'VPA'} syntax, PSP handle lookup (${deterministic.knownNpciHandleListMatch ? 'known PSP handle' : 'unrecognized PSP handle'}), keyword patterns, and transfer amount. FinShield does not have live bank or NPCI ownership verification, so recipient identity remains unverified.`;
+    ? language === 'kn'
+      ? `ನಿಯಮ-ಆಧಾರಿತ ವಿಶ್ಲೇಷಣೆ ಈ ಪಾವತಿಯನ್ನು ನಿರ್ಬಂಧಿಸಿದೆ (${finalScore}/100): "${cleanUpiId}" FinShield ಡೇಟಾಬೇಸ್‌ನಲ್ಲಿ ${deterministic.databaseMatch.reportCount} ವಂಚನೆ ವರದಿ(ಗಳಿಗೆ) ಹೊಂದಿಕೆಯಾಗಿದೆ.`
+      : language === 'hi'
+        ? `नियम-आधारित विश्लेषण ने इस भुगतान को अवरुद्ध कर दिया है (${finalScore}/100): "${cleanUpiId}" FinShield डेटाबेस में ${deterministic.databaseMatch.reportCount} धोखाधड़ी रिपोर्ट से मेल खाता है।`
+        : `Rule-Based Analysis blocked this payment (${finalScore}/100): "${cleanUpiId}" matched ${deterministic.databaseMatch.reportCount} reported fraud record(s) in FinShield's database.`
+    : language === 'kn'
+      ? `ನಿಯಮ-ಆಧಾರಿತ ವಿಶ್ಲೇಷಣೆಯು ${finalScore}/100 ಅಂಕ ನೀಡಿದೆ. FinShield ನೇರ ಬ್ಯಾಂಕ್ ಅಥವಾ NPCI ಖಾತೆ ಪರಿಶೀಲನೆಯನ್ನು ಹೊಂದಿಲ್ಲ; ಆದ್ದರಿಂದ ಸ್ವೀಕರಿಸುವವರ ಗುರುತು ಅಪರಿಶೀಲಿತವಾಗಿದೆ.`
+      : language === 'hi'
+        ? `नियम-आधारित विश्लेषण ने ${finalScore}/100 स्कोर दिया है। FinShield के पास लाइव बैंक या NPCI स्वामित्व सत्यापन नहीं है, इसलिए प्राप्तकर्ता की पहचान असत्यापित रहती है।`
+        : `Rule-Based Analysis assigned ${finalScore}/100 (${verdict === 'Low Risk' ? 'Safe / Low Risk' : verdict}) using ${deterministic.inputType === 'mobile' ? 'mobile number' : 'VPA'} syntax, PSP handle lookup (${deterministic.knownNpciHandleListMatch ? 'known PSP handle' : 'unrecognized PSP handle'}), keyword patterns, and transfer amount. FinShield does not have live bank or NPCI ownership verification, so recipient identity remains unverified.`;
+
+  const localizedBlockedActions =
+    language === 'kn'
+      ? [
+          'ಗುರುತಿಸಲಾದ ಈ ಸ್ವೀಕರಿಸುವವರಿಗೆ ಯಾವುದೇ UPI ಅಥವಾ ಗೇಟ್‌ವೇ ಪಾವತಿ ಮಾಡಬೇಡಿ.',
+          'ಮರುಪಾವತಿ ಅಥವಾ ಬಹುಮಾನ ಪಡೆಯಲು ಎಂದಿಗೂ UPI PIN ನಮೂದಿಸಬೇಡಿ.',
+          'ಈ ವಂಚಕ ID ಯನ್ನು 1930 ಅಥವಾ cybercrime.gov.in ಗೆ ವರದಿ ಮಾಡಿ.',
+        ]
+      : language === 'hi'
+        ? [
+            'इस संदिग्ध प्राप्तकर्ता को कोई भी UPI या गेटवे भुगतान न करें।',
+            'रिफ़ंड, कैशबैक या इनाम पाने के लिए कभी भी UPI PIN दर्ज न करें।',
+            'इस प्राप्तकर्ता की रिपोर्ट 1930 या cybercrime.gov.in पर करें।',
+          ]
+        : [
+            'Do NOT initiate or approve any UPI or gateway payment to this flagged recipient.',
+            'Never enter your UPI PIN to claim a refund, cashback, or prize.',
+            'Log this recipient in FinShield Incident Center or report to 1930 / cybercrime.gov.in.',
+          ];
+
+  const localizedCautionActions =
+    language === 'kn'
+      ? [
+          'UPI PIN ನಮೂದಿಸುವ ಮೊದಲು ನಿಮ್ಮ ಅಧಿಕೃತ UPI ಆ್ಯಪ್‌ನಲ್ಲಿ ಬ್ಯಾಂಕ್-ನೋಂದಾಯಿತ ಹೆಸರನ್ನು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.',
+          'ಸರ್ವರ್-ಪರಿಶೀಲಿತ ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಪರೀಕ್ಷೆಗಾಗಿ Cashfree Hosted Checkout ಬಳಸಿ.',
+        ]
+      : language === 'hi'
+        ? [
+            'UPI PIN दर्ज करने से पहले अपने आधिकारिक UPI ऐप में बैंक-पंजीकृत खाता नाम की पुष्टि करें।',
+            'सर्वर-सत्यापित सैंडबॉक्स परीक्षण के लिए Cashfree Hosted Checkout का उपयोग करें।',
+          ]
+        : [
+            'Confirm the bank-registered account name inside your official UPI app before entering your UPI PIN.',
+            'Use Cashfree Hosted Checkout (TEST Sandbox) separately if you want server-verified sandbox gateway testing.',
+          ];
+
+  const localizedDisclaimer = deterministic.databaseMatch.matched
+    ? language === 'kn'
+      ? 'FinShield ವರದಿಯಾದ ವಂಚನೆ ಡೇಟಾಬೇಸ್‌ಗೆ ಹೊಂದಿಕೆಯಾಗಿದೆ. ಪಾವತಿಯನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ.'
+      : language === 'hi'
+        ? 'FinShield के रिपोर्टेड धोखाधड़ी डेटाबेस से मेल खाया। भुगतान अवरुद्ध किया गया है।'
+        : 'Matched FinShield reported fraud database. Payment initiation is blocked inside FinShield.'
+    : language === 'kn'
+      ? 'ಅಪರಿಶೀಲಿತ ಸ್ವೀಕರಿಸುವವರ ಸೂಚನೆ: ಹಳೆಯ ವರದಿಗಳಿಲ್ಲದಿರುವುದು ಸುರಕ್ಷತೆಯನ್ನು ಸಾಬೀತುಪಡಿಸುವುದಿಲ್ಲ.'
+      : language === 'hi'
+        ? 'असत्यापित प्राप्तकर्ता सूचना: पिछली रिपोर्ट न होना सुरक्षा का प्रमाण नहीं है।'
+        : 'Unverified Recipient Notice: Zero prior reports do NOT prove safety. FinShield does not have live bank or NPCI account-holder verification.';
 
   return {
     ok: true as const,
@@ -1981,25 +2091,14 @@ STRICT TRUTHFULNESS RULES:
       scoreBreakdown: deterministic.scoreBreakdown,
       warnings: deterministic.warnings,
       aiSummary: ruleSummary,
-      recommendedActions: paymentBlocked
-        ? [
-            'Do NOT initiate or approve any UPI or gateway payment to this flagged recipient.',
-            'Never enter your UPI PIN to claim a refund, cashback, or prize.',
-            'Log this recipient in FinShield Incident Center or report to 1930 / cybercrime.gov.in.',
-          ]
-        : [
-            'Confirm the bank-registered account name inside your official UPI app before entering your UPI PIN.',
-            'Use Cashfree Hosted Checkout (TEST Sandbox) separately if you want server-verified sandbox gateway testing.',
-          ],
+      recommendedActions: paymentBlocked ? localizedBlockedActions : localizedCautionActions,
       aiPowered: false,
       analysisMode: 'rule-based' as const,
       modelName: 'FinShield Deterministic Risk Engine',
       fallbackReason:
         failureNotes[0] ||
         'Evaluated deterministically via FinShield Rule-Based UPI Risk Engine (no external AI required).',
-      unreportedDisclaimer: deterministic.databaseMatch.matched
-        ? 'Matched FinShield reported fraud database. Payment initiation is blocked inside FinShield.'
-        : 'Unverified Recipient Notice: Zero prior reports do NOT prove safety. FinShield does not have live bank or NPCI account-holder verification.',
+      unreportedDisclaimer: localizedDisclaimer,
       analyzedAt: new Date().toISOString(),
     },
   };
@@ -2034,7 +2133,11 @@ app.post('/api/gemini/analyze-upi-payment', async (req: Request, res: Response) 
     });
   }
 
-  const outcome = await evaluateUpiPaymentWithExistingEngine(req.body ?? {});
+  const language = extractRequestLanguage(req);
+  const outcome = await evaluateUpiPaymentWithExistingEngine({
+    ...(req.body ?? {}),
+    language,
+  });
   if (!outcome.ok) {
     return res.status(outcome.status).json({
       error: outcome.error,
@@ -4429,6 +4532,9 @@ app.use('/api/video-library', videoLibraryRouter);
 
 // Cybercrime Incident Reporting & Anonymised Community Awareness API
 app.use('/api/cybercrime-reports', cybercrimeReportRouter);
+
+// Cybersecurity Case Management System REST API (Persistent SQLite CybersecurityCases)
+app.use('/api/cybersecurity-cases', cybersecurityCasesRouter);
 
 // Real-Time Protection REST API (Master Status, Integrations, Companion Ingest, Threat Alerts)
 app.use('/api/protection', realTimeProtectionRouter);

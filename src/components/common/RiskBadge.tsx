@@ -1,6 +1,7 @@
 import React from 'react';
 import { RiskLevel } from '../../types';
 import { ShieldCheck, AlertTriangle, AlertOctagon, Flame } from 'lucide-react';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface RiskBadgeProps {
   level: RiskLevel | string;
@@ -17,7 +18,9 @@ export const RiskBadge: React.FC<RiskBadgeProps> = ({
   showIcon = true,
   className = '',
 }) => {
+  const { localizeRisk } = useLanguage();
   const normalizedLevel = (level.charAt(0).toUpperCase() + level.slice(1).toLowerCase()) as RiskLevel;
+  const displayLabel = localizeRisk(level);
 
   const config = {
     Low: {
@@ -68,7 +71,7 @@ export const RiskBadge: React.FC<RiskBadgeProps> = ({
         <span className={`relative inline-flex rounded-full h-2 w-2 ${config.dot.replace('animate-ping', '')}`}></span>
       </span>
       {showIcon && <IconComponent className={size === 'lg' ? 'w-4 h-4' : 'w-3.5 h-3.5'} />}
-      <span>{normalizedLevel}</span>
+      <span>{displayLabel}</span>
       {typeof score === 'number' && (
         <span className="ml-1 opacity-75 font-mono text-[10px]">
           ({score})

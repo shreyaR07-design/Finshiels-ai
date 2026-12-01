@@ -32,9 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finshield.mobile.R
 import com.finshield.mobile.domain.model.RiskClassification
 import com.finshield.mobile.ui.FinShieldViewModel
 import com.finshield.mobile.ui.components.AlertHistoryCard
@@ -69,11 +71,12 @@ fun AlertHistoryScreen(viewModel: FinShieldViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Fraud Alert History", style = MaterialTheme.typography.headlineSmall)
+                    Text(text = stringResource(R.string.alerts_title), style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        text = "${alerts.size} recorded event(s) stored locally on this device.",
+                        text = stringResource(R.string.alerts_count_subtitle, alerts.size),
                         color = TextSecondary,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
                     )
                 }
 
@@ -89,7 +92,7 @@ fun AlertHistoryScreen(viewModel: FinShieldViewModel) {
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Clear", color = HighRiskRose, fontSize = 12.sp)
+                        Text(stringResource(R.string.alerts_clear_btn), color = HighRiskRose, fontSize = 12.sp)
                     }
                 }
             }
@@ -103,10 +106,19 @@ fun AlertHistoryScreen(viewModel: FinShieldViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val filters: List<Pair<RiskClassification?, String>> = listOf(
-                    null to "All (${alerts.size})",
-                    RiskClassification.HIGH_RISK to "High Risk (${alerts.count { it.classification == RiskClassification.HIGH_RISK }})",
-                    RiskClassification.SUSPICIOUS to "Suspicious (${alerts.count { it.classification == RiskClassification.SUSPICIOUS }})",
-                    RiskClassification.SAFE to "Safe (${alerts.count { it.classification == RiskClassification.SAFE }})"
+                    null to stringResource(R.string.alerts_filter_all, alerts.size),
+                    RiskClassification.HIGH_RISK to stringResource(
+                        R.string.alerts_filter_high_risk,
+                        alerts.count { it.classification == RiskClassification.HIGH_RISK }
+                    ),
+                    RiskClassification.SUSPICIOUS to stringResource(
+                        R.string.alerts_filter_suspicious,
+                        alerts.count { it.classification == RiskClassification.SUSPICIOUS }
+                    ),
+                    RiskClassification.SAFE to stringResource(
+                        R.string.alerts_filter_safe,
+                        alerts.count { it.classification == RiskClassification.SAFE }
+                    )
                 )
 
                 filters.forEach { (classification, label) ->
@@ -159,16 +171,18 @@ fun AlertHistoryScreen(viewModel: FinShieldViewModel) {
                         )
                         Column {
                             Text(
-                                text = "No Matching Alerts",
+                                text = stringResource(R.string.alerts_empty_title),
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
-                                text = "Run an SMS, URL, QR, or UPI check—or enable real-time monitoring in Settings—to record security evaluations here.",
+                                text = stringResource(R.string.alerts_empty_desc),
                                 color = TextSecondary,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp
                             )
                         }
                     }

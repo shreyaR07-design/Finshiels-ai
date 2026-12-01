@@ -14,8 +14,12 @@ import {
   Send,
   Clock,
   ShieldCheck,
+  ExternalLink,
+  AlertCircle,
 } from 'lucide-react';
-import { SYNTHETIC_DATASETS } from '../../services/fraudEngine';
+import { getSyntheticDatasets } from '../../services/fraudEngine';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { getLanguageMeta } from '../../i18n/types';
 import {
   buildDualCsvCaseAnalysis,
   exportCaseReportPdf,
@@ -27,12 +31,12 @@ import {
   validateAndParseSupportingCsv,
   validateAndParseSuspectedCsv,
 } from '../../services/transactionCaseHelper';
+import { submitCybersecurityCase } from '../../services/api';
 import {
-  CybercrimePortalSubmitResponse,
-  submitCybercrimeComplaintToPortal,
-} from '../../services/api';
-import {
+  CybersecurityCaseRecord,
+  CybersecuritySeverityLevel,
   DualCsvCaseDraftSummary,
+  HelpCenterSessionInfo,
   IncidentRecord,
   RiskLevel,
 } from '../../types';
@@ -48,18 +52,34 @@ interface FinancialFraudModuleProps {
     incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
   ) => Promise<IncidentRecord | void> | void;
   onSyncIncident?: (incident: IncidentRecord) => void;
+  authSession?: HelpCenterSessionInfo | null;
 }
 
 const MAX_CSV_UPLOAD_BYTES = 2 * 1024 * 1024;
 
+function createSubmissionKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `txcase-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
   incidents = [],
   onSaveAsIncident,
-  onSyncIncident,
+  authSession,
 }) => {
+  const { language, localizeCaseStatus, formatDateTime } = useLanguage();
+  const dateLocale = getLanguageMeta(language).dateLocale;
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+  const datasets = useMemo(() => getSyntheticDatasets(language), [language]);
+
   const [selectedDatasetIndex, setSelectedDatasetIndex] = useState<number | null>(0);
   const [suspectedParsed, setSuspectedParsed] = useState<ParsedSuspectedCsvFile | null>(null);
   const [supportingParsed, setSupportingParsed] = useState<ParsedSupportingCsvFile | null>(null);
+  const [reporterName, setReporterName] = useState(authSession?.displayName || '');
+  const [reporterEmail, setReporterEmail] = useState(authSession?.email || '');
   const [complainantNote, setComplainantNote] = useState('');
 
   const [searchFilter, setSearchFilter] = useState('');
@@ -69,8 +89,9 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
   const [showAllRecords, setShowAllRecords] = useState(false);
 
   const [submittingComplaint, setSubmittingComplaint] = useState(false);
-  const [portalResult, setPortalResult] = useState<CybercrimePortalSubmitResponse | null>(null);
+  const [submittedDbCase, setSubmittedDbCase] = useState<CybersecurityCaseRecord | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => createSubmissionKey());
 
   // Initialize with pre-configured paired datasets
   useEffect(() => {
@@ -78,7 +99,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
   }, []);
 
   const loadDatasetPair = (idx: number) => {
-    const dataset = SYNTHETIC_DATASETS[idx];
+    const dataset = getSyntheticDatasets(language)[idx];
     const supportingDs = SYNTHETIC_SUPPORTING_CSVS[idx] || SYNTHETIC_SUPPORTING_CSVS[0];
     setSelectedDatasetIndex(idx);
     setSuspectedParsed(
@@ -90,8 +111,9 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
     setSupportingParsed(
       validateAndParseSupportingCsv(supportingDs.dataCsv, supportingDs.fileName)
     );
-    setPortalResult(null);
+    setSubmittedDbCase(null);
     setSubmitError(null);
+    setIdempotencyKey(createSubmissionKey());
     setShowAllRecords(false);
   };
 
@@ -101,10 +123,16 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
     if (!file) return;
 
     setSelectedDatasetIndex(null);
-    setPortalResult(null);
+    setSubmittedDbCase(null);
     setSubmitError(null);
+    setIdempotencyKey(createSubmissionKey());
 
     if (file.size > MAX_CSV_UPLOAD_BYTES) {
+      const sizeMsg = L(
+        `"${file.name}" exceeds the 2 MB limit.`,
+        `"${file.name}" 2 MB ಮಿತಿಯನ್ನು ಮೀರಿದೆ.`,
+        `"${file.name}" 2 MB सीमा से अधिक है।`
+      );
       setSuspectedParsed({
         ok: false,
         fileName: file.name,
@@ -122,12 +150,12 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
         },
         validation: {
           valid: false,
-          errors: [`"${file.name}" exceeds the 2 MB limit.`],
+          errors: [sizeMsg],
           warnings: [],
           parsedRowsCount: 0,
         },
         metadataByIndex: [],
-        errors: [`"${file.name}" exceeds the 2 MB limit.`],
+        errors: [sizeMsg],
         warnings: [],
       });
       return;
@@ -140,6 +168,11 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
       setShowAllRecords(false);
     };
     reader.onerror = () => {
+      const readErr = L(
+        'Failed to read Suspected / Fraudulent Transactions CSV.',
+        'ಶಂಕಿತ / ವಂಚನೆ ವಹಿವಾಟುಗಳ CSV ಓದಲು ವಿಫಲವಾಗಿದೆ.',
+        'संदिग्ध / धोखाधड़ी लेनदेन CSV पढ़ने में विफल।'
+      );
       setSuspectedParsed({
         ok: false,
         fileName: file.name,
@@ -157,12 +190,12 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
         },
         validation: {
           valid: false,
-          errors: ['Failed to read Suspected / Fraudulent Transactions CSV.'],
+          errors: [readErr],
           warnings: [],
           parsedRowsCount: 0,
         },
         metadataByIndex: [],
-        errors: ['Failed to read Suspected / Fraudulent Transactions CSV.'],
+        errors: [readErr],
         warnings: [],
       });
     };
@@ -175,8 +208,9 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
     if (!file) return;
 
     setSelectedDatasetIndex(null);
-    setPortalResult(null);
+    setSubmittedDbCase(null);
     setSubmitError(null);
+    setIdempotencyKey(createSubmissionKey());
 
     if (file.size > MAX_CSV_UPLOAD_BYTES) {
       setSupportingParsed({
@@ -185,7 +219,13 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
         contentHash: `err-${file.name}`,
         detectedColumns: [],
         records: [],
-        errors: [`"${file.name}" exceeds the 2 MB limit.`],
+        errors: [
+          L(
+            `"${file.name}" exceeds the 2 MB limit.`,
+            `"${file.name}" 2 MB ಮಿತಿಯನ್ನು ಮೀರಿದೆ.`,
+            `"${file.name}" 2 MB सीमा से अधिक है।`
+          ),
+        ],
         warnings: [],
       });
       return;
@@ -203,7 +243,13 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
         contentHash: `err-${file.name}`,
         detectedColumns: [],
         records: [],
-        errors: ['Failed to read Supporting Transaction Details CSV.'],
+        errors: [
+          L(
+            'Failed to read Supporting Transaction Details CSV.',
+            'ಪೂರಕ ವಹಿವಾಟು ವಿವರಗಳ CSV ಓದಲು ವಿಫಲವಾಗಿದೆ.',
+            'सहायक लेनदेन विवरण CSV पढ़ने में विफल।'
+          ),
+        ],
         warnings: [],
       });
     };
@@ -294,9 +340,32 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
     return 'Low';
   }, [enrichedRecords]);
 
-  // ONE action: Submit Cybercrime Complaint (checks authorised portal API; never fakes success or blindly redirects)
+  // Direct internal submission into CybersecurityCases DB (no external portal API key required)
   const handleSubmitCybercrimeComplaint = async () => {
     if (!complaintDraft || complaintDraft.suspiciousCount === 0 || submittingComplaint) {
+      return;
+    }
+
+    const trimmedName = reporterName.trim();
+    const trimmedEmail = reporterEmail.trim();
+    if (trimmedName.length < 2) {
+      setSubmitError(
+        L(
+          'Please enter your Reporter Name (minimum 2 characters) before submitting.',
+          'ಸಲ್ಲಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ನಿಮ್ಮ ವರದಿಗಾರರ ಹೆಸರನ್ನು (ಕನಿಷ್ಠ 2 ಅಕ್ಷರಗಳು) ನಮೂದಿಸಿ.',
+          'सबमिट करने से पहले कृपया अपना रिपोर्टर नाम (न्यूनतम 2 अक्षर) दर्ज करें।'
+        )
+      );
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setSubmitError(
+        L(
+          'Please enter a valid Reporter Email address before submitting.',
+          'ಸಲ್ಲಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಮಾನ್ಯ ವರದಿಗಾರರ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.',
+          'सबमिट करने से पहले कृपया एक मान्य रिपोर्टर ईमेल पता दर्ज करें।'
+        )
+      );
       return;
     }
 
@@ -308,106 +377,90 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
         ? Math.max(...complaintDraft.suspiciousTransactions.map((t) => t.riskScore))
         : summary?.avgRiskScore || 65;
 
-    const caseRiskLevel: RiskLevel = complaintDraft.suspiciousTransactions.some(
+    const caseRiskLevel: CybersecuritySeverityLevel = complaintDraft.suspiciousTransactions.some(
       (t) => t.riskLevel === 'Critical'
     )
       ? 'Critical'
       : 'High';
 
-    const payload = {
-      title: `Cybercrime Complaint: ${complaintDraft.suspectedFileName} (${complaintDraft.suspiciousCount} suspicious)`,
-      summary: `Analyzed ${complaintDraft.totalTransactionsReviewed} transactions across "${complaintDraft.suspectedFileName}" and "${complaintDraft.supportingFileName}". Detected ${complaintDraft.suspiciousCount} suspicious transactions totaling INR ${complaintDraft.suspectedFraudAmount.toLocaleString('en-IN')} (${complaintDraft.dateRangeLabel}).`,
-      rawDataSnippet: [
-        `Suspected CSV: ${complaintDraft.suspectedFileName}`,
-        `Supporting CSV: ${complaintDraft.supportingFileName || 'N/A'}`,
-        `Transaction IDs: ${complaintDraft.transactionIds.join(', ') || 'None'}`,
-        `Payment References: ${complaintDraft.paymentReferences.join(' | ') || 'None'}`,
-        ...complaintDraft.suspiciousTransactions
-          .slice(0, 5)
-          .map(
-            (t) =>
-              `${t.transactionId} | INR ${t.amount} | ${t.upiId || t.recipientId}${
-                t.utrRef ? ` | ${t.utrRef}` : ''
-              } | ${t.fraudIndicators.join('; ')}`
-          ),
-      ].join('\n'),
-      riskLevel: caseRiskLevel,
-      riskScore: Math.max(highestScore, summary?.avgRiskScore || 0),
-      suspectedAmount: complaintDraft.suspectedFraudAmount,
-      detectedIndicators:
-        complaintDraft.fraudIndicators.length > 0
-          ? complaintDraft.fraudIndicators
-          : ['Cross-checked Transaction Fraud Dossier'],
-      recommendedActions: [
-        'Download and review the prepared PDF complaint draft.',
-        'Complete official complaint filing on https://cybercrime.gov.in/.',
-        'For urgent financial fraud fund-freeze assistance in India, call Helpline 1930.',
-      ],
-      caseReport: complaintDraft,
-    };
+    const caseTitle = `Transaction Fraud Case: ${complaintDraft.suspectedFileName} (${complaintDraft.suspiciousCount} suspicious)`;
+    const descriptionLines = [
+      `Analyzed ${complaintDraft.totalTransactionsReviewed} transactions across "${complaintDraft.suspectedFileName}" and "${complaintDraft.supportingFileName}".`,
+      `Detected ${complaintDraft.suspiciousCount} suspicious transactions totaling INR ${complaintDraft.suspectedFraudAmount.toLocaleString('en-IN')} (${complaintDraft.dateRangeLabel}).`,
+      complainantNote.trim() ? `Complainant Statement: ${complainantNote.trim()}` : '',
+      'Top Flagged Transactions:',
+      ...complaintDraft.suspiciousTransactions
+        .slice(0, 8)
+        .map(
+          (t) =>
+            `- ${t.transactionId} | INR ${t.amount} | ${t.upiId || t.recipientId}${
+              t.utrRef ? ` | ${t.utrRef}` : ''
+            } | ${t.fraudIndicators.join('; ')}`
+        ),
+    ].filter(Boolean);
+
+    const evidenceNotes = [
+      `Transaction IDs: ${complaintDraft.transactionIds.join(', ') || 'None'}`,
+      `Payment Refs: ${complaintDraft.paymentReferences.join(' | ') || 'None'}`,
+    ].join(' | ');
 
     try {
-      const result = await submitCybercrimeComplaintToPortal(payload);
-      setPortalResult(result);
-      if (result.incident) {
-        onSyncIncident?.(result.incident);
-      }
-      if (!result.submitted && result.error) {
-        setSubmitError(result.error);
-      }
-    } catch {
-      // Offline/local fallback: store as ready-to-submit draft locally in Case History
+      const { caseRecord } = await submitCybersecurityCase({
+        reporterName: trimmedName,
+        reporterEmail: trimmedEmail,
+        caseTitle,
+        incidentType: 'Transaction Ledger Anomaly',
+        description: descriptionLines.join('\n'),
+        severityLevel: caseRiskLevel,
+        evidenceNotes,
+        idempotencyKey,
+      });
+
+      setSubmittedDbCase(caseRecord);
+      setComplainantNote('');
+      setIdempotencyKey(createSubmissionKey());
+
+      // Also sync summary into Incident Center Threat Repository best-effort
       try {
-        const localSaved = await onSaveAsIncident({
-          ...payload,
+        await onSaveAsIncident({
+          title: caseTitle,
+          summary: descriptionLines.slice(0, 2).join(' '),
+          rawDataSnippet: descriptionLines.join('\n'),
+          riskLevel: caseRiskLevel,
+          riskScore: Math.max(highestScore, summary?.avgRiskScore || 0),
+          suspectedAmount: complaintDraft.suspectedFraudAmount,
+          detectedIndicators:
+            complaintDraft.fraudIndicators.length > 0
+              ? complaintDraft.fraudIndicators
+              : ['Cross-checked Transaction Fraud Dossier'],
+          recommendedActions: [
+            'Track case progress in Incident Center -> My Reports / Track Cases.',
+            'Download and review the prepared PDF complaint draft.',
+            'Complete any independent official filing on https://cybercrime.gov.in/ or dial 1930 in India.',
+          ],
           source: 'Transaction CSV',
           status: 'New',
-          caseReport: {
-            ...complaintDraft,
-            portalSubmissionStatus: 'Ready for Official Submission',
-          },
+          caseReport: complaintDraft,
         });
-        const resolvedLocal: IncidentRecord =
-          localSaved && 'caseNumber' in localSaved
-            ? localSaved
-            : {
-                ...payload,
-                id: `inc-${Date.now()}`,
-                caseNumber: `CASE-2026-${Math.floor(1000 + Math.random() * 8999)}`,
-                source: 'Transaction CSV',
-                status: 'New',
-                notes: [],
-                createdAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
-                caseReport: {
-                  ...complaintDraft,
-                  portalSubmissionStatus: 'Ready for Official Submission',
-                },
-              };
-        setPortalResult({
-          submitted: false,
-          configured: false,
-          status: 'Ready for Official Submission',
-          officialUrl: 'https://cybercrime.gov.in/',
-          incident: resolvedLocal,
-          message:
-            'No authorised National Cyber Crime Reporting Portal API is available. Your complaint has been saved as a ready-to-submit draft in Case History; please complete final submission on https://cybercrime.gov.in/.',
-        });
-      } catch (err: any) {
-        setSubmitError(err?.message || 'Failed to prepare cybercrime complaint draft.');
+      } catch {
+        // Non-fatal: CybersecurityCases DB save already succeeded
       }
+    } catch (err: any) {
+      setSubmitError(
+        err?.message ||
+          L(
+            'Database submission failed. Your case was not saved. Please verify your details and retry.',
+            'ಡೇಟಾಬೇಸ್ ಸಲ್ಲಿಕೆ ವಿಫಲವಾಗಿದೆ. ನಿಮ್ಮ ದೂರನ್ನು ಉಳಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+            'डेटाबेस सबमिशन विफल रहा। आपका केस सहेजा नहीं गया। कृपया विवरण जांचें और पुनः प्रयास करें।'
+          )
+      );
     } finally {
       setSubmittingComplaint(false);
     }
   };
 
-  const activeCaseRecord = portalResult?.incident || existingBatchIncident;
-  const isConfirmedSubmitted =
-    portalResult?.submitted === true ||
-    activeCaseRecord?.caseReport?.portalSubmissionStatus === 'Complaint Successfully Submitted';
-  const confirmedReference =
-    portalResult?.submissionReference ||
-    activeCaseRecord?.caseReport?.portalReferenceNumber;
+  const activeCaseRecord = existingBatchIncident;
+  const isConfirmedSubmitted = Boolean(submittedDbCase);
 
   const handleExportSummary = () => {
     if (!summary) return;
@@ -464,10 +517,20 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
         <div className="min-w-0">
           <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
             <CreditCard className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
-            <span>Financial Transaction Fraud &amp; Anomaly Audit</span>
+            <span>
+              {L(
+                'Financial Transaction Fraud & Anomaly Audit',
+                'ಹಣಕಾಸು ವಹಿವಾಟು ವಂಚನೆ ಮತ್ತು ಅಸಹಜತೆ ಲೆಕ್ಕಪರಿಶೋಧನೆ',
+                'वित्तीय लेनदेन धोखाधड़ी और विसंगति ऑडिट'
+              )}
+            </span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
-            Statistical Z-score variance, rapid-velocity bursts, supporting-evidence correlation, and automated cybercrime complaint preparation.
+            {L(
+              'Statistical Z-score variance, rapid-velocity bursts, supporting-evidence correlation, and automated cybercrime complaint preparation.',
+              'ಸಾಂಖ್ಯಿಕ Z-ಸ್ಕೋರ್ ವ್ಯತ್ಯಾಸ, ವೇಗದ ವಹಿವಾಟು ಸ್ಫೋಟಗಳು, ಪೂರಕ ಸಾಕ್ಷ್ಯ ಹೊಂದಾಣಿಕೆ ಮತ್ತು ಸ್ವಯಂಚಾಲಿತ ಸೈಬರ್ ಅಪರಾಧ ದೂರು ತಯಾರಿ.',
+              'सांख्यिकीय Z-स्कोर विचरण, तेज़-गति लेनदेन बर्स्ट, सहायक साक्ष्य सहसंबंध और स्वचालित साइबर अपराध शिकायत तैयारी।'
+            )}
           </p>
         </div>
 
@@ -480,20 +543,24 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
             disabled={!summary}
             className="w-full sm:w-auto"
           >
-            Export Audit Summary
+            {L('Export Audit Summary', 'ಲೆಕ್ಕಪರಿಶೋಧನೆ ಸಾರಾಂಶ ರಫ್ತು ಮಾಡಿ', 'ऑडिट सारांश निर्यात करें')}
           </ThreeDButton>
         </div>
       </div>
 
       {/* Pre-Configured Datasets Selector */}
       <HolographicPanel
-        title="Pre-Configured Datasets"
-        subtitle="Paired transaction & supporting evidence batches for evaluation"
+        title={L('Pre-Configured Datasets', 'ಪೂರ್ವ-ಸಂರಚಿತ ಡೇಟಾಸೆಟ್‌ಗಳು', 'पूर्व-कॉन्फ़िगर डेटासेट')}
+        subtitle={L(
+          'Paired transaction & supporting evidence batches for evaluation',
+          'ಮೌಲ್ಯಮಾಪನಕ್ಕಾಗಿ ಜೋಡಿಸಲಾದ ವಹಿವಾಟು ಮತ್ತು ಪೂರಕ ಸಾಕ್ಷ್ಯ ಬ್ಯಾಚ್‌ಗಳು',
+          'मूल्यांकन के लिए युग्मित लेनदेन और सहायक साक्ष्य बैच'
+        )}
         icon={<FileSpreadsheet className="h-5 w-5 text-cyan-400" />}
         glow="cyan"
       >
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {SYNTHETIC_DATASETS.map((ds, idx) => (
+          {datasets.map((ds, idx) => (
             <button
               key={idx}
               type="button"
@@ -518,8 +585,16 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
       {/* Single Pair of CSV Uploads */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <HolographicPanel
-          title="1. Suspected / Fraudulent Transactions CSV"
-          subtitle="Primary transaction records (ID, timestamp, amount, sender, recipient, UPI)"
+          title={L(
+            '1. Suspected / Fraudulent Transactions CSV',
+            '1. ಶಂಕಿತ / ವಂಚನೆ ವಹಿವಾಟುಗಳ CSV',
+            '1. संदिग्ध / धोखाधड़ी लेनदेन CSV'
+          )}
+          subtitle={L(
+            'Primary transaction records (ID, timestamp, amount, sender, recipient, UPI)',
+            'ಪ್ರಾಥಮಿಕ ವಹಿವಾಟು ದಾಖಲೆಗಳು (ID, ಸಮಯ, ಮೊತ್ತ, ಕಳುಹಿಸುವವರು, ಸ್ವೀಕರಿಸುವವರು, UPI)',
+            'प्राथमिक लेनदेन रिकॉर्ड (ID, समय, राशि, प्रेषक, प्राप्तकर्ता, UPI)'
+          )}
           icon={<Upload className="h-5 w-5 text-cyan-400" />}
           glow="cyan"
         >
@@ -527,7 +602,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="inline-flex min-h-[40px] items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-sm font-bold text-cyan-200 cursor-pointer hover:bg-cyan-500/30 transition-colors">
                 <Upload className="h-4 w-4 text-cyan-300" />
-                <span>Upload Suspected CSV</span>
+                <span>{L('Upload Suspected CSV', 'ಶಂಕಿತ CSV ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', 'संदिग्ध CSV अपलोड करें')}</span>
                 <input
                   type="file"
                   accept=".csv,text/csv"
@@ -547,7 +622,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                 className="text-xs text-slate-400 hover:text-cyan-300 underline font-mono inline-flex items-center gap-1 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>Sample CSV</span>
+                <span>{L('Sample CSV', 'ಮಾದರಿ CSV', 'सैंपल CSV')}</span>
               </button>
             </div>
 
@@ -570,7 +645,11 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                   </div>
                   <div>
                     {suspectedParsed.ok
-                      ? `Validated · ${suspectedParsed.summary.totalTransactions} transactions detected`
+                      ? L(
+                          `Validated · ${suspectedParsed.summary.totalTransactions} transactions detected`,
+                          `ಪರಿಶೀಲಿಸಲಾಗಿದೆ · ${suspectedParsed.summary.totalTransactions} ವಹಿವಾಟುಗಳು ಪತ್ತೆಯಾಗಿವೆ`,
+                          `सत्यापित · ${suspectedParsed.summary.totalTransactions} लेनदेन मिले`
+                        )
                       : suspectedParsed.errors.join(' ')}
                   </div>
                 </div>
@@ -580,8 +659,16 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
         </HolographicPanel>
 
         <HolographicPanel
-          title="2. Supporting Transaction Details CSV"
-          subtitle="Bank channels, UTR references, device/IP info, and dispute evidence"
+          title={L(
+            '2. Supporting Transaction Details CSV',
+            '2. ಪೂರಕ ವಹಿವಾಟು ವಿವರಗಳ CSV',
+            '2. सहायक लेनदेन विवरण CSV'
+          )}
+          subtitle={L(
+            'Bank channels, UTR references, device/IP info, and dispute evidence',
+            'ಬ್ಯಾಂಕ್ ಚಾನೆಲ್‌ಗಳು, UTR ಉಲ್ಲೇಖಗಳು, ಸಾಧನ/IP ಮಾಹಿತಿ ಮತ್ತು ವಿವಾದ ಸಾಕ್ಷ್ಯ',
+            'बैंक चैनल, UTR संदर्भ, डिवाइस/IP जानकारी और विवाद साक्ष्य'
+          )}
           icon={<FileText className="h-5 w-5 text-purple-400" />}
           glow="purple"
         >
@@ -589,7 +676,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="inline-flex min-h-[40px] items-center gap-2 px-4 py-2 rounded-xl bg-purple-500/20 border border-purple-500/40 text-sm font-bold text-purple-200 cursor-pointer hover:bg-purple-500/30 transition-colors">
                 <Upload className="h-4 w-4 text-purple-300" />
-                <span>Upload Supporting CSV</span>
+                <span>{L('Upload Supporting CSV', 'ಪೂರಕ CSV ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', 'सहायक CSV अपलोड करें')}</span>
                 <input
                   type="file"
                   accept=".csv,text/csv"
@@ -609,7 +696,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                 className="text-xs text-slate-400 hover:text-cyan-300 underline font-mono inline-flex items-center gap-1 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>Sample CSV</span>
+                <span>{L('Sample CSV', 'ಮಾದರಿ CSV', 'सैंपल CSV')}</span>
               </button>
             </div>
 
@@ -632,7 +719,11 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                   </div>
                   <div>
                     {supportingParsed.ok
-                      ? `Validated · ${supportingParsed.records.length} supporting records correlated`
+                      ? L(
+                          `Validated · ${supportingParsed.records.length} supporting records correlated`,
+                          `ಪರಿಶೀಲಿಸಲಾಗಿದೆ · ${supportingParsed.records.length} ಪೂರಕ ದಾಖಲೆಗಳನ್ನು ಹೊಂದಿಸಲಾಗಿದೆ`,
+                          `सत्यापित · ${supportingParsed.records.length} सहायक रिकॉर्ड सहसंबद्ध`
+                        )
                       : supportingParsed.errors.join(' ')}
                   </div>
                   {supportingParsed.warnings.length > 0 && (
@@ -644,7 +735,11 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
               </div>
             ) : (
               <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 text-xs text-slate-400">
-                Upload Supporting Transaction Details CSV to prepare your consolidated complaint draft. Never include OTPs or UPI PINs.
+                {L(
+                  'Upload Supporting Transaction Details CSV to prepare your consolidated complaint draft. Never include OTPs or UPI PINs.',
+                  'ನಿಮ್ಮ ಏಕೀಕೃತ ದೂರು ಕರಡನ್ನು ಸಿದ್ಧಪಡಿಸಲು ಪೂರಕ ವಹಿವಾಟು ವಿವರಗಳ CSV ಅಪ್‌ಲೋಡ್ ಮಾಡಿ. OTP ಅಥವಾ UPI PIN ಅನ್ನು ಎಂದಿಗೂ ಸೇರಿಸಬೇಡಿ.',
+                  'अपना समेकित शिकायत ड्राफ्ट तैयार करने के लिए सहायक लेनदेन विवरण CSV अपलोड करें। कभी भी OTP या UPI PIN शामिल न करें।'
+                )}
               </div>
             )}
           </div>
@@ -657,49 +752,57 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <DepthCard glow="cyan">
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
-                Audited Volume
+                {L('Audited Volume', 'ಲೆಕ್ಕಪರಿಶೋಧಿಸಿದ ಮೊತ್ತ', 'ऑडिट की गई राशि')}
               </span>
               <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black font-mono text-white mt-1 break-words tabular-nums">
                 ₹{summary.totalVolume.toLocaleString('en-IN')}
               </div>
               <div className="text-xs sm:text-sm text-cyan-400 font-medium mt-1">
-                {summary.totalTransactions} transactions reviewed
+                {L(
+                  `${summary.totalTransactions} transactions reviewed`,
+                  `${summary.totalTransactions} ವಹಿವಾಟುಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ`,
+                  `${summary.totalTransactions} लेनदेन की समीक्षा`
+                )}
               </div>
             </DepthCard>
 
             <DepthCard glow="rose">
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
-                Suspicious Transactions
+                {L('Suspicious Transactions', 'ಶಂಕಿತ ವಹಿವಾಟುಗಳು', 'संदिग्ध लेनदेन')}
               </span>
               <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black font-mono text-rose-400 mt-1 break-words tabular-nums">
                 {effectiveFlaggedCount}
               </div>
               <div className="text-xs sm:text-sm text-rose-400 font-medium mt-1">
-                {Math.round((effectiveFlaggedCount / (summary.totalTransactions || 1)) * 100)}% anomaly rate
+                {L(
+                  `${Math.round((effectiveFlaggedCount / (summary.totalTransactions || 1)) * 100)}% anomaly rate`,
+                  `${Math.round((effectiveFlaggedCount / (summary.totalTransactions || 1)) * 100)}% ಅಸಹಜ ದರ`,
+                  `${Math.round((effectiveFlaggedCount / (summary.totalTransactions || 1)) * 100)}% विसंगति दर`
+                )}
               </div>
             </DepthCard>
 
             <DepthCard glow="amber">
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
-                Suspected Fraud Amount
+                {L('Suspected Fraud Amount', 'ಶಂಕಿತ ವಂಚನೆ ಮೊತ್ತ', 'संदिग्ध धोखाधड़ी राशि')}
               </span>
               <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black font-mono text-amber-400 mt-1 break-words tabular-nums">
                 ₹{effectiveSuspectedAmount.toLocaleString('en-IN')}
               </div>
               <div className="text-xs sm:text-sm text-amber-400 font-medium mt-1">
-                Correlated flagged exposure
+                {L('Correlated flagged exposure', 'ಸಂಬಂಧಿತ ಅಪಾಯದ ಮೊತ್ತ', 'सहसंबद्ध जोखिम राशि')}
               </div>
             </DepthCard>
 
             <DepthCard glow="purple">
               <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
-                Batch Risk Score
+                {L('Batch Risk Score', 'ಬ್ಯಾಚ್ ಅಪಾಯದ ಸ್ಕೋರ್', 'बैच जोखिम स्कोर')}
               </span>
               <div className="text-xl min-[360px]:text-2xl sm:text-3xl font-black font-mono text-purple-300 mt-1 break-words tabular-nums">
                 {summary.avgRiskScore} / 100
               </div>
               <div className="text-xs sm:text-sm text-purple-300 font-medium mt-1">
-                Composite anomaly index
+                {L('Composite anomaly index', 'ಸಂಯೋಜಿತ ಅಸಹಜತೆ ಸೂಚ್ಯಂಕ', 'समग्र विसंगति सूचकांक')}
               </div>
             </DepthCard>
           </div>
@@ -707,8 +810,16 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
           {/* Fraud Heuristics & 3D Risk Gauge */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <HolographicPanel
-              title="Identified Fraud Heuristics & Statistical Triggers"
-              subtitle={`${summary.anomaliesDetected.length} anomaly archetypes matched`}
+              title={L(
+                'Identified Fraud Heuristics & Statistical Triggers',
+                'ಗುರುತಿಸಲಾದ ವಂಚನೆ ಮಾದರಿಗಳು ಮತ್ತು ಸಾಂಖ್ಯಿಕ ಸೂಚನೆಗಳು',
+                'पहचाने गए धोखाधड़ी पैटर्न और सांख्यिकीय ट्रिगर'
+              )}
+              subtitle={L(
+                `${summary.anomaliesDetected.length} anomaly archetypes matched`,
+                `${summary.anomaliesDetected.length} ಅಸಹಜ ಮಾದರಿಗಳು ಹೊಂದಿಕೆಯಾಗಿವೆ`,
+                `${summary.anomaliesDetected.length} विसंगति पैटर्न मेल खाए`
+              )}
               glow="cyan"
               className="lg:col-span-2 min-w-0"
             >
@@ -724,7 +835,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                           {anomaly.type}
                         </span>
                         <span className="rounded-lg bg-rose-950/80 border border-rose-500/40 px-2.5 py-0.5 text-xs font-mono font-bold text-rose-300 shrink-0">
-                          {anomaly.count} hits
+                          {anomaly.count} {L('hits', 'ಪ್ರಕರಣಗಳು', 'मामले')}
                         </span>
                       </div>
                       <p className="text-xs sm:text-sm text-slate-300 leading-relaxed [overflow-wrap:anywhere]">
@@ -737,7 +848,11 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 text-sm text-emerald-200 flex items-center gap-2.5">
                   <ShieldCheck className="h-5 w-5 text-emerald-400 shrink-0" />
                   <span>
-                    No statistical velocity spikes, structuring thresholds, or watchlist counterparties triggered in this batch.
+                    {L(
+                      'No statistical velocity spikes, structuring thresholds, or watchlist counterparties triggered in this batch.',
+                      'ಈ ಬ್ಯಾಚ್‌ನಲ್ಲಿ ಯಾವುದೇ ವೇಗದ ವಹಿವಾಟು ಏರಿಕೆಗಳು ಅಥವಾ ಅನುಮಾನಾಸ್ಪದ ಖಾತೆಗಳು ಪತ್ತೆಯಾಗಿಲ್ಲ.',
+                      'इस बैच में कोई तेज़ गति स्पाइक, स्ट्रक्चरिंग सीमा या संदिग्ध खाता ट्रिगर नहीं हुआ।'
+                    )}
                   </span>
                 </div>
               )}
@@ -745,14 +860,25 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
               <div className="rounded-xl bg-slate-900/90 p-4 text-xs sm:text-sm text-slate-300 flex items-start gap-3 border border-slate-800 mt-4">
                 <Info className="h-5 w-5 text-cyan-400 shrink-0 mt-0.5" />
                 <span className="leading-relaxed">
-                  <strong>Statistical Scoring Rationale:</strong> Risk scores combine Z-score variance, rapid transfer velocity (&lt; 3 mins), structured smurfing thresholds, and supporting evidence telemetry from both uploaded CSV files.
+                  <strong>
+                    {L(
+                      'Statistical Scoring Rationale:',
+                      'ಸಾಂಖ್ಯಿಕ ಸ್ಕೋರಿಂಗ್ ವಿವರಣೆ:',
+                      'सांख्यिकीय स्कोरिंग तर्क:'
+                    )}
+                  </strong>{' '}
+                  {L(
+                    'Risk scores combine Z-score variance, rapid transfer velocity (< 3 mins), structured smurfing thresholds, and supporting evidence telemetry from both uploaded CSV files.',
+                    'ಅಪಾಯದ ಸ್ಕೋರ್‌ಗಳು Z-ಸ್ಕೋರ್ ವ್ಯತ್ಯಾಸ, ತ್ವರಿತ ವರ್ಗಾವಣೆ ವೇಗ (< 3 ನಿಮಿಷ), ರಚಿತ ಸ್ಮರ್ಫಿಂಗ್ ಮಿತಿಗಳು ಮತ್ತು ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಎರಡೂ CSV ಫೈಲ್‌ಗಳ ಪೂರಕ ಸಾಕ್ಷ್ಯವನ್ನು ಸಂಯೋಜಿಸುತ್ತವೆ.',
+                    'जोखिम स्कोर Z-स्कोर विचरण, तेज़ ट्रांसफ़र गति (< 3 मिनट), स्ट्रक्चर्ड स्मर्फिंग सीमा और दोनों अपलोड की गई CSV फ़ाइलों के सहायक साक्ष्य को जोड़ते हैं।'
+                  )}
                 </span>
               </div>
             </HolographicPanel>
 
             <HolographicPanel
-              title="Batch Threat Core"
-              subtitle="Aggregated risk severity"
+              title={L('Batch Threat Core', 'ಬ್ಯಾಚ್ ಅಪಾಯ ಕೇಂದ್ರ', 'बैच खतरा केंद्र')}
+              subtitle={L('Aggregated risk severity', 'ಒಟ್ಟು ಅಪಾಯದ ತೀವ್ರತೆ', 'समग्र जोखिम गंभीरता')}
               glow="rose"
               className="flex flex-col justify-center"
             >
@@ -761,7 +887,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                   score={summary.avgRiskScore}
                   level={effectiveBatchRiskLevel}
                   size={210}
-                  label="Batch Threat Severity"
+                  label={L('Batch Threat Severity', 'ಬ್ಯಾಚ್ ಅಪಾಯದ ತೀವ್ರತೆ', 'बैच खतरा गंभीरता')}
                 />
               </div>
             </HolographicPanel>
@@ -773,21 +899,17 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
             subtitle="Automatically prepared from both uploaded CSV files and fraud analysis results"
             icon={<ShieldAlert className="h-5 w-5 text-rose-400" />}
             glow={isConfirmedSubmitted ? 'emerald' : 'rose'}
-            headerAction={
+                headerAction={
               complaintDraft && complaintDraft.suspiciousCount > 0 ? (
-                isConfirmedSubmitted ? (
+                submittedDbCase ? (
                   <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/45 bg-emerald-950/50 px-3 py-1.5 text-xs font-bold text-emerald-200">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
-                    <span>Complaint Successfully Submitted</span>
+                    <span>Submitted ({submittedDbCase.caseId})</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-950/50 px-3 py-1.5 text-xs font-bold text-amber-200">
                     <Clock className="h-3.5 w-3.5 text-amber-300" />
-                    <span>
-                      {activeCaseRecord
-                        ? `Ready-to-Submit Draft Saved (${activeCaseRecord.caseNumber})`
-                        : 'Complaint Draft Ready'}
-                    </span>
+                    <span>Ready for Cybersecurity Case Submission</span>
                   </span>
                 )
               ) : undefined
@@ -834,10 +956,10 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                   </div>
                   <div className="rounded-xl border border-slate-800 bg-[#050a17] p-3.5">
                     <div className="text-[11px] font-mono uppercase text-slate-400">
-                      Case History ID
+                      Submitted Case ID
                     </div>
                     <div className="text-sm sm:text-base font-black font-mono text-cyan-300 mt-1">
-                      {activeCaseRecord?.caseNumber || 'Draft (Unsaved)'}
+                      {submittedDbCase?.caseId || activeCaseRecord?.caseNumber || 'Pending Submission'}
                     </div>
                   </div>
                 </div>
@@ -845,7 +967,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                 {/* Transaction IDs, Amounts, Dates, Risk Scores & Supporting Evidence */}
                 <div className="rounded-xl border border-slate-800 bg-[#050a17] p-4 space-y-3">
                   <div className="text-xs font-mono uppercase tracking-wider font-bold text-cyan-300">
-                    Prepared Complaint Draft Details
+                    Prepared Cybersecurity Case Details
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm text-slate-300">
                     <div>
@@ -895,16 +1017,42 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                     ))}
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+                        Reporter Name *
+                      </label>
+                      <input
+                        type="text"
+                        value={reporterName}
+                        onChange={(e) => setReporterName(e.target.value)}
+                        placeholder="Your full name"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+                        Reporter Email *
+                      </label>
+                      <input
+                        type="email"
+                        value={reporterEmail}
+                        onChange={(e) => setReporterEmail(e.target.value)}
+                        placeholder="name@example.com"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <label className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1">
-                      Optional Complainant Statement (Included in Draft)
+                      Optional Complainant Statement (Included in Case Submission)
                     </label>
                     <textarea
                       rows={2}
                       value={complainantNote}
                       onChange={(e) => {
                         setComplainantNote(e.target.value);
-                        setPortalResult(null);
                       }}
                       placeholder="Optional context about caller, bank dispute ticket, or unauthorized debit (never enter OTP/PIN)..."
                       className="w-full rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
@@ -912,30 +1060,36 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                   </div>
                 </div>
 
-                {/* Submission Result / Honest Portal API Feedback */}
-                {isConfirmedSubmitted && confirmedReference ? (
-                  <div className="rounded-xl border border-emerald-500/45 bg-emerald-950/30 p-4 space-y-1.5 text-xs sm:text-sm text-emerald-100">
-                    <div className="font-bold text-emerald-300 flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 shrink-0" />
-                      <span>Complaint Successfully Submitted</span>
+                {/* Database Confirmation After Successful Save */}
+                {submittedDbCase && (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-emerald-500/45 bg-emerald-950/35 p-4 space-y-2.5 text-xs sm:text-sm text-emerald-100"
+                  >
+                    <div className="font-bold text-emerald-300 flex items-center gap-2 text-sm sm:text-base">
+                      <CheckCircle2 className="h-5 w-5 shrink-0" />
+                      <span>Your cybersecurity case has been successfully submitted!</span>
                     </div>
-                    <div>
-                      Authorised National Cyber Crime Reporting Portal Reference Number:{' '}
-                      <span className="font-mono font-bold text-white">{confirmedReference}</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-xs">
+                      <div className="rounded-lg border border-emerald-500/30 bg-[#050a17]/80 p-2.5">
+                        <div className="text-[10px] uppercase text-slate-400">Unique Case ID</div>
+                        <div className="font-bold text-cyan-300 mt-0.5">{submittedDbCase.caseId}</div>
+                      </div>
+                      <div className="rounded-lg border border-emerald-500/30 bg-[#050a17]/80 p-2.5">
+                        <div className="text-[10px] uppercase text-slate-400">Submission Date &amp; Time</div>
+                        <div className="font-semibold text-white mt-0.5">
+                          {new Date(submittedDbCase.submittedAt).toLocaleString()}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-emerald-500/30 bg-[#050a17]/80 p-2.5">
+                        <div className="text-[10px] uppercase text-slate-400">Status</div>
+                        <div className="font-bold text-emerald-300 mt-0.5">
+                          {submittedDbCase.caseStatus.toUpperCase()}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ) : (portalResult || existingBatchIncident) && (
-                  <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-4 space-y-2 text-xs sm:text-sm text-amber-100 leading-relaxed">
-                    <div className="font-bold text-amber-300 flex items-center gap-2">
-                      <Clock className="h-4 w-4 shrink-0" />
-                      <span>
-                        Saved as Ready-to-Submit Draft
-                        {activeCaseRecord?.caseNumber ? ` (${activeCaseRecord.caseNumber})` : ''}
-                      </span>
-                    </div>
-                    <p>
-                      {portalResult?.message ||
-                        'No authorised National Cyber Crime Reporting Portal API is configured. Your complaint has been saved as a ready-to-submit draft in Case History. You must complete official submission yourself on https://cybercrime.gov.in/ (or dial Helpline 1930 in India).'}
+                    <p className="text-xs sm:text-sm text-emerald-100/90">
+                      Your report has been received by the Cybersecurity Department. You can track its progress in your dashboard.
                     </p>
                   </div>
                 )}
@@ -943,16 +1097,27 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                 {submitError && (
                   <div
                     role="alert"
-                    className="rounded-xl border border-rose-500/40 bg-rose-950/35 px-3.5 py-2.5 text-xs sm:text-sm text-rose-200"
+                    className="rounded-xl border border-rose-500/40 bg-rose-950/35 px-3.5 py-2.5 text-xs sm:text-sm text-rose-200 flex items-center justify-between gap-3"
                   >
-                    {submitError}
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                      <span>{submitError}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleSubmitCybercrimeComplaint()}
+                      disabled={submittingComplaint}
+                      className="shrink-0 rounded-lg border border-rose-400/45 bg-rose-900/50 px-3 py-1 text-xs font-bold text-white hover:bg-rose-800/60 cursor-pointer"
+                    >
+                      Retry
+                    </button>
                   </div>
                 )}
 
-                {/* Single Primary Submission Action + Optional Draft PDF Export */}
+                {/* Internal Case Submission + Separate PDF Export & Official Government Portal Link */}
                 <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
                   <ThreeDButton
-                    variant={isConfirmedSubmitted ? 'success' : 'danger'}
+                    variant={isConfirmedSubmitted ? 'success' : 'primary'}
                     size="md"
                     loading={submittingComplaint}
                     disabled={submittingComplaint || isConfirmedSubmitted}
@@ -960,9 +1125,11 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                     icon={<Send className="h-4 w-4" />}
                     className="w-full sm:w-auto"
                   >
-                    {isConfirmedSubmitted
-                      ? `Submitted (Ref: ${confirmedReference})`
-                      : 'Submit Cybercrime Complaint'}
+                    {submittingComplaint
+                      ? 'Submitting Case...'
+                      : isConfirmedSubmitted
+                        ? `Submitted (${submittedDbCase?.caseId})`
+                        : 'Submit Case'}
                   </ThreeDButton>
 
                   <ThreeDButton
@@ -970,12 +1137,25 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
                     size="md"
                     icon={<Download className="h-4 w-4" />}
                     onClick={() =>
-                      exportCaseReportPdf(complaintDraft, activeCaseRecord?.caseNumber)
+                      exportCaseReportPdf(
+                        complaintDraft,
+                        submittedDbCase?.caseId || activeCaseRecord?.caseNumber
+                      )
                     }
                     className="w-full sm:w-auto"
                   >
                     Download Complaint PDF
                   </ThreeDButton>
+
+                  <a
+                    href="https://cybercrime.gov.in/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto inline-flex min-h-[44px] sm:min-h-0 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:border-cyan-500/40 hover:text-white transition-colors"
+                  >
+                    <ExternalLink className="h-4 w-4 text-cyan-300" />
+                    <span>File Separately on cybercrime.gov.in</span>
+                  </a>
                 </div>
               </div>
             )}

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { ShieldAlert, AlertTriangle, ArrowRight, UserCheck, Cpu, Info } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Cpu } from 'lucide-react';
 import { RiskBadge } from './RiskBadge';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export interface NetworkNode {
   id: string;
@@ -22,97 +23,131 @@ export interface NetworkLink {
   isSuspicious: boolean;
 }
 
-const NODES: NetworkNode[] = [
-  {
-    id: 'ACC-8839',
-    label: 'ACC-8839 (Primary Victim)',
-    type: 'VICTIM_ACCOUNT',
-    riskLevel: 'High',
-    x: 80,
-    y: 130,
-    volume: '₹2,99,970',
-    flaggedCount: 3,
-    description: 'Compromised retail bank account drained via rapid nocturnal collect requests.',
-  },
-  {
-    id: 'MULE-9912',
-    label: 'MULE-9912 (Intermediary)',
-    type: 'MULE_ACCOUNT',
-    riskLevel: 'Critical',
-    x: 270,
-    y: 90,
-    volume: '₹9,80,000',
-    flaggedCount: 8,
-    description: 'Regional mule hub flagged in inter-bank cybercrime registry for rapid pass-through laundering.',
-  },
-  {
-    id: 'CRYPTO-EXCHANGE',
-    label: 'CRYPTO-GATEWAY (Offshore)',
-    type: 'CRYPTO_EXCHANGE',
-    riskLevel: 'Critical',
-    x: 460,
-    y: 70,
-    volume: '₹14,50,000',
-    flaggedCount: 6,
-    description: 'Unregulated cryptocurrency on-ramp converting fiat to non-custodial privacy tokens.',
-  },
-  {
-    id: 'MERCH-AMZN',
-    label: 'MERCH-AMZN (Verified)',
-    type: 'MERCHANT_GATEWAY',
-    riskLevel: 'Low',
-    x: 270,
-    y: 200,
-    volume: '₹1,450',
-    flaggedCount: 0,
-    description: 'Standard retail e-commerce merchant checkout. Fully compliant.',
-  },
-  {
-    id: 'CASINO-OFFSHORE',
-    label: 'CASINO-OFFSHORE (Nicosia)',
-    type: 'MULE_ACCOUNT',
-    riskLevel: 'High',
-    x: 460,
-    y: 180,
-    volume: '₹2,25,000',
-    flaggedCount: 3,
-    description: 'Offshore gaming platform used for layering structured micro-deposits.',
-  },
-];
-
-const LINKS: NetworkLink[] = [
-  {
-    from: 'ACC-8839',
-    to: 'MULE-9912',
-    amount: '₹2,99,970',
-    velocity: '< 2 mins',
-    isSuspicious: true,
-  },
-  {
-    from: 'MULE-9912',
-    to: 'CRYPTO-EXCHANGE',
-    amount: '₹4,85,000',
-    velocity: 'Instant',
-    isSuspicious: true,
-  },
-  {
-    from: 'ACC-8839',
-    to: 'MERCH-AMZN',
-    amount: '₹1,450',
-    velocity: 'Normal',
-    isSuspicious: false,
-  },
-  {
-    from: 'MULE-9912',
-    to: 'CASINO-OFFSHORE',
-    amount: '₹2,25,000',
-    velocity: '10 mins',
-    isSuspicious: true,
-  },
-];
-
 export const NetworkGraph: React.FC = () => {
-  const [selectedNode, setSelectedNode] = useState<NetworkNode | null>(NODES[1]); // Default to MULE-9912
+  const { language } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+
+  const nodes: NetworkNode[] = useMemo(
+    () => [
+      {
+        id: 'ACC-8839',
+        label: L('ACC-8839 (Primary Victim)', 'ACC-8839 (ಮೂಲ ಬಲಿಪಶು ಖಾತೆ)', 'ACC-8839 (मुख्य पीड़ित खाता)'),
+        type: 'VICTIM_ACCOUNT',
+        riskLevel: 'High',
+        x: 80,
+        y: 130,
+        volume: '₹2,99,970',
+        flaggedCount: 3,
+        description: L(
+          'Compromised retail bank account drained via rapid nocturnal collect requests.',
+          'ರಾತ್ರಿ ವೇಳೆಯ ವೇಗದ ಕಲೆಕ್ಟ್ ವಿನಂತಿಗಳ ಮೂಲಕ ಹಣ ಕಳೆದುಕೊಂಡ ರಿಟೇಲ್ ಬ್ಯಾಂಕ್ ಖಾತೆ.',
+          'रात में तेज़ कलेक्ट अनुरोधों के ज़रिए खाली किया गया रिटेल बैंक खाता।'
+        ),
+      },
+      {
+        id: 'MULE-9912',
+        label: L('MULE-9912 (Intermediary)', 'MULE-9912 (ಮಧ್ಯವರ್ತಿ ಮ್ಯೂಲ್ ಖಾತೆ)', 'MULE-9912 (मध्यस्थ म्यूल खाता)'),
+        type: 'MULE_ACCOUNT',
+        riskLevel: 'Critical',
+        x: 270,
+        y: 90,
+        volume: '₹9,80,000',
+        flaggedCount: 8,
+        description: L(
+          'Regional mule hub flagged in inter-bank cybercrime registry for rapid pass-through laundering.',
+          'ವೇಗದ ಹಣ ವರ್ಗಾವಣೆಗಾಗಿ ಅಂತರ-ಬ್ಯಾಂಕ್ ಸೈಬರ್ ಅಪರಾಧ ಪಟ್ಟಿಯಲ್ಲಿ ಗುರುತಿಸಲಾದ ಮ್ಯೂಲ್ ಖಾತೆ.',
+          'तेज़ धन हस्तांतरण के लिए अंतर-बैंक साइबर अपराध रजिस्ट्री में चिह्नित म्यूल खाता।'
+        ),
+      },
+      {
+        id: 'CRYPTO-EXCHANGE',
+        label: L('CRYPTO-GATEWAY (Offshore)', 'CRYPTO-GATEWAY (ವಿದೇಶಿ ವಿನಿಮಯ)', 'CRYPTO-GATEWAY (ऑफशोर एक्सचेंज)'),
+        type: 'CRYPTO_EXCHANGE',
+        riskLevel: 'Critical',
+        x: 460,
+        y: 70,
+        volume: '₹14,50,000',
+        flaggedCount: 6,
+        description: L(
+          'Unregulated cryptocurrency on-ramp converting fiat to non-custodial privacy tokens.',
+          'ಹಣವನ್ನು ಗೌಪ್ಯ ಕ್ರಿಪ್ಟೋ ಟೋಕನ್‌ಗಳಾಗಿ ಪರಿವರ್ತಿಸುವ ಅನಿಯಂತ್ರಿತ ಕ್ರಿಪ್ಟೋ ವೇದಿಕೆ.',
+          'नियंत्रण-रहित क्रिप्टो प्लेटफॉर्म जो राशि को प्राइवेसी टोकन में बदल रहा है।'
+        ),
+      },
+      {
+        id: 'MERCH-AMZN',
+        label: L('MERCH-AMZN (Verified)', 'MERCH-AMZN (ಪರಿಶೀಲಿತ ವ್ಯಾಪಾರಿ)', 'MERCH-AMZN (सत्यापित व्यापारी)'),
+        type: 'MERCHANT_GATEWAY',
+        riskLevel: 'Low',
+        x: 270,
+        y: 200,
+        volume: '₹1,450',
+        flaggedCount: 0,
+        description: L(
+          'Standard retail e-commerce merchant checkout. Fully compliant.',
+          'ಸಾಮಾನ್ಯ ರಿಟೇಲ್ ಇ-ಕಾಮರ್ಸ್ ಪಾವತಿ. ಸಂಪೂರ್ಣ ಸುರಕ್ಷಿತ.',
+          'सामान्य रिटेल ई-कॉमर्स मर्चेंट भुगतान। पूरी तरह सुरक्षित।'
+        ),
+      },
+      {
+        id: 'CASINO-OFFSHORE',
+        label: L('CASINO-OFFSHORE (Nicosia)', 'CASINO-OFFSHORE (ವಿದೇಶಿ ಗೇಮಿಂಗ್)', 'CASINO-OFFSHORE (विदेशी गेमिंग)'),
+        type: 'MULE_ACCOUNT',
+        riskLevel: 'High',
+        x: 460,
+        y: 180,
+        volume: '₹2,25,000',
+        flaggedCount: 3,
+        description: L(
+          'Offshore gaming platform used for layering structured micro-deposits.',
+          'ಸಣ್ಣ ಪ್ರಮಾಣದ ಅನೇಕ ಠೇವಣಿಗಳನ್ನು ಸಾಗಿಸಲು ಬಳಸುವ ವಿದೇಶಿ ಗೇಮಿಂಗ್ ತಾಣ.',
+          'छोटे जमा के ज़रिए धन शोधन के लिए उपयोग किया जाने वाला विदेशी गेमिंग प्लेटफॉर्म।'
+        ),
+      },
+    ],
+    [language]
+  );
+
+  const links: NetworkLink[] = useMemo(
+    () => [
+      {
+        from: 'ACC-8839',
+        to: 'MULE-9912',
+        amount: '₹2,99,970',
+        velocity: L('< 2 mins', '< 2 ನಿಮಿಷ', '< 2 मिनट'),
+        isSuspicious: true,
+      },
+      {
+        from: 'MULE-9912',
+        to: 'CRYPTO-EXCHANGE',
+        amount: '₹4,85,000',
+        velocity: L('Instant', 'ತಕ್ಷಣ', 'तुरंत'),
+        isSuspicious: true,
+      },
+      {
+        from: 'ACC-8839',
+        to: 'MERCH-AMZN',
+        amount: '₹1,450',
+        velocity: L('Normal', 'ಸಾಮಾನ್ಯ', 'सामान्य'),
+        isSuspicious: false,
+      },
+      {
+        from: 'MULE-9912',
+        to: 'CASINO-OFFSHORE',
+        amount: '₹2,25,000',
+        velocity: L('10 mins', '10 ನಿಮಿಷ', '10 मिनट'),
+        isSuspicious: true,
+      },
+    ],
+    [language]
+  );
+
+  const [selectedNodeId, setSelectedNodeId] = useState<string>('MULE-9912');
+  const selectedNode = useMemo(
+    () => nodes.find((n) => n.id === selectedNodeId) || nodes[1],
+    [nodes, selectedNodeId]
+  );
 
   const getNodeColor = (risk: NetworkNode['riskLevel']) => {
     switch (risk) {
@@ -133,15 +168,25 @@ export const NetworkGraph: React.FC = () => {
         <div className="min-w-0">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Cpu className="h-4 w-4 text-cyan-400 shrink-0" />
-            <span>Connected Transaction Entity Network</span>
+            <span>
+              {L(
+                'Connected Transaction Entity Network',
+                'ಸಂಪರ್ಕಿತ ವಹಿವಾಟು ಘಟಕಗಳ ಜಾಲ',
+                'जुड़े हुए लेनदेन नेटवर्क का मानचित्र'
+              )}
+            </span>
           </h3>
           <p className="text-xs text-slate-400 mt-0.5">
-            Topology map of mule accounts, victim origins, and crypto layering nodes
+            {L(
+              'Topology map of mule accounts, victim origins, and crypto layering nodes',
+              'ಮ್ಯೂಲ್ ಖಾತೆಗಳು, ಮೂಲ ಖಾತೆಗಳು ಮತ್ತು ಕ್ರಿಪ್ಟೋ ಜಾಲದ ನಕ್ಷೆ',
+              'म्यूल खातों, पीड़ित स्रोतों और क्रिप्टो लेयरिंग नोड्स का टोपोलॉजी मानचित्र'
+            )}
           </p>
         </div>
 
         <span className="self-start sm:self-auto rounded bg-slate-900 border border-slate-800 px-2 py-0.5 text-[10px] font-mono text-cyan-400 shrink-0">
-          Synthetic Smurfing Trail
+          {L('Synthetic Smurfing Trail', 'ಮಾದರಿ ಸ್ಮರ್ಫಿಂಗ್ ಜಾಲ', 'सिंथेटिक स्मर्फिंग ट्रेल')}
         </span>
       </div>
 
@@ -174,9 +219,9 @@ export const NetworkGraph: React.FC = () => {
           </defs>
 
           {/* Links */}
-          {LINKS.map((link, idx) => {
-            const fromNode = NODES.find((n) => n.id === link.from);
-            const toNode = NODES.find((n) => n.id === link.to);
+          {links.map((link, idx) => {
+            const fromNode = nodes.find((n) => n.id === link.from);
+            const toNode = nodes.find((n) => n.id === link.to);
             if (!fromNode || !toNode) return null;
 
             return (
@@ -211,7 +256,7 @@ export const NetworkGraph: React.FC = () => {
           })}
 
           {/* Nodes */}
-          {NODES.map((node) => {
+          {nodes.map((node) => {
             const isSelected = selectedNode?.id === node.id;
             const color = getNodeColor(node.riskLevel);
 
@@ -270,7 +315,7 @@ export const NetworkGraph: React.FC = () => {
 
       {/* Mobile Touch Quick-Select Nodes */}
       <div className="flex sm:hidden flex-wrap gap-1.5">
-        {NODES.map((node) => {
+        {nodes.map((node) => {
           const isSelected = selectedNode?.id === node.id;
           return (
             <button
@@ -299,8 +344,14 @@ export const NetworkGraph: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
-              <span className="text-slate-400">Total Volume: <strong className="text-white">{selectedNode.volume}</strong></span>
-              <span className="text-rose-400">Flagged Txns: <strong className="text-rose-300">{selectedNode.flaggedCount}</strong></span>
+              <span className="text-slate-400">
+                {L('Total Volume:', 'ಒಟ್ಟು ಮೊತ್ತ:', 'कुल राशि:')}{' '}
+                <strong className="text-white">{selectedNode.volume}</strong>
+              </span>
+              <span className="text-rose-400">
+                {L('Flagged Txns:', 'ಅನುಮಾನಾಸ್ಪದ ವಹಿವಾಟು:', 'चिह्नित लेनदेन:')}{' '}
+                <strong className="text-rose-300">{selectedNode.flaggedCount}</strong>
+              </span>
             </div>
           </div>
 

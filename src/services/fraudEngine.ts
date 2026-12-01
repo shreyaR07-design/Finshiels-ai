@@ -1,5 +1,6 @@
-import { TransactionRecord, TransactionAnalysisSummary, RiskLevel } from '../types';
+import { TransactionRecord, TransactionAnalysisSummary } from '../types';
 import { getStoredRuleSensitivity } from './storage';
+import { AppLanguage, getStoredAppLanguage } from '../i18n/types';
 
 export const SYNTHETIC_DATASETS: { name: string; description: string; dataCsv: string }[] = [
   {
@@ -42,6 +43,48 @@ TXN-8804,2026-10-16T03:13:45Z,ACC-TARGET,MULE-X,49900.00,UPI_COLLECT,COMPLETED,U
 TXN-8805,2026-10-16T03:15:00Z,ACC-TARGET,MULE-Y,98000.00,CRYPTO_EXCHANGE,PENDING,Seychelles`,
   },
 ];
+
+export function getSyntheticDatasets(language: AppLanguage = getStoredAppLanguage()) {
+  if (language === 'kn') {
+    return [
+      {
+        ...SYNTHETIC_DATASETS[0],
+        name: 'ಮಿಶ್ರ ಡಿಜಿಟಲ್ ಪಾವತಿ ಟ್ರಾಫಿಕ್ (ಡೆಮೊ)',
+        description: 'ಅಧಿಕ ವೇಗದ ವಂಚನೆ, ಅಸಹಜ ವಹಿವಾಟು ಮತ್ತು ಸ್ಮರ್ಫಿಂಗ್ ಮಾದರಿಗಳನ್ನು ಒಳಗೊಂಡ ನೈಜ ಪಾವತಿ ದಾಖಲೆಗಳು.',
+      },
+      {
+        ...SYNTHETIC_DATASETS[1],
+        name: 'ಸುರಕ್ಷಿತ ರಿಟೇಲ್ ಇ-ಕಾಮರ್ಸ್ ಬ್ಯಾಚ್',
+        description: 'ಸಾಮಾನ್ಯ ದಿನಸಿ, ರೈಡ್-ಶೇರ್ ಮತ್ತು ವ್ಯಾಪಾರಿ ಪಾವತಿಗಳ ಸುರಕ್ಷಿತ ದಾಖಲೆಗಳು.',
+      },
+      {
+        ...SYNTHETIC_DATASETS[2],
+        name: 'ತ್ವರಿತ ಖಾತೆ ಹೈಜಾಕ್ ಮತ್ತು ರಚಿತ ವಂಚನೆ',
+        description: 'ಬ್ಯಾಂಕ್ ಮಿತಿಯ ಕೆಳಗಿರುವ ಅಧಿಕ-ವೇಗದ ಸ್ಮರ್ಫಿಂಗ್ ವಹಿವಾಟುಗಳು ಮತ್ತು VPN/ಪ್ರಾಕ್ಸಿ ಸ್ಥಳ ಬದಲಾವಣೆಗಳು.',
+      },
+    ];
+  }
+  if (language === 'hi') {
+    return [
+      {
+        ...SYNTHETIC_DATASETS[0],
+        name: 'मिश्रित डिजिटल भुगतान ट्रैफ़िक (डेमो)',
+        description: 'उच्च-आवृत्ति धोखाधड़ी, तेज़ गति विसंगतियों और स्ट्रक्चरिंग पैटर्न वाले यथार्थवादी भुगतान रिकॉर्ड।',
+      },
+      {
+        ...SYNTHETIC_DATASETS[1],
+        name: 'सुरक्षित रिटेल ई-कॉमर्स बैच',
+        description: 'सामान्य किराना, राइड-शेयर और मर्चेंट भुगतानों के सुरक्षित लेनदेन रिकॉर्ड।',
+      },
+      {
+        ...SYNTHETIC_DATASETS[2],
+        name: 'तेज़ खाता टेकओवर और स्ट्रक्चरिंग स्ट्रीम',
+        description: 'बैंकिंग सीमाओं के ठीक नीचे उच्च-वेग स्मर्फिंग लेनदेन और संदिग्ध VPN/प्रॉक्सी लोकेशन बदलाव।',
+      },
+    ];
+  }
+  return SYNTHETIC_DATASETS;
+}
 
 export interface ValidationResult {
   valid: boolean;
@@ -176,7 +219,13 @@ function splitLogicalCsvLines(csvContent: string): string[] {
   return rawLines.filter((l) => l.trim().length > 0);
 }
 
-export function validateCsvHeaders(headerLine: string, delimiter: string = ','): ValidationResult {
+export function validateCsvHeaders(
+  headerLine: string,
+  delimiter: string = ',',
+  language: AppLanguage = getStoredAppLanguage()
+): ValidationResult {
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
   const errors: string[] = [];
   const warnings: string[] = [];
   const rawHeaders = parseDelimitedLine(headerLine, delimiter);
@@ -189,7 +238,11 @@ export function validateCsvHeaders(headerLine: string, delimiter: string = ','):
 
   if (!hasAmountCol && !hasDebitOrCreditCol) {
     errors.push(
-      'Missing mandatory transaction amount column. Supported column names include "amount", "transaction_amount", "Amount", "amt", "value", "total", or "debit"/"credit".'
+      L(
+        'Missing mandatory transaction amount column. Supported column names include "amount", "transaction_amount", "Amount", "amt", "value", "total", or "debit"/"credit".',
+        'ಕಡ್ಡಾಯ ವಹಿವಾಟು ಮೊತ್ತದ ಕಾಲಮ್ ಕಾಣೆಯಾಗಿದೆ. "amount", "amt", "value", "total" ಅಥವಾ "debit"/"credit" ಕಾಲಮ್‌ಗಳು ಬೆಂಬಲಿತವಾಗಿವೆ.',
+        'अनिवार्य लेनदेन राशि कॉलम गायब है। समर्थित कॉलम नामों में "amount", "amt", "value", "total", या "debit"/"credit" शामिल हैं।'
+      )
     );
   }
 
@@ -197,9 +250,33 @@ export function validateCsvHeaders(headerLine: string, delimiter: string = ','):
   const hasTime = headers.some((h) => headerMatchesAny(h, ['timestamp', 'date', 'time', 'created', 'posted']));
   const hasType = headers.some((h) => headerMatchesAny(h, ['type', 'channel', 'mode', 'category', 'method']));
 
-  if (!hasId) warnings.push('Transaction ID column not found; assigning sequential IDs.');
-  if (!hasTime) warnings.push('Timestamp/Date column not found; using batch sequence timestamps.');
-  if (!hasType) warnings.push('Transaction type/channel column not found; defaulting channel classification.');
+  if (!hasId) {
+    warnings.push(
+      L(
+        'Transaction ID column not found; assigning sequential IDs.',
+        'ವಹಿವಾಟು ID ಕಾಲಮ್ ಕಂಡುಬಂದಿಲ್ಲ; ಕ್ರಮಬದ್ಧ ID ಗಳನ್ನು ನಿಯೋಜಿಸಲಾಗುತ್ತಿದೆ.',
+        'लेनदेन ID कॉलम नहीं मिला; क्रमिक ID असाइन की जा रही हैं।'
+      )
+    );
+  }
+  if (!hasTime) {
+    warnings.push(
+      L(
+        'Timestamp/Date column not found; using batch sequence timestamps.',
+        'ದಿನಾಂಕ/ಸಮಯ ಕಾಲಮ್ ಕಂಡುಬಂದಿಲ್ಲ; ಅನುಕ್ರಮ ಸಮಯಗಳನ್ನು ಬಳಸಲಾಗುತ್ತಿದೆ.',
+        'दिनांक/समय कॉलम नहीं मिला; बैच अनुक्रम समय का उपयोग किया जा रहा है।'
+      )
+    );
+  }
+  if (!hasType) {
+    warnings.push(
+      L(
+        'Transaction type/channel column not found; defaulting channel classification.',
+        'ವಹಿವಾಟು ಪ್ರಕಾರದ ಕಾಲಮ್ ಕಂಡುಬಂದಿಲ್ಲ; ಡೀಫಾಲ್ಟ್ ವರ್ಗೀಕರಣ ಬಳಸಲಾಗುತ್ತಿದೆ.',
+        'लेनदेन प्रकार कॉलम नहीं मिला; डिफ़ॉल्ट वर्गीकरण उपयोग किया जा रहा है।'
+      )
+    );
+  }
 
   return {
     valid: errors.length === 0,
@@ -221,16 +298,28 @@ function mapTransactionType(rawType: string): TransactionRecord['type'] {
   return 'P2P_TRANSFER';
 }
 
-export function parseAndAnalyzeCsv(csvContent: string, datasetName = 'User Uploaded CSV'): {
+export function parseAndAnalyzeCsv(
+  csvContent: string,
+  datasetName = 'User Uploaded CSV',
+  language: AppLanguage = getStoredAppLanguage()
+): {
   summary: TransactionAnalysisSummary;
   validation: ValidationResult;
 } {
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
   const lines = splitLogicalCsvLines(csvContent);
   if (lines.length < 2) {
     return {
       validation: {
         valid: false,
-        errors: ['CSV file is empty or contains only a header line without transaction rows.'],
+        errors: [
+          L(
+            'CSV file is empty or contains only a header line without transaction rows.',
+            'CSV ಫೈಲ್ ಖಾಲಿಯಾಗಿದೆ ಅಥವಾ ವಹಿವಾಟು ಸಾಲುಗಳಿಲ್ಲ.',
+            'CSV फ़ाइल खाली है या इसमें केवल हेडर पंक्ति है।'
+          ),
+        ],
         warnings: [],
         parsedRowsCount: 0,
       },
@@ -258,7 +347,7 @@ export function parseAndAnalyzeCsv(csvContent: string, datasetName = 'User Uploa
   }
 
   const headerLine = lines[headerIdx];
-  const validation = validateCsvHeaders(headerLine, delimiter);
+  const validation = validateCsvHeaders(headerLine, delimiter, language);
   if (!validation.valid || !foundHeader) {
     return { validation, summary: createEmptySummary(datasetName) };
   }
@@ -404,7 +493,13 @@ export function parseAndAnalyzeCsv(csvContent: string, datasetName = 'User Uploa
     const zScore = (r.amount - mean) / stdDev;
     if (zScore > zThreshold && r.amount >= minOutlierAmount) {
       score += Math.round(35 * scoreMultiplier);
-      factors.push(`Unusual Amount: Value ₹${r.amount.toLocaleString()} is ${zScore.toFixed(1)}σ above cohort average.`);
+      factors.push(
+        L(
+          `Unusual Amount: Value ₹${r.amount.toLocaleString()} is ${zScore.toFixed(1)}σ above cohort average.`,
+          `ಅಸಹಜ ಮೊತ್ತ: ₹${r.amount.toLocaleString()} ಮೌಲ್ಯವು ಸರಾಸರಿಗಿಂತ ${zScore.toFixed(1)}σ ಹೆಚ್ಚಾಗಿದೆ.`,
+          `असामान्य राशि: ₹${r.amount.toLocaleString()} का मान औसत से ${zScore.toFixed(1)}σ अधिक है।`
+        )
+      );
       highValueCount++;
     }
 
@@ -412,7 +507,13 @@ export function parseAndAnalyzeCsv(csvContent: string, datasetName = 'User Uploa
     const timeDiffMs = lastEntityTimeByIndex.get(i);
     if (timeDiffMs !== undefined && timeDiffMs < 180000) {
       score += Math.round(30 * scoreMultiplier);
-      factors.push(`High Velocity: Subsequent transfer within ${Math.round(timeDiffMs / 1000)}s from same account.`);
+      factors.push(
+        L(
+          `High Velocity: Subsequent transfer within ${Math.round(timeDiffMs / 1000)}s from same account.`,
+          `ಅಧಿಕ ವೇಗ: ಒಂದೇ ಖಾತೆಯಿಂದ ${Math.round(timeDiffMs / 1000)} ಸೆಕೆಂಡ್‌ಗಳಲ್ಲಿ ಮುಂದಿನ ವರ್ಗಾವಣೆ.`,
+          `उच्च गति: एक ही खाते से ${Math.round(timeDiffMs / 1000)} सेकंड के भीतर अगला ट्रांसफर।`
+        )
+      );
       rapidSequenceCount++;
     }
 
@@ -421,7 +522,13 @@ export function parseAndAnalyzeCsv(csvContent: string, datasetName = 'User Uploa
     const hour = isNaN(dateObj.getTime()) ? 12 : dateObj.getUTCHours();
     if (hour >= 1 && hour <= 4 && r.amount > 10000) {
       score += Math.round(20 * scoreMultiplier);
-      factors.push('Off-Hours Execution: Transaction initiated during high-risk nocturnal window (01:00-04:30 UTC).');
+      factors.push(
+        L(
+          'Off-Hours Execution: Transaction initiated during high-risk nocturnal window (01:00-04:30 UTC).',
+          'ಅಸಹಜ ಸಮಯ: ತಡರಾತ್ರಿ (01:00-04:30 UTC) ಅವಧಿಯಲ್ಲಿ ಹೆಚ್ಚಿನ ಮೌಲ್ಯದ ವಹಿವಾಟು.',
+          'असामान्य समय: रात के जोखिम भरे समय (01:00-04:30 UTC) में लेनदेन शुरू किया गया।'
+        )
+      );
       offHoursCount++;
     }
 
@@ -432,25 +539,49 @@ export function parseAndAnalyzeCsv(csvContent: string, datasetName = 'User Uploa
       (r.amount >= 195000 && r.amount <= 199999)
     ) {
       score += Math.round(25 * scoreMultiplier);
-      factors.push('Threshold Structuring: Amount appears intentionally calibrated right beneath statutory regulatory limits.');
+      factors.push(
+        L(
+          'Threshold Structuring: Amount appears intentionally calibrated right beneath statutory regulatory limits.',
+          'ಮಿತಿ ರಚನೆ: ನಿಯಂತ್ರಕ ಮಿತಿಗಳಿಗಿಂತ ಸ್ವಲ್ಪ ಕೆಳಗೆ ಉದ್ದೇಶಪೂರ್ವಕವಾಗಿ ಹೊಂದಿಸಲಾದ ಮೊತ್ತ.',
+          'सीमा स्ट्रक्चरिंग: राशि जानबूझकर नियामक सीमाओं के ठीक नीचे रखी गई प्रतीत होती है।'
+        )
+      );
       structuringCount++;
     }
 
     // Rule 5: High Risk Channel / Recipient
     if (r.type === 'CRYPTO_EXCHANGE') {
       score += Math.round(25 * scoreMultiplier);
-      factors.push('Unregulated Exchange: Transfer routed toward pseudo-anonymous cryptocurrency gateway.');
+      factors.push(
+        L(
+          'Unregulated Exchange: Transfer routed toward pseudo-anonymous cryptocurrency gateway.',
+          'ಅನಿಯಂತ್ರಿತ ವಿನಿಮಯ: ಅನಾಮಧೇಯ ಕ್ರಿಪ್ಟೋಕರೆನ್ಸಿ ಗೇಟ್‌ವೇಗೆ ಹಣ ರವಾನೆ.',
+          'अनियंत्रित एक्सचेंज: छद्म-गुमनाम क्रिप्टोकरेंसी गेटवे की ओर भेजा गया धन।'
+        )
+      );
       highRiskCategoryCount++;
     } else if (r.recipientId.toLowerCase().includes('mule') || r.recipientId.toLowerCase().includes('casino')) {
       score += Math.round(35 * scoreMultiplier);
-      factors.push('Suspicious Counterparty: Entity flagged in regional mule account watchlist.');
+      factors.push(
+        L(
+          'Suspicious Counterparty: Entity flagged in regional mule account watchlist.',
+          'ಸಂಶಯಾಸ್ಪದ ಸ್ವೀಕೃತದಾರ: ಪ್ರಾದೇಶಿಕ ಮ್ಯೂಲ್ ಖಾತೆ ವಾಚ್‌ಲಿಸ್ಟ್‌ನಲ್ಲಿ ಗುರುತಿಸಲಾದ ಖಾತೆ.',
+          'संदिग्ध प्राप्तकर्ता: क्षेत्रीय म्यूल खाता निगरानी सूची में चिह्नित।'
+        )
+      );
       highRiskCategoryCount++;
     }
 
     // Rule 6: Remote or Tor Location
     if (r.deviceCity && /(tor|proxy|vpn)/i.test(r.deviceCity)) {
       score += Math.round(30 * scoreMultiplier);
-      factors.push('Anonymized Network: Originated via VPN/Tor exit relay.');
+      factors.push(
+        L(
+          'Anonymized Network: Originated via VPN/Tor exit relay.',
+          'ಅನಾಮಧೇಯ ನೆಟ್‌ವರ್ಕ್: VPN/Tor ಪ್ರಾಕ್ಸಿ ಮೂಲಕ ವಹಿವಾಟು ನಡೆಸಲಾಗಿದೆ.',
+          'गुमनाम नेटवर्क: VPN/Tor प्रॉक्सी रिले के माध्यम से शुरू किया गया।'
+        )
+      );
     }
 
     r.riskScore = Math.min(score, 99);
@@ -485,29 +616,53 @@ export function parseAndAnalyzeCsv(csvContent: string, datasetName = 'User Uploa
 
   const anomaliesDetected = [
     {
-      type: 'Velocity Spikes',
+      type: L('Velocity Spikes', 'ವೇಗದ ಏರಿಳಿತ', 'तेज़ गति विसंगतियाँ'),
       count: rapidSequenceCount,
-      description: 'Multiple transfers executed in rapid succession (< 3 mins).',
+      description: L(
+        'Multiple transfers executed in rapid succession (< 3 mins).',
+        'ಕಡಿಮೆ ಅವಧಿಯಲ್ಲಿ (< 3 ನಿಮಿಷ) ಅನೇಕ ವರ್ಗಾವಣೆಗಳು.',
+        'कम समय (< 3 मिनट) में कई लेनदेन किए गए।'
+      ),
     },
     {
-      type: `Amount Outliers (Z-score > ${zThreshold})`,
+      type: L(
+        `Amount Outliers (Z-score > ${zThreshold})`,
+        `ಅಸಹಜ ಮೊತ್ತ (Z-ಸ್ಕೋರ್ > ${zThreshold})`,
+        `असामान्य राशि (Z-स्कोर > ${zThreshold})`
+      ),
       count: highValueCount,
-      description: 'Transactions statistically divergent from standard volume.',
+      description: L(
+        'Transactions statistically divergent from standard volume.',
+        'ಸಾಮಾನ್ಯ ವಹಿವಾಟು ಮೌಲ್ಯಕ್ಕಿಂತ ಗಮನಾರ್ಹವಾಗಿ ಭಿನ್ನವಾಗಿರುವ ವಹಿವಾಟುಗಳು.',
+        'सामान्य मात्रा से सांख्यिकीय रूप से भिन्न लेनदेन।'
+      ),
     },
     {
-      type: 'Threshold Structuring',
+      type: L('Threshold Structuring', 'ಮಿತಿ ರಚನೆ (ಸ್ಮರ್ಫಿಂಗ್)', 'सीमा स्ट्रक्चरिंग'),
       count: structuringCount,
-      description: 'Values clustered directly under reporting limits.',
+      description: L(
+        'Values clustered directly under reporting limits.',
+        'ವರದಿ ಮಾಡುವ ಮಿತಿಗಳಿಗಿಂತ ಸ್ವಲ್ಪ ಕೆಳಗೆ ಇರಿಸಿದ ಮೊತ್ತಗಳು.',
+        'रिपोर्टिंग सीमा के ठीक नीचे रखे गए मूल्य।'
+      ),
     },
     {
-      type: 'Nocturnal Off-Hours',
+      type: L('Nocturnal Off-Hours', 'ತಡರಾತ್ರಿ ವಹಿವಾಟುಗಳು', 'देर रात के लेनदेन'),
       count: offHoursCount,
-      description: 'High-value transfers during unusual zero-business hours.',
+      description: L(
+        'High-value transfers during unusual zero-business hours.',
+        'ವ್ಯಾಪಾರೇತರ ತಡರಾತ್ರಿ ಸಮಯದಲ್ಲಿ ನಡೆದ ದೊಡ್ಡ ವಹಿವಾಟುಗಳು.',
+        'असामान्य गैर-व्यावसायिक घंटों में उच्च-मूल्य हस्तांतरण।'
+      ),
     },
     {
-      type: 'High-Risk Counterparty',
+      type: L('High-Risk Counterparty', 'ಹೆಚ್ಚಿನ ಅಪಾಯದ ಸ್ವೀಕೃತದಾರ', 'उच्च-जोखिम प्राप्तकर्ता'),
       count: highRiskCategoryCount,
-      description: 'Transactions tied to crypto or watchlist accounts.',
+      description: L(
+        'Transactions tied to crypto or watchlist accounts.',
+        'ಕ್ರಿಪ್ಟೋ ಅಥವಾ ವಾಚ್‌ಲಿಸ್ಟ್ ಖಾತೆಗಳಿಗೆ ಸಂಬಂಧಿಸಿದ ವಹಿವಾಟುಗಳು.',
+        'क्रिप्टो या निगरानी सूची खातों से जुड़े लेनदेन।'
+      ),
     },
   ].filter((a) => a.count > 0);
 

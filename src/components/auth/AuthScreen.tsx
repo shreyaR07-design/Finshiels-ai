@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Globe,
   KeyRound,
   Lock,
   Mail,
@@ -19,6 +20,8 @@ import {
   requestPasswordReset,
 } from '../../services/api';
 import { HelpCenterSessionInfo } from '../../types';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { SUPPORTED_LANGUAGES } from '../../i18n/types';
 
 interface AuthScreenProps {
   onAuthenticated: (session: HelpCenterSessionInfo) => void;
@@ -27,6 +30,10 @@ interface AuthScreenProps {
 type AuthViewMode = 'login' | 'register' | 'forgot';
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
+  const { language, setLanguage, t } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+
   const [mode, setMode] = useState<AuthViewMode>('login');
 
   // Shared credentials
@@ -76,11 +83,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!validateEmailFormat(trimmedEmail)) {
-      setErrorMessage('Please enter a valid email address.');
+      setErrorMessage(
+        L(
+          'Please enter a valid email address.',
+          'ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.',
+          'कृपया एक मान्य ईमेल पता दर्ज करें।'
+        )
+      );
       return;
     }
     if (!password) {
-      setErrorMessage('Please enter your password.');
+      setErrorMessage(
+        L('Please enter your password.', 'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ.', 'कृपया अपना पासवर्ड दर्ज करें।')
+      );
       return;
     }
 
@@ -91,11 +106,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
         password,
       });
       if (!session.isAuthenticated) {
-        throw new Error('Authentication did not complete. Please retry.');
+        throw new Error(
+          L(
+            'Authentication did not complete. Please retry.',
+            'ದೃಢೀಕರಣ ಪೂರ್ಣಗೊಂಡಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+            'प्रमाणीकरण पूरा नहीं हुआ। कृपया पुनः प्रयास करें।'
+          )
+        );
       }
       onAuthenticated(session);
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Unable to sign in. Check your email and password.');
+      setErrorMessage(
+        err?.message ||
+          L(
+            'Unable to sign in. Check your email and password.',
+            'ಸೈನ್ ಇನ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಇಮೇಲ್ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ಪರಿಶೀಲಿಸಿ.',
+            'साइन इन करने में असमर्थ। अपना ईमेल और पासवर्ड जांचें।'
+          )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -111,20 +139,42 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
     const trimmedRecovery = recoveryPhrase.trim();
 
     if (!validateEmailFormat(trimmedEmail)) {
-      setErrorMessage('Please enter a valid email address.');
+      setErrorMessage(
+        L(
+          'Please enter a valid email address.',
+          'ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.',
+          'कृपया एक मान्य ईमेल पता दर्ज करें।'
+        )
+      );
       return;
     }
     if (password.length < 8) {
-      setErrorMessage('Password must be at least 8 characters long.');
+      setErrorMessage(
+        L(
+          'Password must be at least 8 characters long.',
+          'ಪಾಸ್‌ವರ್ಡ್ ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳಷ್ಟು ಉದ್ದವಿರಬೇಕು.',
+          'पासवर्ड कम से कम 8 अक्षरों का होना चाहिए।'
+        )
+      );
       return;
     }
     if (password !== confirmPassword) {
-      setErrorMessage('Passwords do not match. Please re-enter carefully.');
+      setErrorMessage(
+        L(
+          'Passwords do not match. Please re-enter carefully.',
+          'ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಹೊಂದಾಣಿಕೆಯಾಗುತ್ತಿಲ್ಲ. ದಯವಿಟ್ಟು ಎಚ್ಚರಿಕೆಯಿಂದ ಮತ್ತೆ ನಮೂದಿಸಿ.',
+          'पासवर्ड मेल नहीं खाते। कृपया सावधानी से दोबारा दर्ज करें।'
+        )
+      );
       return;
     }
     if (trimmedRecovery.length < 4) {
       setErrorMessage(
-        'Please set a Recovery Passphrase (at least 4 characters) so you can reset your password if needed.'
+        L(
+          'Please set a Recovery Passphrase (at least 4 characters) so you can reset your password if needed.',
+          'ಅಗತ್ಯವಿದ್ದಾಗ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲು ಕನಿಷ್ಠ 4 ಅಕ್ಷರಗಳ ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ ಅನ್ನು ಹೊಂದಿಸಿ.',
+          'कृपया कम से कम 4 अक्षरों का रिकवरी पासफ़्रेज़ सेट करें ताकि ज़रूरत पड़ने पर पासवर्ड रीसेट कर सकें।'
+        )
       );
       return;
     }
@@ -138,11 +188,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
         recoveryPhrase: trimmedRecovery,
       });
       if (!session.isAuthenticated) {
-        throw new Error('Account registration did not establish an active session.');
+        throw new Error(
+          L(
+            'Account registration did not establish an active session.',
+            'ಖಾತೆ ನೋಂದಣಿಯು ಸಕ್ರಿಯ ಸೆಶನ್ ಅನ್ನು ಸ್ಥಾಪಿಸಲಿಲ್ಲ.',
+            'खाता पंजीकरण सक्रिय सत्र स्थापित नहीं कर सका।'
+          )
+        );
       }
       onAuthenticated(session);
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Could not create your account. Please try again.');
+      setErrorMessage(
+        err?.message ||
+          L(
+            'Could not create your account. Please try again.',
+            'ನಿಮ್ಮ ಖಾತೆಯನ್ನು ರಚಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+            'आपका खाता नहीं बनाया जा सका। कृपया पुनः प्रयास करें।'
+          )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -155,17 +218,37 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!validateEmailFormat(trimmedEmail)) {
-      setErrorMessage('Please enter the email address registered with your FinShield account.');
+      setErrorMessage(
+        L(
+          'Please enter the email address registered with your FinShield account.',
+          'ನಿಮ್ಮ FinShield ಖಾತೆಯಲ್ಲಿ ನೋಂದಾಯಿಸಲಾದ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.',
+          'कृपया अपने FinShield खाते में पंजीकृत ईमेल पता दर्ज करें।'
+        )
+      );
       return;
     }
 
     setSubmitting(true);
     try {
       const res = await requestPasswordReset(trimmedEmail);
-      setInfoMessage(res.message);
+      setInfoMessage(
+        res.message ||
+          L(
+            'Enter your recovery passphrase and new password below.',
+            'ಕೆಳಗೆ ನಿಮ್ಮ ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ ಮತ್ತು ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ.',
+            'नीचे अपना रिकवरी पासफ़्रेज़ और नया पासवर्ड दर्ज करें।'
+          )
+      );
       setForgotStep('verify');
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Unable to start password recovery.');
+      setErrorMessage(
+        err?.message ||
+          L(
+            'Unable to start password recovery.',
+            'ಪಾಸ್‌ವರ್ಡ್ ಮರುಪಡೆಯುವಿಕೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'पासवर्ड रिकवरी शुरू करने में असमर्थ।'
+          )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -180,19 +263,43 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
     const trimmedRecovery = recoveryPhrase.trim();
 
     if (!validateEmailFormat(trimmedEmail)) {
-      setErrorMessage('Please enter a valid email address.');
+      setErrorMessage(
+        L(
+          'Please enter a valid email address.',
+          'ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.',
+          'कृपया एक मान्य ईमेल पता दर्ज करें।'
+        )
+      );
       return;
     }
     if (trimmedRecovery.length < 4) {
-      setErrorMessage('Please enter your Recovery Passphrase.');
+      setErrorMessage(
+        L(
+          'Please enter your Recovery Passphrase.',
+          'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ ನಮೂದಿಸಿ.',
+          'कृपया अपना रिकवरी पासफ़्रेज़ दर्ज करें।'
+        )
+      );
       return;
     }
     if (newPassword.length < 8) {
-      setErrorMessage('New password must be at least 8 characters long.');
+      setErrorMessage(
+        L(
+          'New password must be at least 8 characters long.',
+          'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳಷ್ಟು ಉದ್ದವಿರಬೇಕು.',
+          'नया पासवर्ड कम से कम 8 अक्षरों का होना चाहिए।'
+        )
+      );
       return;
     }
     if (newPassword !== confirmNewPassword) {
-      setErrorMessage('New passwords do not match.');
+      setErrorMessage(
+        L(
+          'New passwords do not match.',
+          'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಹೊಂದಾಣಿಕೆಯಾಗುತ್ತಿಲ್ಲ.',
+          'नए पासवर्ड मेल नहीं खाते।'
+        )
+      );
       return;
     }
 
@@ -209,9 +316,23 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
       setConfirmNewPassword('');
       setRecoveryPhrase('');
       setForgotStep('email');
-      setInfoMessage(res.message || 'Password reset complete. Sign in with your new password.');
+      setInfoMessage(
+        res.message ||
+          L(
+            'Password reset complete. Sign in with your new password.',
+            'ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಕೆ ಪೂರ್ಣಗೊಂಡಿದೆ. ನಿಮ್ಮ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+            'पासवर्ड रीसेट पूरा हुआ। अपने नए पासवर्ड से साइन इन करें।'
+          )
+      );
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Unable to reset password.');
+      setErrorMessage(
+        err?.message ||
+          L(
+            'Unable to reset password.',
+            'ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'पासवर्ड रीसेट करने में असमर्थ।'
+          )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -229,7 +350,33 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
         aria-hidden="true"
       />
 
-      <div className="relative z-10 w-full max-w-md mx-auto space-y-6">
+      <div className="relative z-10 w-full max-w-md mx-auto space-y-5">
+        {/* Top 3-Language Switcher */}
+        <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-800/90 bg-[#081024]/90 p-2">
+          <span className="inline-flex items-center gap-1.5 px-2 text-xs font-semibold text-slate-400">
+            <Globe className="h-3.5 w-3.5 text-cyan-400" />
+            <span>{t('lang.selectTitle')}:</span>
+          </span>
+          {SUPPORTED_LANGUAGES.map((opt) => {
+            const active = language === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => setLanguage(opt.code)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50'
+                    : 'text-slate-300 hover:bg-slate-800 border border-transparent'
+                }`}
+              >
+                <span aria-hidden="true">{opt.flag}</span>
+                <span>{opt.nativeName}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* FinShield AI Logo & Brand */}
         <div className="text-center space-y-3">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/25 border border-cyan-400/30">
@@ -245,7 +392,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
               </span>
             </div>
             <p className="mt-1 text-sm text-slate-400">
-              Financial Fraud Detection &amp; Scam Prevention Platform
+              {L(
+                'Financial Fraud Detection & Scam Prevention Platform',
+                'ಆರ್ಥಿಕ ವಂಚನೆ ಪತ್ತೆ ಮತ್ತು ಸ್ಕ್ಯಾಮ್ ತಡೆ ವೇದಿಕೆ',
+                'वित्तीय धोखाधड़ी पहचान और स्कैम रोकथाम मंच'
+              )}
             </p>
           </div>
         </div>
@@ -256,7 +407,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
           {mode !== 'forgot' ? (
             <div
               role="tablist"
-              aria-label="Authentication mode"
+              aria-label={L('Authentication mode', 'ದೃಢೀಕರಣ ವಿಧಾನ', 'प्रमाणीकरण मोड')}
               className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-800 bg-[#050a17] p-1"
             >
               <button
@@ -270,7 +421,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     : 'text-slate-400 hover:text-white border border-transparent'
                 }`}
               >
-                Sign In
+                {t('auth.signInTab')}
               </button>
               <button
                 type="button"
@@ -283,14 +434,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     : 'text-slate-400 hover:text-white border border-transparent'
                 }`}
               >
-                Create Account
+                {t('auth.signUpTab')}
               </button>
             </div>
           ) : (
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
                 <KeyRound className="h-4 w-4 text-cyan-400" />
-                <span>Reset Your Password</span>
+                <span>{L('Reset Your Password', 'ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಿ', 'अपना पासवर्ड रीसेट करें')}</span>
               </div>
               <button
                 type="button"
@@ -298,7 +449,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                 className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back to Sign In</span>
+                <span>{L('Back to Sign In', 'ಸೈನ್ ಇನ್‌ಗೆ ಹಿಂತಿರುಗಿ', 'साइन इन पर वापस जाएं')}</span>
               </button>
             </div>
           )}
@@ -329,7 +480,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
             <form onSubmit={handleLoginSubmit} className="space-y-4" noValidate>
               <div>
                 <label htmlFor="auth-login-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Email Address
+                  {t('auth.emailLabel')}
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
@@ -339,7 +490,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="analyst@company.com"
+                    placeholder={t('auth.emailPlaceholder')}
                     required
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
@@ -349,14 +500,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label htmlFor="auth-login-password" className="block text-xs font-semibold text-slate-300">
-                    Password
+                    {t('auth.passwordLabel')}
                   </label>
                   <button
                     type="button"
                     onClick={() => switchMode('forgot')}
                     className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
                   >
-                    Forgot Password?
+                    {L('Forgot Password?', 'ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿದ್ದೀರಾ?', 'पासवर्ड भूल गए?')}
                   </button>
                 </div>
                 <div className="relative">
@@ -367,14 +518,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
+                    placeholder={t('auth.passwordPlaceholder')}
                     required
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-11 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={
+                      showPassword
+                        ? L('Hide password', 'ಪಾಸ್‌ವರ್ಡ್ ಮರೆಮಾಡಿ', 'पासवर्ड छिपाएं')
+                        : L('Show password', 'ಪಾಸ್‌ವರ್ಡ್ ತೋರಿಸಿ', 'पासवर्ड दिखाएं')
+                    }
                     className="absolute right-2 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:text-white cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -387,17 +542,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                 disabled={submitting}
                 className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-60 transition-all cursor-pointer"
               >
-                {submitting ? 'Signing In...' : 'Sign In to FinShield AI'}
+                {submitting
+                  ? L('Signing In...', 'ಸೈನ್ ಇನ್ ಆಗುತ್ತಿದೆ...', 'साइन इन हो रहा है...')
+                  : t('auth.signInButton')}
               </button>
 
               <p className="text-center text-xs text-slate-400 pt-1">
-                New to FinShield AI?{' '}
+                {L('New to FinShield AI?', 'FinShield AI ಗೆ ಹೊಸಬರೇ?', 'FinShield AI पर नए हैं?')}{' '}
                 <button
                   type="button"
                   onClick={() => switchMode('register')}
                   className="font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
                 >
-                  Create an account
+                  {t('auth.signUpTab')}
                 </button>
               </p>
             </form>
@@ -408,7 +565,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
             <form onSubmit={handleRegisterSubmit} className="space-y-4" noValidate>
               <div>
                 <label htmlFor="auth-reg-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Full Name / Analyst Alias
+                  {t('auth.nameLabel')}
                 </label>
                 <div className="relative">
                   <User className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
@@ -418,7 +575,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     autoComplete="name"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="e.g. R. Menon"
+                    placeholder={t('auth.namePlaceholder')}
                     maxLength={60}
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
@@ -427,7 +584,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
               <div>
                 <label htmlFor="auth-reg-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Email Address
+                  {t('auth.emailLabel')}
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
@@ -437,7 +594,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={t('auth.emailPlaceholder')}
                     required
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
@@ -446,7 +603,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
               <div>
                 <label htmlFor="auth-reg-password" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Password (minimum 8 characters)
+                  {L(
+                    'Password (minimum 8 characters)',
+                    'ಪಾಸ್‌ವರ್ಡ್ (ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳು)',
+                    'पासवर्ड (कम से कम 8 अक्षर)'
+                  )}
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
@@ -456,14 +617,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 8 characters"
+                    placeholder={L('At least 8 characters', 'ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳು', 'कम से कम 8 अक्षर')}
                     required
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-11 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={
+                      showPassword
+                        ? L('Hide password', 'ಪಾಸ್‌ವರ್ಡ್ ಮರೆಮಾಡಿ', 'पासवर्ड छिपाएं')
+                        : L('Show password', 'ಪಾಸ್‌ವರ್ಡ್ ತೋರಿಸಿ', 'पासवर्ड दिखाएं')
+                    }
                     className="absolute right-2 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:text-white cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -473,7 +638,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
               <div>
                 <label htmlFor="auth-reg-confirm" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Confirm Password
+                  {L('Confirm Password', 'ಪಾಸ್‌ವರ್ಡ್ ದೃಢೀಕರಿಸಿ', 'पासवर्ड की पुष्टि करें')}
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
@@ -483,14 +648,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter your password"
+                    placeholder={L('Re-enter your password', 'ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ಮತ್ತೆ ನಮೂದಿಸಿ', 'अपना पासवर्ड दोबारा दर्ज करें')}
                     required
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-11 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                    aria-label={
+                      showConfirmPassword
+                        ? L('Hide confirm password', 'ದೃಢೀಕರಣ ಪಾಸ್‌ವರ್ಡ್ ಮರೆಮಾಡಿ', 'पुष्टि पासवर्ड छिपाएं')
+                        : L('Show confirm password', 'ದೃಢೀಕರಣ ಪಾಸ್‌ವರ್ಡ್ ತೋರಿಸಿ', 'पुष्टि पासवर्ड दिखाएं')
+                    }
                     className="absolute right-2 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:text-white cursor-pointer"
                   >
                     {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -500,7 +669,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
               <div>
                 <label htmlFor="auth-reg-recovery" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Recovery Passphrase (for Forgot Password)
+                  {L(
+                    'Recovery Passphrase (for Forgot Password)',
+                    'ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ (ಪಾಸ್‌ವರ್ಡ್ ಮರೆತರೆ)',
+                    'रिकवरी पासफ़्रेज़ (पासवर्ड भूलने पर)'
+                  )}
                 </label>
                 <div className="relative">
                   <KeyRound className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
@@ -509,13 +682,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     type="text"
                     value={recoveryPhrase}
                     onChange={(e) => setRecoveryPhrase(e.target.value)}
-                    placeholder="Memorable phrase (min 4 chars)"
+                    placeholder={L(
+                      'Memorable phrase (min 4 chars)',
+                      'ನೆನಪಿನಲ್ಲಿರುವ ಪದಗುಚ್ಛ (ಕನಿಷ್ಠ 4 ಅಕ್ಷರ)',
+                      'याद रखने योग्य वाक्यांश (न्यूनतम 4 अक्षर)'
+                    )}
                     required
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Stored hashed on the server so you can reset your password anytime.
+                  {L(
+                    'Stored hashed on the server so you can reset your password anytime.',
+                    'ನೀವು ಯಾವಾಗ ಬೇಕಾದರೂ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲು ಸರ್ವರ್‌ನಲ್ಲಿ ಸುರಕ್ಷಿತವಾಗಿ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ.',
+                    'सर्वर पर सुरक्षित रूप से संग्रहीत ताकि आप कभी भी अपना पासवर्ड रीसेट कर सकें।'
+                  )}
                 </p>
               </div>
 
@@ -524,7 +705,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                 disabled={submitting}
                 className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-60 transition-all cursor-pointer"
               >
-                {submitting ? 'Creating Account...' : 'Create FinShield Account'}
+                {submitting
+                  ? L('Creating Account...', 'ಖಾತೆ ರಚಿಸಲಾಗುತ್ತಿದೆ...', 'खाता बनाया जा रहा है...')
+                  : t('auth.signUpButton')}
               </button>
             </form>
           )}
@@ -533,12 +716,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
           {mode === 'forgot' && forgotStep === 'email' && (
             <form onSubmit={handleForgotStepOne} className="space-y-4" noValidate>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Enter your registered email address to begin account password recovery.
+                {L(
+                  'Enter your registered email address to begin account password recovery.',
+                  'ಖಾತೆಯ ಪಾಸ್‌ವರ್ಡ್ ಮರುಪಡೆಯುವಿಕೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲು ನಿಮ್ಮ ನೋಂದಾಯಿತ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.',
+                  'खाते का पासवर्ड रिकवर करने के लिए अपना पंजीकृत ईमेल पता दर्ज करें।'
+                )}
               </p>
 
               <div>
                 <label htmlFor="auth-forgot-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Registered Email Address
+                  {L('Registered Email Address', 'ನೋಂದಾಯಿತ ಇಮೇಲ್ ವಿಳಾಸ', 'पंजीकृत ईमेल पता')}
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
@@ -548,7 +735,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={t('auth.emailPlaceholder')}
                     required
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
@@ -560,7 +747,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                 disabled={submitting}
                 className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-60 transition-all cursor-pointer"
               >
-                {submitting ? 'Verifying...' : 'Continue Password Reset'}
+                {submitting
+                  ? L('Verifying...', 'ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...', 'सत्यापित किया जा रहा है...')
+                  : L('Continue Password Reset', 'ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಕೆ ಮುಂದುವರಿಸಿ', 'पासवर्ड रीसेट जारी रखें')}
               </button>
             </form>
           )}
@@ -569,7 +758,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
             <form onSubmit={handleForgotStepTwo} className="space-y-4" noValidate>
               <div>
                 <label htmlFor="auth-reset-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Email Address
+                  {t('auth.emailLabel')}
                 </label>
                 <input
                   id="auth-reset-email"
@@ -583,14 +772,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
               <div>
                 <label htmlFor="auth-reset-phrase" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Recovery Passphrase
+                  {L('Recovery Passphrase', 'ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್', 'रिकवरी पासफ़्रेज़')}
                 </label>
                 <input
                   id="auth-reset-phrase"
                   type="text"
                   value={recoveryPhrase}
                   onChange={(e) => setRecoveryPhrase(e.target.value)}
-                  placeholder="Enter your recovery passphrase"
+                  placeholder={L(
+                    'Enter your recovery passphrase',
+                    'ನಿಮ್ಮ ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ ನಮೂದಿಸಿ',
+                    'अपना रिकवरी पासफ़्रेज़ दर्ज करें'
+                  )}
                   required
                   className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
@@ -598,7 +791,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
               <div>
                 <label htmlFor="auth-reset-password" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  New Password (minimum 8 characters)
+                  {L(
+                    'New Password (minimum 8 characters)',
+                    'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ (ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳು)',
+                    'नया पासवर्ड (कम से कम 8 अक्षर)'
+                  )}
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
@@ -608,14 +805,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                     autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new password"
+                    placeholder={L('Enter new password', 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ', 'नया पासवर्ड दर्ज करें')}
                     required
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-11 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowNewPassword((prev) => !prev)}
-                    aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                    aria-label={
+                      showNewPassword
+                        ? L('Hide password', 'ಪಾಸ್‌ವರ್ಡ್ ಮರೆಮಾಡಿ', 'पासवर्ड छिपाएं')
+                        : L('Show password', 'ಪಾಸ್‌ವರ್ಡ್ ತೋರಿಸಿ', 'पासवर्ड दिखाएं')
+                    }
                     className="absolute right-2 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:text-white cursor-pointer"
                   >
                     {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -625,7 +826,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
               <div>
                 <label htmlFor="auth-reset-confirm" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Confirm New Password
+                  {L('Confirm New Password', 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ದೃಢೀಕರಿಸಿ', 'नए पासवर्ड की पुष्टि करें')}
                 </label>
                 <input
                   id="auth-reset-confirm"
@@ -633,7 +834,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                   autoComplete="new-password"
                   value={confirmNewPassword}
                   onChange={(e) => setConfirmNewPassword(e.target.value)}
-                  placeholder="Re-enter new password"
+                  placeholder={L(
+                    'Re-enter new password',
+                    'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಮತ್ತೆ ನಮೂದಿಸಿ',
+                    'नया पासवर्ड दोबारा दर्ज करें'
+                  )}
                   required
                   className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
@@ -644,7 +849,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                 disabled={submitting}
                 className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-60 transition-all cursor-pointer"
               >
-                {submitting ? 'Updating Password...' : 'Update Password'}
+                {submitting
+                  ? L('Updating Password...', 'ಪಾಸ್‌ವರ್ಡ್ ನವೀಕರಿಸಲಾಗುತ್ತಿದೆ...', 'पासवर्ड अपडेट हो रहा है...')
+                  : L('Update Password', 'ಪಾಸ್‌ವರ್ಡ್ ನವೀಕರಿಸಿ', 'पासवर्ड अपडेट करें')}
               </button>
             </form>
           )}
@@ -652,7 +859,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
         <div className="flex items-center justify-center gap-2 text-xs text-slate-500 text-center">
           <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>Credentials hashed with scrypt. Session cookies are HttpOnly &amp; signed.</span>
+          <span>
+            {L(
+              'Credentials hashed with scrypt. Session cookies are HttpOnly & signed.',
+              'ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಲಾಗಿದೆ. ಸೆಶನ್ ಕುಕೀಗಳು ಸುರಕ್ಷಿತವಾಗಿವೆ.',
+              'पासवर्ड सुरक्षित रूप से एन्क्रिप्टेड हैं। सत्र कुकीज़ HttpOnly और हस्ताक्षरित हैं।'
+            )}
+          </span>
         </div>
       </div>
     </div>

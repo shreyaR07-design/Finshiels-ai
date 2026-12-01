@@ -76,10 +76,13 @@ db.exec(`
     ON support_requests(user_id, created_at DESC);
 `);
 
-// Idempotent migration for existing SQLite databases missing recovery_hash
+// Idempotent migration for existing SQLite databases missing recovery_hash or role
 const userColumns = db.prepare('PRAGMA table_info(help_users)').all() as Array<{ name: string }>;
 if (!userColumns.some((col) => col.name === 'recovery_hash')) {
   db.exec('ALTER TABLE help_users ADD COLUMN recovery_hash TEXT');
+}
+if (!userColumns.some((col) => col.name === 'role')) {
+  db.exec("ALTER TABLE help_users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
 }
 
 const authRateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -247,9 +250,19 @@ export const helpCenterRouter = express.Router();
 helpCenterRouter.get('/session', (req: Request, res: Response) => {
   const existing = extractSessionFromRequest(req);
   if (existing) {
+    let resolvedRole: 'user' | 'admin' = existing.role === 'admin' ? 'admin' : 'user';
+    if (existing.isAuthenticated) {
+      const userRow = db
+        .prepare('SELECT role FROM help_users WHERE id = ?')
+        .get(existing.userId) as { role?: string } | undefined;
+      if (userRow?.role === 'admin') {
+        resolvedRole = 'admin';
+      }
+    }
     // Refresh token expiration cleanly
     const refreshed: SessionPayload = {
       ...existing,
+      role: resolvedRole,
       exp: Date.now() + SESSION_TTL_MS,
     };
     const token = signSessionToken(refreshed);
@@ -260,6 +273,7 @@ helpCenterRouter.get('/session', (req: Request, res: Response) => {
         isAuthenticated: refreshed.isAuthenticated,
         email: refreshed.email,
         displayName: refreshed.displayName,
+        role: resolvedRole,
       },
       sessionToken: token,
     });
@@ -338,6 +352,7 @@ helpCenterRouter.post('/auth/register', (req: Request, res: Response) => {
     isAuthenticated: true,
     email,
     displayName,
+    role: 'user',
     exp: Date.now() + SESSION_TTL_MS,
   };
   const token = signSessionToken(payload);
@@ -349,6 +364,7 @@ helpCenterRouter.post('/auth/register', (req: Request, res: Response) => {
       isAuthenticated: true,
       email,
       displayName,
+      role: 'user',
     },
     sessionToken: token,
   });
@@ -380,9 +396,9 @@ helpCenterRouter.post('/auth/login', (req: Request, res: Response) => {
   }
 
   const row = db
-    .prepare('SELECT id, email, display_name, password_hash FROM help_users WHERE email = ?')
+    .prepare('SELECT id, email, display_name, password_hash, role FROM help_users WHERE email = ?')
     .get(email) as
-    | { id: string; email: string; display_name: string; password_hash: string }
+    | { id: string; email: string; display_name: string; password_hash: string; role?: string }
     | undefined;
 
   if (!row || !verifyPassword(password, row.password_hash)) {
@@ -392,11 +408,13 @@ helpCenterRouter.post('/auth/login', (req: Request, res: Response) => {
     });
   }
 
+  const resolvedRole: 'user' | 'admin' = row.role === 'admin' ? 'admin' : 'user';
   const payload: SessionPayload = {
     userId: row.id,
     isAuthenticated: true,
     email: row.email,
     displayName: row.display_name,
+    role: resolvedRole,
     exp: Date.now() + SESSION_TTL_MS,
   };
   const token = signSessionToken(payload);
@@ -408,6 +426,7 @@ helpCenterRouter.post('/auth/login', (req: Request, res: Response) => {
       isAuthenticated: true,
       email: row.email,
       displayName: row.display_name,
+      role: resolvedRole,
     },
     sessionToken: token,
   });

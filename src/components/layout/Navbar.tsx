@@ -10,9 +10,14 @@ import {
   Compass,
   ArrowUpRight,
   LogOut,
+  Globe,
+  Sliders,
+  Check,
 } from 'lucide-react';
 import { AppNotification, HelpCenterSessionInfo, IncidentRecord } from '../../types';
 import { RiskBadge } from '../common/RiskBadge';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { SUPPORTED_LANGUAGES } from '../../i18n/types';
 
 interface SearchableModuleItem {
   id: string;
@@ -20,22 +25,6 @@ interface SearchableModuleItem {
   description: string;
   type: string;
 }
-
-const SEARCHABLE_MODULES: SearchableModuleItem[] = [
-  { id: 'dashboard', name: 'Overview Dashboard', description: 'Threat metrics, recent alerts & cyber health', type: 'Module' },
-  { id: 'scam', name: 'AI Scam Message Detection', description: 'Scan WhatsApp/SMS/email text & QR codes', type: 'Scanner' },
-  { id: 'fraud', name: 'Financial Transaction Fraud', description: 'Upload CSV ledgers, flag anomalies & file cybercrime case reports', type: 'Analytics' },
-  { id: 'url', name: 'URL Safety Scanner', description: 'Check suspicious domains and phishing links', type: 'Scanner' },
-  { id: 'upi', name: 'UPI Payment Safety & Secure Pay', description: 'Verify payee UPI ID, QR scan & payment risk', type: 'Payment' },
-  { id: 'screenshot', name: 'Screenshot & OCR Analysis', description: 'Extract text from screenshots via local OCR', type: 'OCR' },
-  { id: 'copilot', name: 'AI Financial Safety Copilot', description: 'Interactive scam recovery & cyber safety Q&A', type: 'Copilot' },
-  { id: 'incidents', name: 'Incident Center', description: 'Manage case numbers, status & analyst notes', type: 'Cases' },
-  { id: 'simulator', name: 'Awareness Simulator', description: 'Interactive scam response training scenarios', type: 'Training' },
-  { id: 'admin', name: 'Admin Intelligence', description: 'Model precision, recall & benchmarking metrics', type: 'Admin' },
-  { id: 'help', name: 'Help Center & User Support', description: 'Submit complaints, reviews & support tickets', type: 'Support' },
-  { id: 'videos', name: 'Scam Awareness Video Library', description: 'Verified educational videos & quizzes on digital scams', type: 'Library' },
-  { id: 'protection', name: 'Real-Time Protection', description: 'Live SMS, Gmail, WhatsApp, Chrome URL & UPI threat guard', type: 'Shield' },
-];
 
 interface NavbarProps {
   currentModule: string;
@@ -77,6 +66,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   authSession,
   onLogout,
 }) => {
+  const {
+    language,
+    setLanguage,
+    setSettingsOpen,
+    t,
+    localizeIncidentStatus,
+    localizeSource,
+  } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -99,28 +99,115 @@ export const Navbar: React.FC<NavbarProps> = ({
     return label.slice(0, 2).toUpperCase() || 'FS';
   }, [authSession]);
 
-  const moduleTitles: Record<string, string> = {
-    dashboard: 'Threat Intelligence Overview',
-    scam: 'AI Scam Message Detection',
-    fraud: 'Financial Transaction Fraud Detection',
-    url: 'URL Phishing & Domain Safety Scanner',
-    upi: 'UPI Payment Safety & Reverse PIN Assistant',
-    screenshot: 'Screenshot & Visual OCR Phishing Analysis',
-    copilot: 'AI Financial Safety Copilot',
-    incidents: 'Incident Reporting & Case Management',
-    simulator: 'Interactive Scam Awareness Simulator',
-    admin: 'Admin Analytics & Benchmarking Center',
-    help: 'Help Center & Support',
-    videos: 'Scam Awareness Video Library',
-    protection: 'Real-Time Protection Center',
-  };
+  const searchableModules: SearchableModuleItem[] = useMemo(
+    () => [
+      {
+        id: 'dashboard',
+        name: t('nav.mod.dashboard'),
+        description: t('nav.mod.dashboardDesc'),
+        type: L('Module', 'ಮಾಡ್ಯೂಲ್', 'मॉड्यूल'),
+      },
+      {
+        id: 'scam',
+        name: t('nav.mod.scamDetection'),
+        description: t('nav.mod.scamDetectionDesc'),
+        type: L('Scanner', 'ಸ್ಕ್ಯಾನರ್', 'स्कैनर'),
+      },
+      {
+        id: 'fraud',
+        name: t('nav.mod.financialFraud'),
+        description: t('nav.mod.financialFraudDesc'),
+        type: L('Analytics', 'ವಿಶ್ಲೇಷಣೆ', 'विश्लेषण'),
+      },
+      {
+        id: 'url',
+        name: t('nav.mod.urlScanner'),
+        description: t('nav.mod.urlScannerDesc'),
+        type: L('Scanner', 'ಸ್ಕ್ಯಾನರ್', 'स्कैनर'),
+      },
+      {
+        id: 'upi',
+        name: t('nav.mod.upiSafety'),
+        description: t('nav.mod.upiSafetyDesc'),
+        type: L('Payment', 'ಪಾವತಿ', 'भुगतान'),
+      },
+      {
+        id: 'screenshot',
+        name: t('nav.mod.screenshotAnalysis'),
+        description: t('nav.mod.screenshotAnalysisDesc'),
+        type: 'OCR',
+      },
+      {
+        id: 'copilot',
+        name: t('nav.mod.safetyCopilot'),
+        description: t('nav.mod.safetyCopilotDesc'),
+        type: L('Copilot', 'ಕೋಪೈಲಟ್', 'कोपायलट'),
+      },
+      {
+        id: 'incidents',
+        name: t('nav.mod.incidentCenter'),
+        description: t('nav.mod.incidentCenterDesc'),
+        type: L('Cases', 'ಪ್ರಕರಣಗಳು', 'मामले'),
+      },
+      {
+        id: 'simulator',
+        name: t('nav.mod.simulator'),
+        description: t('nav.mod.simulatorDesc'),
+        type: L('Training', 'ತರಬೇತಿ', 'प्रशिक्षण'),
+      },
+      {
+        id: 'admin',
+        name: t('nav.mod.adminIntelligence'),
+        description: t('nav.mod.adminIntelligenceDesc'),
+        type: L('Admin', 'ನಿರ್ವಾಹಕ', 'प्रशासन'),
+      },
+      {
+        id: 'help',
+        name: t('nav.mod.helpCenter'),
+        description: t('nav.mod.helpCenterDesc'),
+        type: L('Support', 'ಬೆಂಬಲ', 'सहायता'),
+      },
+      {
+        id: 'videos',
+        name: t('nav.mod.videoLibrary'),
+        description: t('nav.mod.videoLibraryDesc'),
+        type: L('Library', 'ಲೈಬ್ರರಿ', 'लाइब्रेरी'),
+      },
+      {
+        id: 'protection',
+        name: t('nav.mod.realtimeProtection'),
+        description: t('nav.mod.realtimeProtectionDesc'),
+        type: L('Shield', 'ರಕ್ಷಣೆ', 'सुरक्षा'),
+      },
+    ],
+    [language, t]
+  );
+
+  const moduleTitles: Record<string, string> = useMemo(
+    () => ({
+      dashboard: t('nav.mod.dashboard'),
+      scam: t('nav.mod.scamDetection'),
+      fraud: t('nav.mod.financialFraud'),
+      url: t('nav.mod.urlScanner'),
+      upi: t('nav.mod.upiSafety'),
+      screenshot: t('nav.mod.screenshotAnalysis'),
+      copilot: t('nav.mod.safetyCopilot'),
+      incidents: t('nav.mod.incidentCenter'),
+      simulator: t('nav.mod.simulator'),
+      admin: t('nav.mod.adminIntelligence'),
+      help: t('nav.mod.helpCenter'),
+      videos: t('nav.mod.videoLibrary'),
+      protection: t('nav.mod.realtimeProtection'),
+    }),
+    [t]
+  );
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) {
       return {
         incidents,
-        modules: SEARCHABLE_MODULES,
+        modules: searchableModules,
       };
     }
     return {
@@ -132,14 +219,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           inc.summary.toLowerCase().includes(q) ||
           inc.riskLevel.toLowerCase().includes(q)
       ),
-      modules: SEARCHABLE_MODULES.filter(
+      modules: searchableModules.filter(
         (mod) =>
           mod.name.toLowerCase().includes(q) ||
           mod.description.toLowerCase().includes(q) ||
           mod.type.toLowerCase().includes(q)
       ),
     };
-  }, [searchQuery, incidents]);
+  }, [searchQuery, incidents, searchableModules]);
 
   const visibleIncidents = useMemo(
     () => searchResults.incidents.slice(0, searchQuery.trim() ? 6 : 4),
@@ -260,8 +347,16 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-1 text-[11px] font-mono text-slate-400">
           <span>
             {hasQuery
-              ? `${searchResults.incidents.length} incident${searchResults.incidents.length === 1 ? '' : 's'} · ${searchResults.modules.length} module${searchResults.modules.length === 1 ? '' : 's'}`
-              : 'Quick Search · Incident Records & Modules'}
+              ? L(
+                  `${searchResults.incidents.length} incidents · ${searchResults.modules.length} modules`,
+                  `${searchResults.incidents.length} ಪ್ರಕರಣಗಳು · ${searchResults.modules.length} ಮಾಡ್ಯೂಲ್‌ಗಳು`,
+                  `${searchResults.incidents.length} मामले · ${searchResults.modules.length} मॉड्यूल`
+                )
+              : L(
+                  'Quick Search · Incident Records & Modules',
+                  'ತ್ವರಿತ ಹುಡುಕಾಟ · ಪ್ರಕರಣ ದಾಖಲೆಗಳು ಮತ್ತು ಮಾಡ್ಯೂಲ್‌ಗಳು',
+                  'त्वरित खोज · घटना रिकॉर्ड और मॉड्यूल'
+                )}
           </span>
           {hasQuery && (
             <button
@@ -269,7 +364,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => setSearchQuery('')}
               className="text-cyan-400 hover:text-cyan-300 cursor-pointer"
             >
-              Clear
+              {t('common.clear')}
             </button>
           )}
         </div>
@@ -277,10 +372,18 @@ export const Navbar: React.FC<NavbarProps> = ({
         {totalCount === 0 ? (
           <div className="py-8 px-4 text-center space-y-1.5">
             <div className="text-sm font-semibold text-slate-200">
-              No matching incidents or modules
+              {L(
+                'No matching incidents or modules',
+                'ಹೊಂದಾಣಿಕೆಯ ಪ್ರಕರಣಗಳು ಅಥವಾ ಮಾಡ್ಯೂಲ್‌ಗಳು ಕಂಡುಬಂದಿಲ್ಲ',
+                'कोई मेल खाने वाले मामले या मॉड्यूल नहीं मिले'
+              )}
             </div>
             <p className="text-xs text-slate-400">
-              Try searching by case number (e.g. CASE-2026), scam topic (UPI, KYC, Video), or module name.
+              {L(
+                'Try searching by case number (e.g. CASE-2026), scam topic (UPI, KYC, Video), or module name.',
+                'ಪ್ರಕರಣ ಸಂಖ್ಯೆ (ಉದಾ. CASE-2026), ಸ್ಕ್ಯಾಮ್ ವಿಷಯ (UPI, KYC, ವೀಡಿಯೊ) ಅಥವಾ ಮಾಡ್ಯೂಲ್ ಹೆಸರಿನಿಂದ ಹುಡುಕಿ.',
+                'केस नंबर (जैसे CASE-2026), स्कैम विषय (UPI, KYC, वीडियो), या मॉड्यूल नाम से खोजें।'
+              )}
             </p>
           </div>
         ) : (
@@ -290,7 +393,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-rose-300">
                   <span className="inline-flex items-center gap-1.5">
                     <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
-                    <span>Incident Records</span>
+                    <span>{L('Incident Records', 'ಪ್ರಕರಣ ದಾಖಲೆಗಳು', 'घटना रिकॉर्ड')}</span>
                   </span>
                   <span className="text-slate-400">{searchResults.incidents.length}</span>
                 </div>
@@ -318,10 +421,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                             {inc.caseNumber}
                           </span>
                           <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-300 border border-slate-700">
-                            {inc.source}
+                            {localizeSource(inc.source)}
                           </span>
                           <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 border border-slate-800">
-                            {inc.status}
+                            {localizeIncidentStatus(inc.status)}
                           </span>
                         </div>
                         <div className="text-xs font-bold text-white truncate">
@@ -346,7 +449,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-300">
                   <span className="inline-flex items-center gap-1.5">
                     <Compass className="h-3.5 w-3.5 text-cyan-400" />
-                    <span>Modules &amp; Tools</span>
+                    <span>{L('Modules & Tools', 'ಮಾಡ್ಯೂಲ್‌ಗಳು ಮತ್ತು ಸಾಧನಗಳು', 'मॉड्यूल और उपकरण')}</span>
                   </span>
                   <span className="text-slate-400">{searchResults.modules.length}</span>
                 </div>
@@ -396,7 +499,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         <button
           type="button"
           onClick={onToggleSidebar}
-          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-label={
+            mobileMenuOpen
+              ? L('Close navigation menu', 'ನ್ಯಾವಿಗೇಷನ್ ಮೆನು ಮುಚ್ಚಿ', 'नेविगेशन मेनू बंद करें')
+              : L('Open navigation menu', 'ನ್ಯಾವಿಗೇಷನ್ ಮೆನು ತೆರೆಯಿರಿ', 'नेविगेशन मेनू खोलें')
+          }
           aria-expanded={mobileMenuOpen}
           className="flex h-9 w-9 min-[360px]:h-10 min-[360px]:w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800/80 bg-[#0c1427]/80 text-slate-300 hover:bg-slate-800 hover:text-white transition-colors md:hidden cursor-pointer"
         >
@@ -422,7 +529,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span className="hidden lg:inline font-bold text-base xl:text-lg text-cyan-400 shrink-0">FinShield AI</span>
           <span className="hidden lg:inline shrink-0">/</span>
           <span className="font-bold text-sm lg:text-base text-slate-100 truncate">
-            {moduleTitles[currentModule] || 'Cybersecurity Workspace'}
+            {moduleTitles[currentModule] || L('Cybersecurity Workspace', 'ಸೈಬರ್ ಭದ್ರತಾ ಕಾರ್ಯಕ್ಷೇತ್ರ', 'साइबर सुरक्षा कार्यक्षेत्र')}
           </span>
         </div>
       </div>
@@ -437,7 +544,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             setShowProfileMenu(false);
             setShowSearchModal(true);
           }}
-          aria-label="Search incidents, help articles, and modules"
+          aria-label={t('nav.searchPlaceholder')}
           className="flex h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 items-center justify-center rounded-lg border border-slate-800 bg-[#0c1427] text-cyan-400 hover:border-cyan-500/50 hover:text-white transition-all md:hidden cursor-pointer"
         >
           <Search className="h-4 w-4" />
@@ -451,7 +558,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               ref={desktopSearchInputRef}
               type="text"
               role="combobox"
-              aria-label="Global search across incident records and modules"
+              aria-label={t('nav.searchPlaceholder')}
               aria-expanded={desktopDropdownOpen}
               aria-controls="navbar-global-search-listbox"
               aria-autocomplete="list"
@@ -466,7 +573,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setDesktopDropdownOpen(true);
               }}
               onKeyDown={handleSearchKeyDown}
-              placeholder="Search incidents, modules..."
+              placeholder={t('nav.searchPlaceholder')}
               className="w-full min-w-0 bg-transparent text-xs lg:text-sm text-white placeholder-slate-400 focus:outline-none"
             />
             {searchQuery ? (
@@ -476,7 +583,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setSearchQuery('');
                   desktopSearchInputRef.current?.focus();
                 }}
-                aria-label="Clear global search"
+                aria-label={t('common.clear')}
                 className="text-slate-400 hover:text-white shrink-0 cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
@@ -503,11 +610,10 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div
           title={
             aiStatus.aiAvailable
-              ? `Connected to ${aiStatus.model}`
+              ? L(`Connected to ${aiStatus.model}`, `${aiStatus.model} ಗೆ ಸಂಪರ್ಕಿಸಲಾಗಿದೆ`, `${aiStatus.model} से जुड़ा है`)
               : aiStatus.ruleBasedReady !== false
-                ? aiStatus.reason ||
-                  'Standalone Rule-Based Engines + Local Tesseract OCR active (no paid AI required; optionally configure free GROQ_API_KEY)'
-                : aiStatus.reason || 'FinShield backend initializing'
+                ? aiStatus.reason || t('nav.aiRulesActive')
+                : aiStatus.reason || L('FinShield backend initializing', 'FinShield ಬ್ಯಾಕೆಂಡ್ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ', 'FinShield बैकएंड प्रारंभ हो रहा है')
           }
           className={`hidden xl:flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs sm:text-sm shadow-sm font-semibold ${
             aiStatus.aiAvailable
@@ -530,8 +636,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             {aiStatus.aiAvailable
               ? aiStatus.model
               : aiStatus.ruleBasedReady !== false
-                ? 'Rule-Based + OCR'
-                : 'Backend Offline'}
+                ? L('Rule-Based + OCR', 'ನಿಯಮ-ಆಧಾರಿತ + OCR', 'नियम-आधारित + OCR')
+                : L('Backend Offline', 'ಬ್ಯಾಕೆಂಡ್ ಆಫ್‌ಲೈನ್', 'बैकएंड ऑफ़लाइन')}
           </span>
         </div>
 
@@ -544,7 +650,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               setShowProfileMenu(false);
               setDesktopDropdownOpen(false);
             }}
-            aria-label="Toggle notifications"
+            aria-label={t('nav.notifications')}
             className="relative flex h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
           >
             <Bell className="h-5 w-5" />
@@ -561,10 +667,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="fixed left-2.5 right-2.5 top-[3.75rem] max-h-[calc(100dvh-4.5rem)] overflow-y-auto sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 sm:max-h-[80dvh] rounded-xl border border-slate-800 bg-[#0c1427] shadow-2xl p-4 backdrop-blur-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm text-white">Security Alerts</span>
+                  <span className="font-semibold text-sm text-white">{t('nav.notifications')}</span>
                   {unreadCount > 0 && (
                     <span className="rounded-full bg-rose-500/20 text-rose-400 text-[10px] px-2 py-0.5 font-bold">
-                      {unreadCount} new
+                      {unreadCount} {L('new', 'ಹೊಸ', 'नए')}
                     </span>
                   )}
                 </div>
@@ -573,15 +679,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onMarkNotificationsRead();
                     setShowNotifications(false);
                   }}
-                  className="text-xs text-cyan-400 hover:text-cyan-300"
+                  className="text-xs text-cyan-400 hover:text-cyan-300 cursor-pointer"
                 >
-                  Mark all read
+                  {t('nav.clearNotifications')}
                 </button>
               </div>
 
               <div className="mt-2 max-h-80 overflow-y-auto space-y-2">
                 {notifications.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-slate-500">No active alerts. System healthy.</div>
+                  <div className="py-6 text-center text-xs text-slate-500">{t('nav.noNotifications')}</div>
                 ) : (
                   notifications.map((n) => (
                     <div
@@ -610,7 +716,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
 
-        {/* User Account & Logout Menu */}
+        {/* User Profile, Language Selector & Logout Menu */}
         <div className="relative">
           <button
             type="button"
@@ -619,45 +725,90 @@ export const Navbar: React.FC<NavbarProps> = ({
               setShowNotifications(false);
               setDesktopDropdownOpen(false);
             }}
-            aria-label="Open account menu"
+            aria-label={t('nav.profileMenu')}
             className="flex h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 lg:h-auto lg:w-auto items-center justify-center lg:justify-start gap-2 rounded-lg border border-slate-800 bg-[#0c1427] lg:px-2.5 lg:py-1.5 text-xs text-slate-300 hover:border-slate-700 hover:text-white transition-all cursor-pointer"
           >
             <div className="h-5 w-5 rounded-full bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
               {userInitials}
             </div>
             <span className="hidden lg:inline font-medium text-[11px] max-w-[120px] truncate">
-              {authSession?.displayName || authSession?.email || 'Account'}
+              {authSession?.displayName || authSession?.email || t('nav.profileMenu')}
             </span>
           </button>
 
           {showProfileMenu && (
-            <div className="fixed left-2.5 right-2.5 top-[3.75rem] max-h-[calc(100dvh-4.5rem)] overflow-y-auto sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-68 sm:max-h-[80dvh] rounded-xl border border-slate-800 bg-[#0c1427] shadow-2xl p-3.5 backdrop-blur-2xl z-50 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+            <div className="fixed left-2.5 right-2.5 top-[3.75rem] max-h-[calc(100dvh-4.5rem)] overflow-y-auto sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-72 sm:max-h-[82dvh] rounded-xl border border-slate-800 bg-[#0c1427] shadow-2xl p-3.5 backdrop-blur-2xl z-50 space-y-3 animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center gap-3 pb-2 border-b border-slate-800 min-w-0">
                 <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center font-bold text-white text-xs shrink-0">
                   {userInitials}
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-white truncate">
-                    {authSession?.displayName || 'FinShield Analyst'}
+                    {authSession?.displayName || L('FinShield User', 'FinShield ಬಳಕೆದಾರರು', 'FinShield उपयोगकर्ता')}
                   </div>
                   <div className="text-[10px] text-cyan-400 font-mono truncate">
-                    {authSession?.email || 'Authenticated Session'}
+                    {authSession?.email || L('Authenticated Session', 'ದೃಢೀಕೃತ ಸೆಶನ್', 'सत्यापित सत्र')}
                   </div>
+                </div>
+              </div>
+
+              {/* User Profile Language Selection */}
+              <div className="space-y-1.5 border-b border-slate-800 pb-2.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <Globe className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>{t('lang.selectTitle')}</span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {SUPPORTED_LANGUAGES.map((opt) => {
+                    const active = language === opt.code;
+                    return (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        onClick={() => setLanguage(opt.code)}
+                        className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
+                            : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span aria-hidden="true">{opt.flag}</span>
+                          <span>{opt.nativeName}</span>
+                        </span>
+                        {active && <Check className="h-3.5 w-3.5 text-cyan-400" />}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div className="space-y-1 text-[11px] text-slate-400 font-mono">
                 <div className="flex justify-between">
-                  <span>Session:</span>
-                  <span className="text-emerald-300">Authenticated</span>
+                  <span>{L('Session:', 'ಸೆಶನ್:', 'सत्र:')}</span>
+                  <span className="text-emerald-300">{L('Authenticated', 'ದೃಢೀಕೃತ', 'सत्यापित')}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Defense Engine:</span>
-                  <span className="text-cyan-300 text-right">{aiStatus.model || 'Rule-Based + Local OCR'}</span>
+                  <span>{L('Defense Engine:', 'ರಕ್ಷಣಾ ಎಂಜಿನ್:', 'सुरक्षा इंजन:')}</span>
+                  <span className="text-cyan-300 text-right">
+                    {aiStatus.model || L('Rule-Based + OCR', 'ನಿಯಮ-ಆಧಾರಿತ + OCR', 'नियम-आधारित + OCR')}
+                  </span>
                 </div>
               </div>
 
               <div className="pt-2 border-t border-slate-800 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    setSettingsOpen(true);
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-500/50 hover:text-white transition-colors cursor-pointer"
+                >
+                  <Sliders className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>{t('lang.applicationSettings')}</span>
+                </button>
+
                 {onLogout && (
                   <button
                     type="button"
@@ -668,7 +819,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/40 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-900/50 transition-colors cursor-pointer"
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    <span>Sign Out / Logout</span>
+                    <span>{t('nav.signOut')}</span>
                   </button>
                 )}
 
@@ -680,7 +831,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }}
                   className="w-full rounded-lg bg-rose-950/40 border border-rose-800/40 py-1.5 text-[11px] font-medium text-rose-300 hover:bg-rose-900/40 transition-colors cursor-pointer text-center"
                 >
-                  Reset Demo Local Storage
+                  {L(
+                    'Reset Demo Local Storage',
+                    'ಸ್ಥಳೀಯ ಡೆಮೊ ಸಂಗ್ರಹ ಮರುಹೊಂದಿಸಿ',
+                    'डेमो लोकल स्टोरेज रीसेट करें'
+                  )}
                 </button>
               </div>
             </div>
@@ -691,12 +846,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onLogout}
-            aria-label="Sign out of FinShield AI"
-            title="Logout"
+            aria-label={t('nav.signOut')}
+            title={t('nav.signOut')}
             className="hidden sm:flex h-9 items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0c1427] px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:border-rose-500/40 hover:text-rose-200 transition-colors cursor-pointer shrink-0"
           >
             <LogOut className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Logout</span>
+            <span className="hidden lg:inline">{t('nav.signOut')}</span>
           </button>
         )}
 
@@ -707,8 +862,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           className="flex h-8 min-[360px]:h-9 sm:h-auto items-center gap-1 sm:gap-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 px-2 min-[360px]:px-2.5 lg:px-3.5 py-1.5 text-[11px] min-[360px]:text-xs font-semibold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 transition-all cursor-pointer shrink-0"
         >
           <Shield className="h-3.5 w-3.5 shrink-0 hidden min-[360px]:inline" />
-          <span className="lg:hidden">Scan</span>
-          <span className="hidden lg:inline">Quick Scan</span>
+          <span className="lg:hidden">{L('Scan', 'ಸ್ಕ್ಯಾನ್', 'स्कैन')}</span>
+          <span className="hidden lg:inline">{t('nav.quickScan')}</span>
         </button>
       </div>
 
@@ -725,15 +880,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={handleSearchKeyDown}
-                aria-label="Search incidents and modules"
-                placeholder="Search incidents, modules..."
+                aria-label={t('nav.searchPlaceholder')}
+                placeholder={t('nav.searchPlaceholder')}
                 className="w-full min-w-0 bg-transparent text-base sm:text-sm text-white placeholder-slate-400 focus:outline-none"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  aria-label="Clear search query"
+                  aria-label={t('common.clear')}
                   className="text-slate-400 hover:text-white p-1 shrink-0 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
@@ -742,7 +897,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => setShowSearchModal(false)}
-                aria-label="Close search"
+                aria-label={t('common.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:text-white shrink-0 cursor-pointer"
               >
                 <X className="h-4 w-4" />

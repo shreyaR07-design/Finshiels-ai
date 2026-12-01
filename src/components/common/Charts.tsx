@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { RiskLevel } from '../../types';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 // 1. Area Trend Chart
 interface TrendPoint {
@@ -12,10 +13,13 @@ export const AreaTrendChart: React.FC<{ data: TrendPoint[]; height?: number }> =
   data,
   height = 200,
 }) => {
+  const { language, t } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
   if (!data || data.length === 0) {
-    return <div className="h-48 flex items-center justify-center text-slate-500 text-sm">No trend data available</div>;
+    return <div className="h-48 flex items-center justify-center text-slate-500 text-sm">{t('charts.noHistory')}</div>;
   }
 
   const width = 600;
@@ -166,12 +170,12 @@ export const AreaTrendChart: React.FC<{ data: TrendPoint[]; height?: number }> =
           <div className="font-semibold text-slate-200">{data[hoverIndex].date}</div>
           <div className="flex items-center gap-2 mt-1">
             <span className="h-2 w-2 rounded-full bg-cyan-400 shrink-0"></span>
-            <span className="text-slate-400">Total Scanned:</span>
+            <span className="text-slate-400">{t('charts.scansTotal')}:</span>
             <span className="font-mono font-bold text-white">{data[hoverIndex].total}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-rose-400 shrink-0"></span>
-            <span className="text-slate-400">High Risk Flagged:</span>
+            <span className="text-slate-400">{t('charts.highRisk')}:</span>
             <span className="font-mono font-bold text-rose-400">{data[hoverIndex].flagged}</span>
           </div>
         </div>
@@ -185,16 +189,19 @@ export const RiskDonutChart: React.FC<{
   distribution: { Low: number; Medium: number; High: number; Critical: number };
   size?: number;
 }> = ({ distribution, size = 180 }) => {
+  const { language, localizeRisk } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
   const [hoveredSlice, setHoveredSlice] = useState<RiskLevel | null>(null);
 
   const total = distribution.Low + distribution.Medium + distribution.High + distribution.Critical;
   const safeTotal = total === 0 ? 1 : total;
 
   const slices: { level: RiskLevel; count: number; color: string; label: string }[] = [
-    { level: 'Critical', count: distribution.Critical, color: '#a855f7', label: 'Critical Risk' },
-    { level: 'High', count: distribution.High, color: '#f43f5e', label: 'High Risk' },
-    { level: 'Medium', count: distribution.Medium, color: '#f59e0b', label: 'Medium Risk' },
-    { level: 'Low', count: distribution.Low, color: '#10b981', label: 'Low / Safe' },
+    { level: 'Critical', count: distribution.Critical, color: '#a855f7', label: localizeRisk('Critical') },
+    { level: 'High', count: distribution.High, color: '#f43f5e', label: localizeRisk('High') },
+    { level: 'Medium', count: distribution.Medium, color: '#f59e0b', label: localizeRisk('Medium') },
+    { level: 'Low', count: distribution.Low, color: '#10b981', label: localizeRisk('Low') },
   ];
 
   const strokeWidth = 22;
@@ -256,7 +263,7 @@ export const RiskDonutChart: React.FC<{
               : total}
           </span>
           <span className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider">
-            {hoveredSlice || 'Total Evaluated'}
+            {hoveredSlice ? localizeRisk(hoveredSlice) : L('Total Evaluated', 'ಒಟ್ಟು ಮೌಲ್ಯಮಾಪನ', 'कुल मूल्यांकित')}
           </span>
         </div>
       </div>
@@ -282,7 +289,7 @@ export const RiskDonutChart: React.FC<{
                 style={{ backgroundColor: slice.color }}
               ></span>
               <div className="min-w-0">
-                <div className="text-slate-300 font-medium truncate">{slice.level}</div>
+                <div className="text-slate-300 font-medium truncate">{slice.label}</div>
                 <div className="text-slate-400 font-mono text-[11px] truncate">
                   {slice.count} ({pct}%)
                 </div>
@@ -299,8 +306,12 @@ export const RiskDonutChart: React.FC<{
 export const RiskGauge: React.FC<{ score: number; size?: number; label?: string }> = ({
   score,
   size = 160,
-  label = 'Risk Index',
+  label,
 }) => {
+  const { language } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+  const resolvedLabel = label || L('Risk Index', 'ಅಪಾಯ ಸೂಚ್ಯಂಕ', 'जोखिम सूचकांक');
   const normalized = Math.min(Math.max(score, 0), 100);
   const strokeWidth = 14;
   const radius = (size - strokeWidth) / 2;
@@ -314,10 +325,10 @@ export const RiskGauge: React.FC<{ score: number; size?: number; label?: string 
   };
 
   const getStatusText = (s: number) => {
-    if (s >= 75) return 'CRITICAL THREAT';
-    if (s >= 50) return 'HIGH SUSPICION';
-    if (s >= 25) return 'MODERATE CAUTION';
-    return 'NOMINAL SAFE';
+    if (s >= 75) return L('CRITICAL THREAT', 'ಗಂಭೀರ ಅಪಾಯ', 'गंभीर खतरा');
+    if (s >= 50) return L('HIGH SUSPICION', 'ಹೆಚ್ಚಿನ ಅನುಮಾನ', 'उच्च संदेह');
+    if (s >= 25) return L('MODERATE CAUTION', 'ಮಧ್ಯಮ ಎಚ್ಚರಿಕೆ', 'मध्यम सावधानी');
+    return L('NOMINAL SAFE', 'ಸುರಕ್ಷಿತ', 'सुरक्षित');
   };
 
   const strokeDashoffset = arcLength * (1 - normalized / 100);
@@ -365,7 +376,7 @@ export const RiskGauge: React.FC<{ score: number; size?: number; label?: string 
           </span>
         </div>
       </div>
-      <span className="text-xs text-slate-400 mt-2">{label}</span>
+      <span className="text-xs text-slate-400 mt-2">{resolvedLabel}</span>
     </div>
   );
 };

@@ -6,6 +6,10 @@ import {
   CashfreeVerifyOrderResponse,
   CommunityAwarenessReport,
   CsvReportParseResponse,
+  CybersecurityAdminAuthStatus,
+  CybersecurityCaseRecord,
+  CybersecurityCaseStatus,
+  CybersecuritySeverityLevel,
   DirectUpiIntentSession,
   DirectUpiIntentStatus,
   DualCsvCaseDraftSummary,
@@ -37,6 +41,7 @@ import {
   VideoSearchResponse,
   VideoUserProgressRecord,
 } from '../types';
+import { getStoredAppLanguage } from '../i18n/types';
 
 async function parseJsonApiResponse(
   res: Response,
@@ -125,15 +130,18 @@ export async function analyzeScamMessage(
   contextType?: string,
   imageOptions?: { imageBase64?: string; mimeType?: string; qrPayload?: string }
 ): Promise<ScamAnalysisResult> {
+  const lang = getStoredAppLanguage();
   const res = await fetch('/api/gemini/analyze-scam', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-FinShield-Language': lang,
     },
     body: JSON.stringify({
       messageText,
       contextType,
+      language: lang,
       ...(imageOptions?.imageBase64
         ? {
             imageBase64: imageOptions.imageBase64,
@@ -202,13 +210,15 @@ export async function sendCopilotMessage(
   modelName?: string;
   fallbackReason?: string;
 }> {
+  const lang = getStoredAppLanguage();
   const res = await fetch('/api/gemini/copilot-chat', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-FinShield-Language': lang,
     },
-    body: JSON.stringify({ messages, incidentContext }),
+    body: JSON.stringify({ messages, incidentContext, language: lang }),
   });
 
   const data = await parseJsonApiResponse(res, 'AI Safety Copilot');
@@ -246,15 +256,18 @@ export async function analyzeScreenshotImage(
   mimeType: string,
   qrPayload?: string
 ): Promise<ScreenshotAnalysisResult> {
+  const lang = getStoredAppLanguage();
   const res = await fetch('/api/gemini/analyze-screenshot', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-FinShield-Language': lang,
     },
     body: JSON.stringify({
       imageBase64,
       mimeType,
+      language: lang,
       ...(qrPayload ? { qrPayload } : {}),
     }),
   });
@@ -301,13 +314,15 @@ export async function transcribeAudio(
   audioBase64: string,
   mimeType: string
 ): Promise<{ transcript: string; aiPowered: boolean; modelName: string }> {
+  const lang = getStoredAppLanguage();
   const res = await fetch('/api/gemini/transcribe-audio', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-FinShield-Language': lang,
     },
-    body: JSON.stringify({ audioBase64, mimeType }),
+    body: JSON.stringify({ audioBase64, mimeType, language: lang }),
   });
 
   const data = await parseJsonApiResponse(res, 'Audio transcription');
@@ -339,13 +354,15 @@ export async function analyzeUpiPayment(payload: {
     lastReported?: string;
   };
 }): Promise<UpiPaymentRiskAnalysis> {
+  const lang = getStoredAppLanguage();
   const res = await fetch('/api/gemini/analyze-upi-payment', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-FinShield-Language': lang,
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, language: lang }),
   });
 
   const data = await parseJsonApiResponse(res, 'Payment risk analysis');
@@ -1401,3 +1418,188 @@ export async function submitCybercrimeComplaintToPortal(payload: {
   }
   return raw as CybercrimePortalSubmitResponse;
 }
+
+// =============================================================================
+// Cybersecurity Case Management System API (/api/cybersecurity-cases)
+// =============================================================================
+
+export async function submitCybersecurityCase(payload: {
+  reporterName: string;
+  reporterEmail: string;
+  caseTitle: string;
+  incidentType: string;
+  description: string;
+  severityLevel: CybersecuritySeverityLevel;
+  evidenceNotes?: string;
+  evidence?: {
+    name: string;
+    mimeType: string;
+    dataBase64: string;
+  } | null;
+  idempotencyKey?: string;
+}): Promise<{ caseRecord: CybersecurityCaseRecord; deduplicated?: boolean }> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/cybersecurity-cases', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonApiResponse(res, 'Cybersecurity case submission');
+  if (!data?.caseRecord?.id || !data?.caseRecord?.caseId) {
+    throw new Error('Server did not confirm the saved cybersecurity case.');
+  }
+  return {
+    caseRecord: data.caseRecord as CybersecurityCaseRecord,
+    deduplicated: Boolean(data.deduplicated),
+  };
+}
+
+export async function fetchMyCybersecurityCases(): Promise<CybersecurityCaseRecord[]> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/cybersecurity-cases/my', {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'My cybersecurity cases');
+  return Array.isArray(data?.cases) ? (data.cases as CybersecurityCaseRecord[]) : [];
+}
+
+export async function fetchMyCybersecurityCaseDetail(
+  idOrCaseId: string
+): Promise<CybersecurityCaseRecord> {
+  await ensureHelpCenterSession();
+  const res = await fetch(`/api/cybersecurity-cases/my/${encodeURIComponent(idOrCaseId)}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'Cybersecurity case details');
+  if (!data?.caseRecord) {
+    throw new Error('Cybersecurity case record could not be loaded.');
+  }
+  return data.caseRecord as CybersecurityCaseRecord;
+}
+
+export async function fetchCybersecurityAdminAuthStatus(): Promise<CybersecurityAdminAuthStatus> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/cybersecurity-cases/admin/auth-status', {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'Admin access check');
+  return {
+    isAdmin: Boolean(data?.isAdmin),
+    mode: data?.mode === 'env' || data?.mode === 'claimed' ? data.mode : 'unclaimed',
+  };
+}
+
+export async function claimCybersecurityAdminAccess(passcode: string): Promise<{
+  isAdmin: boolean;
+  session: HelpCenterSessionInfo;
+}> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/cybersecurity-cases/admin/claim', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify({ passcode }),
+  });
+  const data = await parseJsonApiResponse(res, 'Claim admin access');
+  if (typeof data?.sessionToken === 'string' && data.sessionToken) {
+    writeStoredSessionToken(data.sessionToken);
+  }
+  return {
+    isAdmin: Boolean(data?.isAdmin),
+    session: data.session as HelpCenterSessionInfo,
+  };
+}
+
+export async function unlockCybersecurityAdminAccess(passcode: string): Promise<{
+  isAdmin: boolean;
+  session: HelpCenterSessionInfo;
+}> {
+  await ensureHelpCenterSession();
+  const res = await fetch('/api/cybersecurity-cases/admin/unlock', {
+    method: 'POST',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(true),
+    body: JSON.stringify({ passcode }),
+  });
+  const data = await parseJsonApiResponse(res, 'Unlock admin dashboard');
+  if (typeof data?.sessionToken === 'string' && data.sessionToken) {
+    writeStoredSessionToken(data.sessionToken);
+  }
+  return {
+    isAdmin: Boolean(data?.isAdmin),
+    session: data.session as HelpCenterSessionInfo,
+  };
+}
+
+export async function fetchAllCybersecurityCasesAdmin(params?: {
+  status?: string;
+  severity?: string;
+  q?: string;
+}): Promise<CybersecurityCaseRecord[]> {
+  await ensureHelpCenterSession();
+  const qs = new URLSearchParams();
+  if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+  if (params?.severity && params.severity !== 'ALL') qs.set('severity', params.severity);
+  if (params?.q?.trim()) qs.set('q', params.q.trim());
+  const query = qs.toString();
+
+  const res = await fetch(`/api/cybersecurity-cases/admin/cases${query ? `?${query}` : ''}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: buildHelpCenterHeaders(false),
+  });
+  const data = await parseJsonApiResponse(res, 'Admin cybersecurity cases');
+  return Array.isArray(data?.cases) ? (data.cases as CybersecurityCaseRecord[]) : [];
+}
+
+export async function fetchCybersecurityCaseAdminDetail(
+  idOrCaseId: string
+): Promise<CybersecurityCaseRecord> {
+  await ensureHelpCenterSession();
+  const res = await fetch(
+    `/api/cybersecurity-cases/admin/cases/${encodeURIComponent(idOrCaseId)}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(false),
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Admin case detail');
+  if (!data?.caseRecord) {
+    throw new Error('Case details could not be loaded.');
+  }
+  return data.caseRecord as CybersecurityCaseRecord;
+}
+
+export async function updateCybersecurityCaseAdmin(
+  idOrCaseId: string,
+  payload: {
+    caseStatus: CybersecurityCaseStatus;
+    assignedOfficer?: string;
+    updateMessage?: string;
+  }
+): Promise<CybersecurityCaseRecord> {
+  await ensureHelpCenterSession();
+  const res = await fetch(
+    `/api/cybersecurity-cases/admin/cases/${encodeURIComponent(idOrCaseId)}`,
+    {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(true),
+      body: JSON.stringify(payload),
+    }
+  );
+  const data = await parseJsonApiResponse(res, 'Update cybersecurity case');
+  if (!data?.caseRecord) {
+    throw new Error('Server did not confirm the updated case.');
+  }
+  return data.caseRecord as CybersecurityCaseRecord;
+}
+

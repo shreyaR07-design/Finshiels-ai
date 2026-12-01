@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -41,9 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finshield.mobile.R
 import com.finshield.mobile.domain.model.RiskClassification
 import com.finshield.mobile.ui.FinShieldViewModel
 import com.finshield.mobile.ui.components.AlertHistoryCard
@@ -110,17 +113,18 @@ fun DashboardScreen(
                         )
                         Column {
                             Text(
-                                text = if (isActive) "FinShield Guard Active" else "FinShield Guard Paused",
+                                text = stringResource(
+                                    if (isActive) R.string.dash_guard_active else R.string.dash_guard_paused
+                                ),
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = if (isActive) {
-                                    "On-device protection ready across granted channels"
-                                } else {
-                                    "Real-time background screening is paused"
-                                },
+                                text = stringResource(
+                                    if (isActive) R.string.dash_guard_active_desc else R.string.dash_guard_paused_desc
+                                ),
                                 color = TextSecondary,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp
                             )
                         }
                     }
@@ -139,7 +143,11 @@ fun DashboardScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isActive) "Pause" else "Resume", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = stringResource(if (isActive) R.string.dash_pause else R.string.dash_resume),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
@@ -151,7 +159,7 @@ fun DashboardScreen(
                 ) {
                     BackendStatusChip(state = backendState)
                     TextButton(onClick = { onNavigate(FinShieldRoute.Settings.route) }) {
-                        Text("Manage Connection", color = ShieldCyan, fontSize = 12.sp)
+                        Text(stringResource(R.string.dash_manage_connection), color = ShieldCyan, fontSize = 12.sp)
                     }
                 }
             }
@@ -164,13 +172,13 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 MetricTile(
-                    label = "Total Scans",
+                    label = stringResource(R.string.dash_metric_total_scans),
                     value = alerts.size.toString(),
                     accent = ShieldCyan,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
-                    label = "High Risk",
+                    label = stringResource(R.string.dash_metric_high_risk),
                     value = highRiskCount.toString(),
                     accent = HighRiskRose,
                     modifier = Modifier.weight(1f)
@@ -184,13 +192,13 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 MetricTile(
-                    label = "Permissions",
+                    label = stringResource(R.string.dash_metric_permissions),
                     value = "$grantedPermissionsCount / 4",
                     accent = ShieldBlue,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
-                    label = "Unread Alerts",
+                    label = stringResource(R.string.dash_metric_unread_alerts),
                     value = unreadCount.toString(),
                     accent = SuspiciousAmber,
                     modifier = Modifier.weight(1f)
@@ -201,11 +209,10 @@ fun DashboardScreen(
         // Security Modules Quick Access
         item {
             Text(
-                text = "SECURITY TOOLS",
+                text = stringResource(R.string.dash_security_tools),
                 color = ShieldBlue,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp
+                fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -215,16 +222,22 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     QuickToolTile(
-                        title = "SMS Fraud Check",
-                        subtitle = if (perms.smsReceiveGranted && prefs.smsAutoMonitorEnabled) "Live Guard Ready" else "Manual + Opt-In",
+                        title = stringResource(R.string.dash_tool_sms_title),
+                        subtitle = stringResource(
+                            if (perms.smsReceiveGranted && prefs.smsAutoMonitorEnabled) {
+                                R.string.dash_tool_sms_live
+                            } else {
+                                R.string.dash_tool_sms_manual
+                            }
+                        ),
                         icon = Icons.Default.Sms,
                         accent = ShieldCyan,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigate(FinShieldRoute.SmsFraud.route) }
                     )
                     QuickToolTile(
-                        title = "Link Scanner",
-                        subtitle = "Phishing & APK check",
+                        title = stringResource(R.string.dash_tool_links_title),
+                        subtitle = stringResource(R.string.dash_tool_links_sub),
                         icon = Icons.Default.Link,
                         accent = ShieldBlue,
                         modifier = Modifier.weight(1f),
@@ -237,22 +250,31 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     QuickToolTile(
-                        title = "Camera QR Scan",
-                        subtitle = "Verify UPI & web QR",
+                        title = stringResource(R.string.dash_tool_qr_title),
+                        subtitle = stringResource(R.string.dash_tool_qr_sub),
                         icon = Icons.Default.QrCodeScanner,
                         accent = SafeEmerald,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigate(FinShieldRoute.QrScanner.route) }
                     )
                     QuickToolTile(
-                        title = "UPI Safety Check",
-                        subtitle = "VPA & collect trap check",
+                        title = stringResource(R.string.dash_tool_upi_title),
+                        subtitle = stringResource(R.string.dash_tool_upi_sub),
                         icon = Icons.Default.AccountBalanceWallet,
                         accent = SuspiciousAmber,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigate(FinShieldRoute.UpiSafety.route) }
                     )
                 }
+
+                QuickToolTile(
+                    title = stringResource(R.string.dash_tool_videos_title),
+                    subtitle = stringResource(R.string.dash_tool_videos_sub),
+                    icon = Icons.Default.PlayCircle,
+                    accent = ShieldCyan,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onNavigate(FinShieldRoute.VideoLibrary.route) }
+                )
             }
         }
 
@@ -265,27 +287,41 @@ fun DashboardScreen(
                 ) {
                     Icon(Icons.Default.Security, contentDescription = null, tint = ShieldCyan)
                     Text(
-                        text = "Channel Permission Readiness",
+                        text = stringResource(R.string.dash_readiness_title),
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "• SMS Auto-Monitor: ${if (perms.smsReceiveGranted && prefs.smsAutoMonitorEnabled) "Active (RECEIVE_SMS granted)" else "Inactive — grant permission & enable in Settings"}",
+                    text = stringResource(
+                        if (perms.smsReceiveGranted && prefs.smsAutoMonitorEnabled) {
+                            R.string.dash_readiness_sms_active
+                        } else {
+                            R.string.dash_readiness_sms_inactive
+                        }
+                    ),
                     color = TextSecondary,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "• WhatsApp / UPI Alerts: ${if (perms.notificationListenerEnabled) "Notification previews enabled (does not access private chats)" else "Not Enabled — requires Notification Access consent"}",
+                    text = stringResource(
+                        if (perms.notificationListenerEnabled) {
+                            R.string.dash_readiness_notif_active
+                        } else {
+                            R.string.dash_readiness_notif_inactive
+                        }
+                    ),
                     color = TextSecondary,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 TextButton(onClick = { onNavigate(FinShieldRoute.Settings.route) }) {
                     Icon(Icons.Default.Settings, contentDescription = null, tint = ShieldCyan, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Configure Permissions & Backend Sync", color = ShieldCyan, fontSize = 12.sp)
+                    Text(stringResource(R.string.dash_configure_sync), color = ShieldCyan, fontSize = 12.sp)
                 }
             }
         }
@@ -298,15 +334,14 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "RECENT ALERTS",
+                    text = stringResource(R.string.dash_recent_alerts),
                     color = ShieldBlue,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
+                    fontWeight = FontWeight.Bold
                 )
                 if (alerts.isNotEmpty()) {
                     TextButton(onClick = { onNavigate(FinShieldRoute.AlertHistory.route) }) {
-                        Text("View All (${alerts.size})", color = ShieldCyan, fontSize = 12.sp)
+                        Text(stringResource(R.string.dash_view_all, alerts.size), color = ShieldCyan, fontSize = 12.sp)
                     }
                 }
             }
@@ -316,16 +351,18 @@ fun DashboardScreen(
             item {
                 SecurityCard {
                     Text(
-                        text = "No alerts recorded yet",
+                        text = stringResource(R.string.dash_empty_alerts_title),
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Run an SMS check, URL scan, QR scan, or UPI verification to view security assessments here.",
+                        text = stringResource(R.string.dash_empty_alerts_desc),
                         color = TextSecondary,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
                     )
                 }
             }
@@ -358,9 +395,9 @@ private fun QuickToolTile(
         Column(modifier = Modifier.padding(14.dp)) {
             Icon(imageVector = icon, contentDescription = title, tint = accent, modifier = Modifier.size(24.dp))
             Spacer(modifier = Modifier.height(10.dp))
-            Text(text = title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(text = title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 20.sp)
             Spacer(modifier = Modifier.height(2.dp))
-            Text(text = subtitle, color = TextSecondary, fontSize = 11.sp)
+            Text(text = subtitle, color = TextSecondary, fontSize = 11.sp, lineHeight = 16.sp)
         }
     }
 }

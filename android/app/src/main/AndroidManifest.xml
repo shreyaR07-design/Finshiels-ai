@@ -16,11 +16,21 @@
     <!-- Instant fraud warning notifications on Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Android 11+ visibility for opening YouTube awareness videos via ACTION_VIEW -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <package android:name="com.google.android.youtube" />
+    </queries>
+
     <application
         android:name=".FinShieldApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@null"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.FinShieldMobile"
         android:usesCleartextTraffic="false">

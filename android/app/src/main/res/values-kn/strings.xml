@@ -1,0 +1,330 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FinShield ಮೊಬೈಲ್</string>
+    <string name="brand_title">FinShield</string>
+    <string name="notification_listener_label">FinShield ಅಧಿಸೂಚನೆ ವಂಚನೆ ರಕ್ಷಕ</string>
+
+    <!-- Navigation & Routes -->
+    <string name="nav_home">ಮುಖಪುಟ</string>
+    <string name="nav_sms">SMS</string>
+    <string name="nav_links">ಲಿಂಕ್‌ಗಳು</string>
+    <string name="nav_qr">QR ಸ್ಕ್ಯಾನ್</string>
+    <string name="nav_upi">UPI</string>
+    <string name="nav_videos">ವೀಡಿಯೊಗಳು</string>
+    <string name="nav_alerts">ಎಚ್ಚರಿಕೆಗಳು</string>
+    <string name="nav_settings">ಸೆಟ್ಟಿಂಗ್‌ಗಳು</string>
+    <string name="cd_alert_history">ಎಚ್ಚರಿಕೆ ಇತಿಹಾಸ</string>
+    <string name="cd_user_profile">ಬಳಕೆದಾರರ ಪ್ರೊಫೈಲ್ ಮತ್ತು ಭಾಷೆ</string>
+
+    <!-- Multilingual & Language Selection -->
+    <string name="lang_english_label">English 🇬🇧</string>
+    <string name="lang_kannada_label">ಕನ್ನಡ (Kannada)</string>
+    <string name="lang_hindi_label">हिन्दी (Hindi)</string>
+    <string name="lang_onboarding_title">ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ</string>
+    <string name="lang_onboarding_subtitle">FinShield ಎಚ್ಚರಿಕೆಗಳು, ವಂಚನೆ ಸ್ಕ್ಯಾನರ್‌ಗಳು, ವೀಡಿಯೊ ಜಾಗೃತಿ ಮತ್ತು ಸುರಕ್ಷತಾ ಮಾರ್ಗದರ್ಶನಕ್ಕಾಗಿ ನಿಮ್ಮ ಆದ್ಯತೆಯ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ. ನೀವು ಇದನ್ನು ಸೆಟ್ಟಿಂಗ್‌ಗಳು ಅಥವಾ ಪ್ರೊಫೈಲ್‌ನಲ್ಲಿ ಯಾವಾಗ ಬೇಕಾದರೂ ಬದಲಾಯಿಸಬಹುದು.</string>
+    <string name="lang_onboarding_continue">ಮುಂದುವರಿಸಿ</string>
+    <string name="lang_section_title">ಭಾಷಾ ಆಯ್ಕೆ</string>
+    <string name="lang_card_title">ಆ್ಯಪ್ ಭಾಷೆ</string>
+    <string name="lang_card_subtitle">ಇಡೀ ಅಪ್ಲಿಕೇಶನ್‌ನಲ್ಲಿ English, ಕನ್ನಡ ಮತ್ತು हिन्दी ನಡುವೆ ತಕ್ಷಣ ಬದಲಾಯಿಸಿ.</string>
+    <string name="lang_current_badge">ಸಕ್ರಿಯ: %1$s</string>
+
+    <!-- User Profile -->
+    <string name="profile_section_title">ಬಳಕೆದಾರರ ಪ್ರೊಫೈಲ್</string>
+    <string name="profile_title">ಬಳಕೆದಾರರ ಪ್ರೊಫೈಲ್ ಮತ್ತು ಆದ್ಯತೆಗಳು</string>
+    <string name="profile_subtitle">ವಂಚನೆ ಎಚ್ಚರಿಕೆಗಳು ಮತ್ತು ಆದ್ಯತೆಯ ಭಾಷಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳಿಗಾಗಿ ನಿಮ್ಮ ಗುರುತಿನ ವಿವರಗಳನ್ನು ನಿರ್ವಹಿಸಿ.</string>
+    <string name="profile_name_label">ಪೂರ್ಣ ಹೆಸರು</string>
+    <string name="profile_email_label">ಇಮೇಲ್ ವಿಳಾಸ</string>
+    <string name="profile_phone_label">ಮೊಬೈಲ್ ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ)</string>
+    <string name="profile_save_button">ಪ್ರೊಫೈಲ್ ಉಳಿಸಿ</string>
+    <string name="profile_saved_msg">ಪ್ರೊಫೈಲ್ ಆದ್ಯತೆಗಳನ್ನು ಸ್ಥಳೀಯವಾಗಿ ಉಳಿಸಲಾಗಿದೆ.</string>
+    <string name="profile_guest_name">FinShield ಸುರಕ್ಷಿತ ಬಳಕೆದಾರ</string>
+    <string name="profile_close">ಮುಚ್ಚಿ</string>
+
+    <!-- Case Reporting Phrases -->
+    <string name="action_submit_case">ದೂರು ಸಲ್ಲಿಸಿ</string>
+    <string name="msg_case_submitted_success">ನಿಮ್ಮ ದೂರು ಯಶಸ್ವಿಯಾಗಿ ಸಲ್ಲಿಸಲಾಗಿದೆ.</string>
+
+    <!-- Risk & Channel Enums -->
+    <string name="risk_safe">ಸುರಕ್ಷಿತ</string>
+    <string name="risk_suspicious">ಸಂಶಯಾಸ್ಪದ</string>
+    <string name="risk_high_risk">ಹೆಚ್ಚಿನ ಅಪಾಯ</string>
+    <string name="channel_sms">SMS</string>
+    <string name="channel_whatsapp_notification">WhatsApp ಅಧಿಸೂಚನೆ</string>
+    <string name="channel_url">ಸಂಶಯಾಸ್ಪದ ಲಿಂಕ್</string>
+    <string name="channel_qr_code">QR ಸ್ಕ್ಯಾನ್</string>
+    <string name="channel_upi">UPI ಪರಿಶೀಲನೆ</string>
+    <string name="backend_not_connected">ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ</string>
+    <string name="backend_connected">ಸಂಪರ್ಕಗೊಂಡಿದೆ</string>
+    <string name="backend_paused">ತಾತ್ಕಾಲಿಕ ವಿರಾಮ</string>
+    <string name="backend_chip_connected">ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಂಪರ್ಕಗೊಂಡಿದೆ</string>
+    <string name="backend_chip_paused">ಬ್ಯಾಕ್‌ಎಂಡ್ ವಿರಾಮ</string>
+    <string name="backend_chip_not_connected">ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ</string>
+
+    <!-- Common Components -->
+    <string name="threat_indicators_heading">ಬೆದರಿಕೆ ಸೂಚಕಗಳು</string>
+    <string name="recommended_action_heading">ಶಿಫಾರಸು ಮಾಡಲಾದ ಕ್ರಮ</string>
+    <string name="engine_label">ಎಂಜಿನ್: %1$s</string>
+    <string name="action_acknowledge">ದೃಢೀಕರಿಸಿ</string>
+    <string name="permission_granted_label">ಅನುಮತಿಸಲಾಗಿದೆ</string>
+    <string name="action_ok">ಸರಿ</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_name">FinShield ವಂಚನೆ ಎಚ್ಚರಿಕೆಗಳು</string>
+    <string name="notif_channel_description">ಸಂಶಯಾಸ್ಪದ ಮತ್ತು ಹೆಚ್ಚಿನ ಅಪಾಯದ ಸಂದೇಶಗಳು ಅಥವಾ ವಹಿವಾಟುಗಳಿಗೆ ತಕ್ಷಣದ ಭದ್ರತಾ ಎಚ್ಚರಿಕೆಗಳು.</string>
+    <string name="notif_prefix_high_risk">ಹೆಚ್ಚಿನ ಅಪಾಯ</string>
+    <string name="notif_prefix_suspicious">ಸಂಶಯಾಸ್ಪದ</string>
+    <string name="notif_title_format">%1$s · %2$s (%3$d/100)</string>
+    <string name="notif_action_format">%1$s\n\nಶಿಫಾರಸು ಮಾಡಲಾದ ಕ್ರಮ: %2$s</string>
+
+    <!-- Dashboard Screen -->
+    <string name="dash_guard_active">FinShield ರಕ್ಷಣೆ ಸಕ್ರಿಯವಾಗಿದೆ</string>
+    <string name="dash_guard_paused">FinShield ರಕ್ಷಣೆ ವಿರಾಮದಲ್ಲಿದೆ</string>
+    <string name="dash_guard_active_desc">ಅನುಮತಿಸಲಾದ ಚಾನಲ್‌ಗಳಲ್ಲಿ ಸಾಧನ-ಮಟ್ಟದ ರಕ್ಷಣೆ ಸಿದ್ಧವಾಗಿದೆ</string>
+    <string name="dash_guard_paused_desc">ನೈಜ-ಸಮಯದ ಹಿನ್ನೆಲೆ ತಪಾಸಣೆ ತಾತ್ಕಾಲಿಕವಾಗಿ ನಿಂತಿದೆ</string>
+    <string name="dash_pause">ವಿರಾಮ</string>
+    <string name="dash_resume">ಮುಂದುವರಿಸಿ</string>
+    <string name="dash_manage_connection">ಸಂಪರ್ಕ ನಿರ್ವಹಿಸಿ</string>
+    <string name="dash_metric_total_scans">ಒಟ್ಟು ಸ್ಕ್ಯಾನ್‌ಗಳು</string>
+    <string name="dash_metric_high_risk">ಹೆಚ್ಚಿನ ಅಪಾಯ</string>
+    <string name="dash_metric_permissions">ಅನುಮತಿಗಳು</string>
+    <string name="dash_metric_unread_alerts">ಓದದ ಎಚ್ಚರಿಕೆಗಳು</string>
+    <string name="dash_security_tools">ಭದ್ರತಾ ಸಾಧನಗಳು</string>
+    <string name="dash_tool_sms_title">SMS ವಂಚನೆ ಪರಿಶೀಲನೆ</string>
+    <string name="dash_tool_sms_live">ಲೈವ್ ರಕ್ಷಣೆ ಸಿದ್ಧ</string>
+    <string name="dash_tool_sms_manual">ಹಸ್ತಚಾಲಿತ + ಆಯ್ಕೆ</string>
+    <string name="dash_tool_links_title">ಲಿಂಕ್ ಸ್ಕ್ಯಾನರ್</string>
+    <string name="dash_tool_links_sub">ಫಿಶಿಂಗ್ ಮತ್ತು APK ಪರಿಶೀಲನೆ</string>
+    <string name="dash_tool_qr_title">ಕ್ಯಾಮೆರಾ QR ಸ್ಕ್ಯಾನ್</string>
+    <string name="dash_tool_qr_sub">UPI ಮತ್ತು ವೆಬ್ QR ಪರಿಶೀಲಿಸಿ</string>
+    <string name="dash_tool_upi_title">UPI ಸುರಕ್ಷತಾ ಪರಿಶೀಲನೆ</string>
+    <string name="dash_tool_upi_sub">VPA ಮತ್ತು ಕಲೆಕ್ಟ್ ಬಲೆ ಪರಿಶೀಲನೆ</string>
+    <string name="dash_tool_videos_title">ವಂಚನೆ ಜಾಗೃತಿ ವೀಡಿಯೊ ಗ್ರಂಥಾಲಯ</string>
+    <string name="dash_tool_videos_sub">10 ವಂಚನೆ ವರ್ಗಗಳಲ್ಲಿ ಅಧಿಕೃತ CyberDost I4C ಮತ್ತು NPCI ಜಾಗೃತಿ ವೀಡಿಯೊಗಳು</string>
+    <string name="dash_readiness_title">ಚಾನಲ್ ಅನುಮತಿ ಸಿದ್ಧತೆ</string>
+    <string name="dash_readiness_sms_active">• SMS ಸ್ವಯಂ-ನಿಗಾ: ಸಕ್ರಿಯವಾಗಿದೆ (RECEIVE_SMS ಅನುಮತಿ ನೀಡಲಾಗಿದೆ)</string>
+    <string name="dash_readiness_sms_inactive">• SMS ಸ್ವಯಂ-ನಿಗಾ: ನಿಷ್ಕ್ರಿಯ — ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಅನುಮತಿ ನೀಡಿ ಸಕ್ರಿಯಗೊಳಿಸಿ</string>
+    <string name="dash_readiness_notif_active">• WhatsApp / UPI ಎಚ್ಚರಿಕೆಗಳು: ಅಧಿಸೂಚನೆ ಪೂರ್ವವೀಕ್ಷಣೆ ಸಕ್ರಿಯವಾಗಿದೆ (ಖಾಸಗಿ ಚಾಟ್‌ಗಳನ್ನು ಓದುವುದಿಲ್ಲ)</string>
+    <string name="dash_readiness_notif_inactive">• WhatsApp / UPI ಎಚ್ಚರಿಕೆಗಳು: ಸಕ್ರಿಯವಾಗಿಲ್ಲ — ಅಧಿಸೂಚನೆ ಪ್ರವೇಶ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ</string>
+    <string name="dash_configure_sync">ಅನುಮತಿಗಳು ಮತ್ತು ಭಾಷೆ ಹೊಂದಿಸಿ</string>
+    <string name="dash_recent_alerts">ಇತ್ತೀಚಿನ ಎಚ್ಚರಿಕೆಗಳು</string>
+    <string name="dash_view_all">ಎಲ್ಲವನ್ನೂ ನೋಡಿ (%1$d)</string>
+    <string name="dash_empty_alerts_title">ಇನ್ನೂ ಯಾವುದೇ ಎಚ್ಚರಿಕೆಗಳು ದಾಖಲಾಗಿಲ್ಲ</string>
+    <string name="dash_empty_alerts_desc">ಭದ್ರತಾ ಮೌಲ್ಯಮಾಪನಗಳನ್ನು ಇಲ್ಲಿ ನೋಡಲು SMS, URL, QR ಅಥವಾ UPI ಪರಿಶೀಲನೆಯನ್ನು ಚಲಾಯಿಸಿ.</string>
+
+    <!-- SMS Fraud Screen -->
+    <string name="sms_title">SMS ವಂಚನೆ ಪತ್ತೆ</string>
+    <string name="sms_subtitle">ಸಂಶಯಾಸ್ಪದ SMS ಸಂದೇಶಗಳನ್ನು ವಿಶ್ಲೇಷಿಸಿ ಮತ್ತು ಸ್ವಯಂಚಾಲಿತ SMS ನಿಗಾ ನಿರ್ವಹಿಸಿ. FinShield ಎಂದಿಗೂ OTP, UPI PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ.</string>
+    <string name="sms_perm_title">ಸ್ವಯಂಚಾಲಿತ SMS ತಪಾಸಣೆ (RECEIVE_SMS)</string>
+    <string name="sms_perm_active">ಅನುಮತಿಸಲಾಗಿದೆ ಮತ್ತು ಸಕ್ರಿಯವಾಗಿದೆ. ಒಳಬರುವ SMS ಬೆದರಿಕೆಗಳು ತಕ್ಷಣ ಎಚ್ಚರಿಕೆ ನೀಡುತ್ತವೆ.</string>
+    <string name="sms_perm_granted_inactive">ಅನುಮತಿ ನೀಡಲಾಗಿದೆ. ಒಳಬರುವ SMS ಪರಿಶೀಲಿಸಲು ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಸ್ವಯಂ-ನಿಗಾ ಸಕ್ರಿಯಗೊಳಿಸಿ.</string>
+    <string name="sms_perm_missing">ಸ್ವಯಂಚಾಲಿತ ಒಳಬರುವ SMS ತಪಾಸಣೆ ಬೇಕಾದಲ್ಲಿ ಮಾತ್ರ ಈ ಐಚ್ಛಿಕ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ.</string>
+    <string name="sms_perm_grant_btn">SMS ಅನುಮತಿ ನೀಡಿ</string>
+    <string name="sms_card_title">SMS ವಿಷಯವನ್ನು ಪರಿಶೀಲಿಸಿ</string>
+    <string name="sms_sender_label">ಕಳುಹಿಸಿದವರು / ಹೆಡರ್ (ಐಚ್ಛಿಕ)</string>
+    <string name="sms_message_label">ಸಂಶಯಾಸ್ಪದ SMS ಸಂದೇಶವನ್ನು ಅಂಟಿಸಿ</string>
+    <string name="sms_analyze_btn">SMS ವಿಶ್ಲೇಷಿಸಿ</string>
+    <string name="sms_sample_btn">ಮಾದರಿ ವಂಚನೆ</string>
+    <string name="sms_default_sender">SMS ಕಳುಹಿಸಿದವರು</string>
+
+    <!-- Link Scanner Screen -->
+    <string name="link_title">ಸಂಶಯಾಸ್ಪದ ಲಿಂಕ್ ಸ್ಕ್ಯಾನರ್</string>
+    <string name="link_subtitle">ಬ್ರ್ಯಾಂಡ್ ಸೋಗು, Punycode ನಕಲುಗಳು, URL ಶಾರ್ಟ್‌ನರ್‌ಗಳು, IP ಹೋಸ್ಟ್‌ಗಳು, ಅಸುರಕ್ಷಿತ HTTP ಅಥವಾ ನೇರ APK ಡೌನ್‌ಲೋಡ್‌ಗಳಿಗಾಗಿ ಲಿಂಕ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.</string>
+    <string name="link_input_label">URL ನಮೂದಿಸಿ (https://... ಅಥವಾ http://...)</string>
+    <string name="link_scan_btn">ಲಿಂಕ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ</string>
+    <string name="link_sample_btn">ಮಾದರಿ ಫಿಶಿಂಗ್</string>
+
+    <!-- QR Scanner Screen -->
+    <string name="qr_title">QR ಕೋಡ್ ವಂಚನೆ ಸ್ಕ್ಯಾನರ್</string>
+    <string name="qr_subtitle">ಪಾವತಿ ಮಾಡುವ ಮೊದಲು ಅಥವಾ ಲಿಂಕ್ ತೆರೆಯುವ ಮೊದಲು ನಿಮ್ಮ ಕ್ಯಾಮೆರಾ ಬಳಸಿ UPI ಅಥವಾ ವೆಬ್ QR ಕೋಡ್‌ಗಳನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.</string>
+    <string name="qr_perm_title">ಕ್ಯಾಮೆರಾ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ</string>
+    <string name="qr_perm_desc">ಆ್ಯಪ್ ಒಳಗೇ QR ಕೋಡ್‌ಗಳನ್ನು ಡಿಕೋಡ್ ಮಾಡಲು ಕ್ಯಾಮೆರಾ ಪ್ರವೇಶವನ್ನು ನೀಡಿ.</string>
+    <string name="qr_perm_btn">ಕ್ಯಾಮೆರಾ ಅನುಮತಿಸಿ</string>
+    <string name="qr_camera_prompt">QR ಕೋಡ್‌ನತ್ತ ಕ್ಯಾಮೆರಾ ಹಿಡಿಯಿರಿ</string>
+    <string name="qr_mlkit_active">ಸಾಧನದಲ್ಲೇ ML Kit QR ಪತ್ತೆ ಸಕ್ರಿಯವಾಗಿದೆ</string>
+    <string name="qr_scan_another">ಮತ್ತೊಂದು QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ</string>
+    <string name="qr_decoded_title">ಡಿಕೋಡ್ ಮಾಡಿದ QR ಮಾಹಿತಿ (%1$s)</string>
+    <string name="qr_payee_vpa">ಪಾವತಿ ಪಡೆಯುವವರ VPA: %1$s</string>
+    <string name="qr_payee_name">ಪಡೆಯುವವರ ಹೆಸರು: %1$s</string>
+    <string name="qr_amount">ಮೊತ್ತ: ₹%1$s</string>
+    <string name="qr_note">ಟಿಪ್ಪಣಿ: %1$s</string>
+
+    <!-- UPI Safety Screen -->
+    <string name="upi_title">UPI ಪಾವತಿ ಸುರಕ್ಷತಾ ಪರಿಶೀಲನೆ</string>
+    <string name="upi_subtitle">ಯಾವುದೇ UPI ಕಲೆಕ್ಟ್ ಅಥವಾ ಕಳುಹಿಸುವ ವಿನಂತಿಯನ್ನು ಅನುಮೋದಿಸುವ ಮೊದಲು VPA, ಮೊತ್ತ ಮತ್ತು ಪಾವತಿ ಟಿಪ್ಪಣಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.</string>
+    <string name="upi_zero_pin_banner">ಶೂನ್ಯ-PIN ಭರವಸೆ: ಇಲ್ಲಿ ಎಲ್ಲಿಯೂ ನಿಮ್ಮ UPI PIN, ಬ್ಯಾಂಕ್ ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ OTP ನಮೂದಿಸಬೇಡಿ. ಹಣ ಪಡೆಯಲು ಎಂದಿಗೂ UPI PIN ಅಗತ್ಯವಿಲ್ಲ.</string>
+    <string name="upi_card_title">ವಹಿವಾಟು ವಿವರಗಳು</string>
+    <string name="upi_id_label">ಪಡೆಯುವವರ UPI ID (VPA) ಅಥವಾ ಮೊಬೈಲ್</string>
+    <string name="upi_id_placeholder">merchant@okicici ಅಥವಾ 98XXXXXXXX</string>
+    <string name="upi_name_label">ತೋರಿಸಲಾದ ಪಡೆಯುವವರ ಹೆಸರು (ಐಚ್ಛಿಕ)</string>
+    <string name="upi_amount_label">INR ನಲ್ಲಿ ಮೊತ್ತ (ಐಚ್ಛಿಕ)</string>
+    <string name="upi_amount_placeholder">ಉದಾ. 2500</string>
+    <string name="upi_note_label">ಪಾವತಿ ಟಿಪ್ಪಣಿ / ಕಲೆಕ್ಟ್ ಸಂದೇಶ (ಐಚ್ಛಿಕ)</string>
+    <string name="upi_note_placeholder">ಉದಾ. ಮರುಪಾವತಿ ಪರಿಶೀಲನೆ / ವಿದ್ಯುತ್ KYC</string>
+    <string name="upi_check_btn">UPI ಸುರಕ್ಷತೆ ಪರಿಶೀಲಿಸಿ</string>
+    <string name="upi_test_scam_btn">ವಂಚನೆ ಪರೀಕ್ಷೆ</string>
+    <string name="upi_test_safe_btn">ಸುರಕ್ಷಿತ ಪರೀಕ್ಷೆ</string>
+    <string name="upi_sample_scam_note">ಕ್ಯಾಶ್‌ಬ್ಯಾಕ್ ಮರುಪಾವತಿ ಪಡೆಯಲು ತಕ್ಷಣ UPI PIN ನಮೂದಿಸಿ</string>
+    <string name="upi_sample_safe_note">ದಿನಸಿ ಆರ್ಡರ್ #4192</string>
+
+    <!-- Alert History Screen -->
+    <string name="alerts_title">ವಂಚನೆ ಎಚ್ಚರಿಕೆ ಇತಿಹಾಸ</string>
+    <string name="alerts_count_subtitle">ಈ ಸಾಧನದಲ್ಲಿ ಸ್ಥಳೀಯವಾಗಿ %1$d ಘಟನೆ(ಗಳು) ದಾಖಲಾಗಿವೆ.</string>
+    <string name="alerts_clear_btn">ತೆರವುಗೊಳಿಸಿ</string>
+    <string name="alerts_filter_all">ಎಲ್ಲಾ (%1$d)</string>
+    <string name="alerts_filter_high_risk">ಹೆಚ್ಚಿನ ಅಪಾಯ (%1$d)</string>
+    <string name="alerts_filter_suspicious">ಸಂಶಯಾಸ್ಪದ (%1$d)</string>
+    <string name="alerts_filter_safe">ಸುರಕ್ಷಿತ (%1$d)</string>
+    <string name="alerts_empty_title">ಹೊಂದಿಕೆಯಾಗುವ ಎಚ್ಚರಿಕೆಗಳಿಲ್ಲ</string>
+    <string name="alerts_empty_desc">ಭದ್ರತಾ ಮೌಲ್ಯಮಾಪನಗಳನ್ನು ಇಲ್ಲಿ ದಾಖಲಿಸಲು SMS, URL, QR ಅಥವಾ UPI ಪರಿಶೀಲನೆ ನಡೆಸಿ ಅಥವಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ನೈಜ-ಸಮಯದ ನಿಗಾ ಸಕ್ರಿಯಗೊಳಿಸಿ.</string>
+
+    <!-- Settings & Permissions Screen -->
+    <string name="settings_title">ಸೆಟ್ಟಿಂಗ್‌ಗಳು, ಪ್ರೊಫೈಲ್ ಮತ್ತು ಅನುಮತಿಗಳು</string>
+    <string name="settings_subtitle">ಆ್ಯಪ್ ಭಾಷೆ, ಬಳಕೆದಾರರ ಪ್ರೊಫೈಲ್, Android ಅನುಮತಿ ನಿಯಂತ್ರಣಗಳು, ನಿಗಾ ಆಯ್ಕೆಗಳು ಮತ್ತು ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಿಂಕ್ ನಿರ್ವಹಿಸಿ.</string>
+    <string name="settings_rt_active">ನೈಜ-ಸಮಯದ ರಕ್ಷಣೆ: ಸಕ್ರಿಯ</string>
+    <string name="settings_rt_paused">ನೈಜ-ಸಮಯದ ರಕ್ಷಣೆ: ವಿರಾಮ</string>
+    <string name="settings_rt_desc">ವಿರಾಮಗೊಳಿಸಿದಾಗ ಸ್ವಯಂಚಾಲಿತ SMS ಮತ್ತು ಅಧಿಸೂಚನೆ ತಪಾಸಣೆ ನಿಲ್ಲುತ್ತದೆ, ಆದರೆ ಹಸ್ತಚಾಲಿತ ಸಾಧನಗಳು ಲಭ್ಯವಿರುತ್ತವೆ.</string>
+    <string name="settings_android_perms_heading">ANDROID ಅನುಮತಿಗಳು</string>
+    <string name="settings_perm_camera_title">ಕ್ಯಾಮೆರಾ (CAMERA)</string>
+    <string name="settings_perm_camera_desc">ML Kit ಬಳಸಿ ಸ್ಥಳೀಯವಾಗಿ UPI ಮತ್ತು ವೆಬ್ QR ಕೋಡ್‌ಗಳನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಲು FinShield ಒಳಗೆ ಮಾತ್ರ ಬಳಸಲಾಗುತ್ತದೆ.</string>
+    <string name="settings_perm_sms_title">SMS ತಪಾಸಣೆ (RECEIVE_SMS)</string>
+    <string name="settings_perm_sms_desc">ಒಳಬರುವ SMS ಸಂದೇಶಗಳನ್ನು ನೈಜ ಸಮಯದಲ್ಲಿ ಪರಿಶೀಲಿಸಲು ಐಚ್ಛಿಕ ಅನುಮತಿ. OTP ಮತ್ತು PIN ಗಳನ್ನು ಎಂದಿಗೂ ಸಂಗ್ರಹಿಸಲಾಗುವುದಿಲ್ಲ.</string>
+    <string name="settings_perm_notif_title">ಭದ್ರತಾ ಎಚ್ಚರಿಕೆಗಳು (POST_NOTIFICATIONS)</string>
+    <string name="settings_perm_notif_desc">ಹೆಚ್ಚಿನ ಅಪಾಯ ಅಥವಾ ಸಂಶಯಾಸ್ಪದ ಸಂದೇಶ ಪತ್ತೆಯಾದಾಗ ತಕ್ಷಣದ ಸಿಸ್ಟಮ್ ಎಚ್ಚರಿಕೆಗಳನ್ನು ತೋರಿಸುತ್ತದೆ.</string>
+    <string name="settings_perm_listener_title">ಅಧಿಸೂಚನೆ ಲಿಸನರ್ ಪ್ರವೇಶ</string>
+    <string name="settings_perm_listener_desc">WhatsApp ಅಥವಾ UPI ಪಾವತಿ ಅಧಿಸೂಚನೆ ಪೂರ್ವವೀಕ್ಷಣೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲು ಅಗತ್ಯವಿರುವ ಸ್ಪಷ್ಟ Android ಸೆಟ್ಟಿಂಗ್. ಖಾಸಗಿ ಚಾಟ್ ಡೇಟಾಬೇಸ್‌ಗಳನ್ನು ಎಂದಿಗೂ ಪ್ರವೇಶಿಸುವುದಿಲ್ಲ.</string>
+    <string name="settings_allow_btn">ಅನುಮತಿಸಿ</string>
+    <string name="settings_open_settings_btn">ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ</string>
+    <string name="settings_channels_heading">ಐಚ್ಛಿಕ ನಿಗಾ ಚಾನಲ್‌ಗಳು</string>
+    <string name="settings_chan_sms_title">ಸ್ವಯಂಚಾಲಿತ SMS ಬೆದರಿಕೆ ತಪಾಸಣೆ</string>
+    <string name="settings_chan_sms_sub">RECEIVE_SMS ಅನುಮತಿ ಅಗತ್ಯವಿದೆ. ಸಾಧನ-ಮಟ್ಟದ ನಿಯಮಗಳಿಂದ ಒಳಬರುವ SMS ಎಚ್ಚರಿಕೆಗಳನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡುತ್ತದೆ.</string>
+    <string name="settings_chan_wa_title">WhatsApp ಅಧಿಸೂಚನೆ ಪೂರ್ವವೀಕ್ಷಣೆ ವಿಶ್ಲೇಷಣೆ</string>
+    <string name="settings_chan_wa_sub">ಅಧಿಸೂಚನೆ ಪ್ರವೇಶ ಅಗತ್ಯವಿದೆ. ಅಧಿಸೂಚನೆ ಪೂರ್ವವೀಕ್ಷಣೆ ಪಠ್ಯವನ್ನು ಮಾತ್ರ ಪರಿಶೀಲಿಸುತ್ತದೆ; ಖಾಸಗಿ WhatsApp ಚಾಟ್ ಇತಿಹಾಸವನ್ನು ಓದುವುದಿಲ್ಲ.</string>
+    <string name="settings_chan_upi_title">UPI ಕಲೆಕ್ಟ್ ಅಧಿಸೂಚನೆ ಎಚ್ಚರಿಕೆಗಳು</string>
+    <string name="settings_chan_upi_sub">ಅಧಿಸೂಚನೆ ಪ್ರವೇಶ ಅಗತ್ಯವಿದೆ. ಪಾವತಿ ಅಧಿಸೂಚನೆಗಳಲ್ಲಿ ತೋರಿಸುವ ಹೆಚ್ಚಿನ ಅಪಾಯದ ಕಲೆಕ್ಟ್ ಅಥವಾ ಮರುಪಾವತಿ ವಂಚನೆಗಳನ್ನು ಗುರುತಿಸುತ್ತದೆ.</string>
+    <string name="settings_privacy_banner">ಗೌಪ್ಯತಾ ಬದ್ಧತೆ: FinShield ಎಂದಿಗೂ ಬ್ಯಾಂಕ್ ಪಾಸ್‌ವರ್ಡ್‌ಗಳು, UPI PIN ಗಳು ಅಥವಾ OTP ಗಳನ್ನು ಕೇಳುವುದಿಲ್ಲ ಅಥವಾ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ. ನೀವು ಅನುಮತಿಸಿದ Android ಅಧಿಸೂಚನೆ ಪೂರ್ವವೀಕ್ಷಣೆಗಳನ್ನು ಮಾತ್ರ ಪರಿಶೀಲಿಸುತ್ತದೆ.</string>
+    <string name="settings_backend_heading">ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಹಾಯಕ ಸಿಂಕ್ (ಐಚ್ಛಿಕ)</string>
+    <string name="settings_backend_status_title">ಸಂಪರ್ಕ ಸ್ಥಿತಿ</string>
+    <string name="settings_backend_connected_info">ಸಾಧನ ID: %1$s · %2$s ನೊಂದಿಗೆ ಸಿಂಕ್ ಆಗಿದೆ</string>
+    <string name="settings_backend_disconnected_info">ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ. ನಿಮ್ಮ FinShield /api/android ಅಥವಾ Python FastAPI ಸರ್ವರ್‌ನೊಂದಿಗೆ ಜೋಡಿಸುವವರೆಗೆ ವಂಚನೆ ಪತ್ತೆ ಸ್ಥಳೀಯವಾಗಿ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.</string>
+    <string name="settings_backend_url_label">ಸರ್ವರ್ ಬೇಸ್ URL</string>
+    <string name="settings_backend_url_placeholder">https://your-finshield-host</string>
+    <string name="settings_backend_code_label">ಸಾಧನ ಜೋಡಣೆ ಕೋಡ್</string>
+    <string name="settings_backend_code_placeholder">ನೈಜ-ಸಮಯ ರಕ್ಷಣೆ ವೆಬ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನ 6-ಅಕ್ಷರದ ಕೋಡ್</string>
+    <string name="settings_backend_connect_btn">ಸಂಪರ್ಕಿಸಿ ಮತ್ತು ಸಾಧನ ಜೋಡಿಸಿ</string>
+    <string name="settings_backend_sync_btn">ಅನುಮತಿಗಳನ್ನು ಸಿಂಕ್ ಮಾಡಿ</string>
+    <string name="settings_backend_disconnect_btn">ಸಂಪರ್ಕ ಕಡಿತಗೊಳಿಸಿ</string>
+    <string name="vm_backend_connected_feedback">ಸಾಧನ %1$s ಆಗಿ ಬ್ಯಾಕ್‌ಎಂಡ್‌ಗೆ ಸಂಪರ್ಕಗೊಂಡಿದೆ.</string>
+    <string name="vm_backend_failed_feedback">ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಂಪರ್ಕ ವಿಫಲವಾಗಿದೆ.</string>
+    <string name="vm_backend_synced_feedback">ಅನುಮತಿಗಳನ್ನು ಬ್ಯಾಕ್‌ಎಂಡ್‌ಗೆ ಸಿಂಕ್ ಮಾಡಲಾಗಿದೆ.</string>
+    <string name="vm_backend_saved_local_feedback">ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ; ಅನುಮತಿಗಳನ್ನು ಸ್ಥಳೀಯವಾಗಿ ಉಳಿಸಲಾಗಿದೆ.</string>
+    <string name="vm_backend_disconnected_feedback">ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಂಪರ್ಕ ಕಡಿತಗೊಂಡಿದೆ ಮತ್ತು ಸ್ಥಳೀಯ ಟೋಕನ್ ತೆರವುಗೊಳಿಸಲಾಗಿದೆ.</string>
+
+    <!-- Video Library Screen -->
+    <string name="video_lib_title">ವಂಚನೆ ಮತ್ತು ಮೋಸ ಜಾಗೃತಿ ಗ್ರಂಥಾಲಯ</string>
+    <string name="video_lib_subtitle">CyberDost (I4C) ಮತ್ತು NPCI UPI Chalega ನಿಂದ ವಿಶ್ವಾಸಾರ್ಹ ಅಧಿಕೃತ ಮಾಹಿತಿ</string>
+    <string name="video_lib_channel_btn">CyberDost I4C ಚಾನಲ್</string>
+    <string name="video_lib_verified_count">%1$d ಪರಿಶೀಲಿಸಿದ ವೀಡಿಯೊಗಳು</string>
+    <string name="video_lib_search_placeholder">UPI, WhatsApp OTP, ಫಿಶಿಂಗ್, ಡಿಜಿಟಲ್ ಅರೆಸ್ಟ್, ಸಾಲ ಹುಡುಕಿ...</string>
+    <string name="cd_search_videos">ವೀಡಿಯೊಗಳನ್ನು ಹುಡುಕಿ</string>
+    <string name="cd_clear_search">ಹುಡುಕಾಟ ತೆರವುಗೊಳಿಸಿ</string>
+    <string name="video_lib_filter_all">ಎಲ್ಲಾ (%1$d)</string>
+    <string name="video_lib_empty_title">ಹೊಂದಿಕೆಯಾಗುವ ಜಾಗೃತಿ ವೀಡಿಯೊಗಳು ಕಂಡುಬಂದಿಲ್ಲ</string>
+    <string name="video_lib_empty_desc">ಇಲ್ಲಿ ಅಧಿಕೃತ ವಂಚನೆ ಮತ್ತು ಮೋಸ ಜಾಗೃತಿ ವೀಡಿಯೊಗಳನ್ನು ಮಾತ್ರ ತೋರಿಸಲಾಗುತ್ತದೆ. ಬೇರೆ ಕೀವರ್ಡ್ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಫಿಲ್ಟರ್‌ಗಳನ್ನು ಮರುಹೊಂದಿಸಿ.</string>
+    <string name="video_lib_reset_filters">ಫಿಲ್ಟರ್ ಮರುಹೊಂದಿಸಿ</string>
+    <string name="video_lib_source_prefix">ಮೂಲ: %1$s</string>
+    <string name="video_lib_unavailable_notice">ಈ ವೀಡಿಯೊ ಪ್ರಸ್ತುತ YouTube ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ</string>
+    <string name="video_lib_watch_btn">ವೀಡಿಯೊ ನೋಡಿ</string>
+    <string name="video_lib_check_btn">ಲಭ್ಯತೆ ಪರಿಶೀಲಿಸಿ</string>
+    <string name="video_lib_err_invalid_title">ಅಮಾನ್ಯ ವೀಡಿಯೊ ಲಿಂಕ್</string>
+    <string name="video_lib_err_invalid_msg">ಈ ವೀಡಿಯೊ URL ಅನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.</string>
+    <string name="video_lib_err_unavail_title">YouTube ನಲ್ಲಿ ವೀಡಿಯೊ ಲಭ್ಯವಿಲ್ಲ</string>
+    <string name="video_lib_err_unavail_msg">%1$s ನೀವು ಅಧಿಕೃತ CyberDost I4C ಚಾನಲ್‌ನಲ್ಲಿ ಹೆಚ್ಚಿನ ಪರಿಶೀಲಿಸಿದ ಜಾಗೃತಿ ವೀಡಿಯೊಗಳನ್ನು ನೇರವಾಗಿ ನೋಡಬಹುದು.</string>
+    <string name="video_lib_err_open_title">ವೀಡಿಯೊ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ</string>
+    <string name="video_lib_err_channel_title">ಚಾನಲ್ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ</string>
+    <string name="video_lib_err_channel_msg">ಈ ಸಾಧನದಲ್ಲಿ YouTube ಆ್ಯಪ್ ಅಥವಾ ವೆಬ್ ಬ್ರೌಸರ್ ಕಂಡುಬಂದಿಲ್ಲ.</string>
+    <string name="video_lib_open_channel_btn">CyberDost ಚಾನಲ್ ತೆರೆಯಿರಿ</string>
+    <string name="video_err_validation_failed">ಈ ಜಾಗೃತಿ ವೀಡಿಯೊ ಲಿಂಕ್ ಸುರಕ್ಷತಾ ಪರಿಶೀಲನೆಯಲ್ಲಿ ವಿಫಲವಾಗಿದೆ.</string>
+    <string name="video_err_no_app">ಈ ವೀಡಿಯೊವನ್ನು ಪ್ಲೇ ಮಾಡಲು ಸಾಧನದಲ್ಲಿ YouTube ಆ್ಯಪ್ ಅಥವಾ ವೆಬ್ ಬ್ರೌಸರ್ ಸ್ಥಾಪಿತವಾಗಿಲ್ಲ.</string>
+    <string name="video_err_restricted">ಸಾಧನದ ನಿರ್ಬಂಧಗಳಿಂದಾಗಿ ಬಾಹ್ಯ ವೀಡಿಯೊ ಪ್ಲೇಯರ್ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ.</string>
+
+    <!-- 10 Scam Video Categories -->
+    <string name="vid_cat_upi">UPI ಮತ್ತು ಪಾವತಿ ವಂಚನೆ ಜಾಗೃತಿ</string>
+    <string name="vid_cat_whatsapp">WhatsApp ವಂಚನೆಗಳು ಮತ್ತು OTP ಮೋಸ</string>
+    <string name="vid_cat_phishing">ಫಿಶಿಂಗ್ ಲಿಂಕ್‌ಗಳು ಮತ್ತು ನಕಲಿ ವೆಬ್‌ಸೈಟ್‌ಗಳು</string>
+    <string name="vid_cat_jobs">ನಕಲಿ ಉದ್ಯೋಗ ಮತ್ತು ಇಂಟರ್ನ್‌ಶಿಪ್ ವಂಚನೆಗಳು</string>
+    <string name="vid_cat_digital_arrest">ಡಿಜಿಟಲ್ ಅರೆಸ್ಟ್ ಮತ್ತು ನಕಲಿ ಪೊಲೀಸ್ ವಂಚನೆಗಳು</string>
+    <string name="vid_cat_investment">ಆನ್‌ಲೈನ್ ಹೂಡಿಕೆ ಮತ್ತು ಟ್ರೇಡಿಂಗ್ ವಂಚನೆಗಳು</string>
+    <string name="vid_cat_loan">ನಕಲಿ ಸಾಲದ ಆ್ಯಪ್‌ಗಳು ಮತ್ತು ಬ್ಯಾಂಕಿಂಗ್ ವಂಚನೆ</string>
+    <string name="vid_cat_qr">QR ಕೋಡ್ ಮತ್ತು ಪಾವತಿ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ವಂಚನೆಗಳು</string>
+    <string name="vid_cat_lottery">ಲಾಟರಿ ಮತ್ತು ಬಹುಮಾನ ವಂಚನೆಗಳು</string>
+    <string name="vid_cat_social">ಸಾಮಾಜಿಕ ಮಾಧ್ಯಮ ಸೋಗು ಮತ್ತು ಖಾತೆ ಹ್ಯಾಕಿಂಗ್</string>
+
+    <!-- Video Badges -->
+    <string name="vid_badge_i4c">ಅಧಿಕೃತ I4C MHA</string>
+    <string name="vid_badge_npci">ಅಧಿಕೃತ NPCI</string>
+    <string name="vid_badge_bank">ಬ್ಯಾಂಕ್ ವಂಚನೆ ಅಧಿವೇಶನ</string>
+
+    <!-- Localized Video Descriptions (31 verified entries) -->
+    <string name="vid_title_1">ಡಿಜಿಟಲ್ ಮತ್ತು UPI ಪಾವತಿಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಮಾಡುವುದು ಹೇಗೆ | ACP ಪ್ರಿಯಾಂಶು ದಿವಾನ್</string>
+    <string name="vid_desc_1">ವಂಚನೆಯ UPI ವಿನಂತಿಗಳು, ಪಾವತಿ ಬಲೆಗಳು ಮತ್ತು ಖಾತೆ ಖಾಲಿಯಾಗುವುದನ್ನು ತಡೆಯಲು ಅಗತ್ಯ ರಕ್ಷಣಾ ಕ್ರಮಗಳನ್ನು ಸೈಬರ್ ಅಧಿಕಾರಿ ವಿವರಿಸುತ್ತಾರೆ.</string>
+    <string name="vid_title_2">ಭೋಲಾ ಔರ್ ಚತುರ್ #2 - ಹಣ ದ್ವಿಗುಣ ಮತ್ತು ನಕಲಿ UPI ಯೋಜನೆಗಳು</string>
+    <string name="vid_desc_2">ನಕಲಿ ಹಣ ದ್ವಿಗುಣ UPI ಆಫರ್‌ಗಳೊಂದಿಗೆ ವಂಚಕರು ಹೇಗೆ ಮೋಸ ಮಾಡುತ್ತಾರೆ ಎಂಬುದನ್ನು ತೋರಿಸುವ NPCI UPI Chalega ಜಾಗೃತಿ ಚಿತ್ರ.</string>
+    <string name="vid_title_3">ತುರ್ತು ಹಣದ ವಿನಂತಿ ಬಂದಿದೆಯೇ? ಪಾವತಿಸುವ ಮೊದಲು ಪರಿಶೀಲಿಸಿ!</string>
+    <string name="vid_desc_3">UPI PIN ನಮೂದಿಸುವ ಮೊದಲು ಕಲೆಕ್ಟ್ ವಿನಂತಿಗಳು ಮತ್ತು ಹಣ ಪಡೆಯುವವರ ವಿವರಗಳನ್ನು ಏಕೆ ಪರಿಶೀಲಿಸಬೇಕು ಎಂದು ತಿಳಿಯಿರಿ.</string>
+    <string name="vid_title_4">WhatsApp ಪರಿಶೀಲನೆ ವಂಚನೆ: ನಿಮ್ಮ OTP ಅಥವಾ ಕೋಡ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ</string>
+    <string name="vid_desc_4">6-ಅಂಕಿಯ ನೋಂದಣಿ ಕೋಡ್ ಬಳಸಿ ವಂಚಕರು WhatsApp ಖಾತೆಗಳನ್ನು ಹೇಗೆ ಹೈಜಾಕ್ ಮಾಡುತ್ತಾರೆ ಎಂಬ ಅಧಿಕೃತ CyberDost ಎಚ್ಚರಿಕೆ.</string>
+    <string name="vid_title_5">ನಿಮ್ಮ WhatsApp ಹ್ಯಾಕ್ ಆಗಬಹುದೇ? ಇತ್ತೀಚಿನ ವಂಚನೆಗಳು ಮತ್ತು ಸುರಕ್ಷತಾ ಸಲಹೆಗಳು</string>
+    <string name="vid_desc_5">ಲಿಂಕ್ಡ್-ಡಿವೈಸ್ ಹೈಜಾಕ್, OTP ಮೋಸ ಮತ್ತು ಎರಡು-ಹಂತದ ಪರಿಶೀಲನೆ ರಕ್ಷಣೆಯ ಕುರಿತು CyberSafeLive ಮಾಹಿತಿ.</string>
+    <string name="vid_title_6">ಕಾಲ್ ಫಾರ್ವರ್ಡಿಂಗ್ ವಂಚನೆ ವಿವರಣೆ | ನಕಲಿ ಡೆಲಿವರಿ ಕರೆ ಮತ್ತು USSD ಮೋಸ</string>
+    <string name="vid_desc_6">ಧ್ವನಿ ಮತ್ತು WhatsApp OTP ಕದಿಯಲು ನಕಲಿ ಡೆಲಿವರಿ ಏಜೆಂಟರು USSD ಫಾರ್ವರ್ಡಿಂಗ್ ಕೋಡ್‌ಗಳನ್ನು ಡಯಲ್ ಮಾಡಲು ಹೇಗೆ ಮೋಸ ಮಾಡುತ್ತಾರೆ.</string>
+    <string name="vid_title_7">ನಕಲಿ SMS ವಂಚನೆಗಳು ಮತ್ತು ಅಪಾಯಕಾರಿ APK ಗಳು | ಅಂಕುಶ್ ಮಿಶ್ರಾ</string>
+    <string name="vid_desc_7">SMS ಮತ್ತು ಮೆಸೇಜಿಂಗ್ ಆ್ಯಪ್‌ಗಳಲ್ಲಿ ಕಳುಹಿಸಲಾದ ನಕಲಿ ಬ್ಯಾಂಕಿಂಗ್/KYC ಫಿಶಿಂಗ್ ಲಿಂಕ್‌ಗಳು ಮತ್ತು ಅಪಾಯಕಾರಿ Android APK ಗಳನ್ನು ಗುರುತಿಸಿ.</string>
+    <string name="vid_title_8">ಬುಕ್ ಮಾಡುವ ಮೊದಲು ವೆಬ್‌ಸೈಟ್ ಪರಿಶೀಲಿಸಿ | ನಕಲಿ ಬುಕಿಂಗ್ ಸೈಟ್ ವಂಚನೆ</string>
+    <string name="vid_desc_8">ಕಾರ್ಡ್ ಮತ್ತು UPI ಹಣ ಕದಿಯಲು ನಕಲಿ ಹೋಟೆಲ್, ಪ್ರಯಾಣ ಮತ್ತು ಬುಕಿಂಗ್ ವೆಬ್‌ಸೈಟ್‌ಗಳು ವಿಶ್ವಾಸಾರ್ಹ ಬ್ರ್ಯಾಂಡ್‌ಗಳ ಸೋಗು ಹಾಕುವ ವಿಧಾನ.</string>
+    <string name="vid_title_9">ಸಾಮಾಜಿಕ ಮಾಧ್ಯಮ ಆಫರ್‌ಗಳು ನಕಲಿ ವೆಬ್‌ಸೈಟ್ ಮತ್ತು APK ಗಳಿಗೆ ಹೇಗೆ ದಾರಿ ಮಾಡುತ್ತವೆ</string>
+    <string name="vid_desc_9">ನಕಲಿ ಹಬ್ಬದ ಆಫರ್ ಪೋಸ್ಟ್‌ಗಳ ಮೂಲಕ ಪ್ರಚಾರವಾಗುವ ನಕಲಿ ರಿಯಾಯಿತಿ ವೆಬ್‌ಸೈಟ್‌ಗಳು ಮತ್ತು ಹಾನಿಕಾರಕ APK ಲಿಂಕ್‌ಗಳನ್ನು ಗುರುತಿಸಿ.</string>
+    <string name="vid_title_10">ಆನ್‌ಲೈನ್ ಉದ್ಯೋಗ ವಂಚನೆ ವಿವರಣೆ: ನಕಲಿ ನೇಮಕಾತಿದಾರರು ಮತ್ತು ಶುಲ್ಕಗಳು</string>
+    <string name="vid_desc_10">WhatsApp ನಲ್ಲಿ ನೋಂದಣಿ, ತರಬೇತಿ ಅಥವಾ ಪರಿಶೀಲನೆ ಶುಲ್ಕ ಕೇಳುವ ವಂಚಕ ನೇಮಕಾತಿದಾರರನ್ನು ಗುರುತಿಸಿ.</string>
+    <string name="vid_title_11">ಉದ್ಯೋಗ ವಂಚನೆ ಎಚ್ಚರಿಕೆ: ಉದ್ಯೋಗಾಕಾಂಕ್ಷಿಗಳು ಮತ್ತು ಇಂಟರ್ನ್‌ಗಳನ್ನು ಗುರಿಯಾಗಿಸುವ ವಿಧಾನ</string>
+    <string name="vid_desc_11">ವಿದ್ಯಾರ್ಥಿಗಳು ಮತ್ತು ಅರ್ಜಿದಾರರನ್ನು ಗುರಿಯಾಗಿಸುವ ನಕಲಿ ಆಫರ್ ಲೆಟರ್ ಮತ್ತು ಸಂದರ್ಶನ ಶುಲ್ಕ ವಂಚನೆಗಳ ಎಚ್ಚರಿಕೆ ಚಿಹ್ನೆಗಳು.</string>
+    <string name="vid_title_12">ಪ್ರಿಪೇಯ್ಡ್ ಟಾಸ್ಕ್ ಮತ್ತು ಲೈಕ್-ಟು-ಅರ್ನ್ ಪಾರ್ಟ್-ಟೈಮ್ ಉದ್ಯೋಗ ವಂಚನೆ ಎಚ್ಚರಿಕೆ</string>
+    <string name="vid_desc_12">ದೊಡ್ಡ ಮೊತ್ತವನ್ನು ಠೇವಣಿ ಮಾಡುವಂತೆ ಆಮಿಷ ಒಡ್ಡಲು ಟಾಸ್ಕ್ ವಂಚಕರು ಆರಂಭದಲ್ಲಿ ಸಣ್ಣ ಬಹುಮಾನ ನೀಡುವ ವಿಧಾನ.</string>
+    <string name="vid_title_13">SIM ಬಾಕ್ಸ್ ವಂಚನೆಗಳು ಮತ್ತು ಡಿಜಿಟಲ್ ಅರೆಸ್ಟ್ ಮೋಸ | ಕಿರಣ್ ಯಾದವ್, IPS</string>
+    <string name="vid_desc_13">ನಕಲಿ ಪೊಲೀಸ್ ವೀಡಿಯೊ ಕರೆಗಳು ಮತ್ತು ಡಿಜಿಟಲ್ ಅರೆಸ್ಟ್ ಸುಲಿಗೆಯನ್ನು ವಂಚಕರು ಹೇಗೆ ನಡೆಸುತ್ತಾರೆ ಎಂಬುದನ್ನು ಹಿರಿಯ IPS ಅಧಿಕಾರಿ ವಿವರಿಸುತ್ತಾರೆ.</string>
+    <string name="vid_title_14">ನಕಲಿ ಪೊಲೀಸ್ ಕರೆಗಳು ಮತ್ತು ಬಂಧನ ಬೆದರಿಕೆಗಳು: ವಂಚಕರು ಬಲಿಪಶುಗಳನ್ನು ಹೇಗೆ ಸಿಕ್ಕಿಸುತ್ತಾರೆ</string>
+    <string name="vid_desc_14">ನಕಲಿ ಕೊರಿಯರ್/ಪೊಲೀಸ್ ಕರೆಗಳಲ್ಲಿನ ಮಾನಸಿಕ ಒತ್ತಡ ಮತ್ತು ಪೊಲೀಸರು ಎಂದಿಗೂ ಡಿಜಿಟಲ್ ಅರೆಸ್ಟ್ ಮಾಡುವುದಿಲ್ಲ ಎಂಬ ಸತ್ಯವನ್ನು ತಿಳಿಯಿರಿ.</string>
+    <string name="vid_title_15">ಡಿಜಿಟಲ್ ಅರೆಸ್ಟ್ ವಂಚನೆಗಳ ವಿರುದ್ಧ ಎಚ್ಚರವಾಗಿರಿ – ತಕ್ಷಣ 1930 ಗೆ ಕರೆ ಮಾಡಿ</string>
+    <string name="vid_desc_15">ವೀಡಿಯೊ ಕರೆ ಬಂಧನ ಬೆದರಿಕೆಗೆ ಒಳಗಾಗಿ ಹಣ ವರ್ಗಾಯಿಸದಂತೆ ಮತ್ತು 1930 ಗೆ ಕರೆ ಮಾಡುವಂತೆ NPCI ಜಾಗೃತಿ ಸಂದೇಶ.</string>
+    <string name="vid_title_16">ನಕಲಿ ಹೂಡಿಕೆ ಆ್ಯಪ್‌ಗಳು ಮತ್ತು ಟ್ರೇಡಿಂಗ್ ಜಾಹೀರಾತುಗಳ ಹಿಂದಿನ ಸತ್ಯ</string>
+    <string name="vid_desc_16">ನಕಲಿ ಟ್ರೇಡಿಂಗ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ಗಳು ಮತ್ತು ಖಚಿತ ಲಾಭದ ಸಾಮಾಜಿಕ ಮಾಧ್ಯಮ ಜಾಹೀರಾತು ಬಲೆಗಳ ಕುರಿತು CyberSafeLive ವಿಶ್ಲೇಷಣೆ.</string>
+    <string name="vid_title_17">ಕ್ರಿಪ್ಟೋ ವಂಚನೆಯೋ ನಿಜವಾದ ಹೂಡಿಕೆಯೋ? ಅಪಾಯದ ಚಿಹ್ನೆಗಳನ್ನು ಗುರುತಿಸಿ</string>
+    <string name="vid_desc_17">ನಕಲಿ ಕ್ರಿಪ್ಟೋ ವೇದಿಕೆಗಳು ಲಾಭವನ್ನು ತೋರಿಸಿ ಹಿಂಪಡೆಯುವಿಕೆಯನ್ನು ಹೇಗೆ ತಡೆಯುತ್ತವೆ ಎಂಬುದನ್ನು I4C ಫೋರೆನ್ಸಿಕ್ ತಜ್ಞರು ವಿವರಿಸುತ್ತಾರೆ.</string>
+    <string name="vid_title_18">ಆನ್‌ಲೈನ್ ಹೂಡಿಕೆ ವಂಚನೆ: ಖಚಿತ ಹೆಚ್ಚಿನ ಲಾಭದ ಮೋಸ ವಿವರಣೆ</string>
+    <string name="vid_desc_18">ಅಪಾಯ-ರಹಿತ ದೈನಂದಿನ ಲಾಭದ ಭರವಸೆ ನೀಡುವ ಅನಿಯಂತ್ರಿತ ಸ್ಟಾಕ್-ಟಿಪ್ ಗುಂಪುಗಳು ಮತ್ತು ನಕಲಿ ಆ್ಯಪ್‌ಗಳಿಂದ ದೂರವಿರಿ.</string>
+    <string name="vid_title_19">ತಕ್ಷಣದ ಸಾಲದ ಆ್ಯಪ್ ಬಲೆಯೇ? ವಿಕ್ರಮ್ ಮತ್ತು ಬೇತಾಳ ಸತ್ಯವನ್ನು ಬಹಿರಂಗಪಡಿಸುತ್ತಾರೆ</string>
+    <string name="vid_desc_19">ಪರವಾನಗಿ ಇಲ್ಲದ ಸಾಲದ ಆ್ಯಪ್‌ಗಳು ಫೋನ್ ಸಂಪರ್ಕಗಳು ಮತ್ತು ಫೋಟೋಗಳನ್ನು ಕದ್ದು ಹೇಗೆ ಬ್ಲ್ಯಾಕ್‌ಮೇಲ್ ಮಾಡುತ್ತವೆ.</string>
+    <string name="vid_title_20">ಆರ್ಥಿಕ ವಂಚನೆಯೇ? ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಏನು ಮಾಡಬಹುದು ಎಂದು ತಿಳಿಯಿರಿ | HDFC ಬ್ಯಾಂಕ್ ತಜ್ಞರು</string>
+    <string name="vid_desc_20">ಕಾರ್ಡ್‌ಗಳನ್ನು ಫ್ರೀಜ್ ಮಾಡಲು, ಅನಧಿಕೃತ ಡೆಬಿಟ್ ವರದಿ ಮಾಡಲು ಮತ್ತು ಖಾತೆಗಳನ್ನು ರಕ್ಷಿಸಲು ತಕ್ಷಣದ ಕ್ರಮಗಳನ್ನು ಬ್ಯಾಂಕಿಂಗ್ ತಜ್ಞರು ವಿವರಿಸುತ್ತಾರೆ.</string>
+    <string name="vid_title_21">ಬ್ಯಾಂಕಿಂಗ್ ಮತ್ತು ಸೈಬರ್ ವಂಚನೆಗಳಿಂದ ಸುರಕ್ಷಿತವಾಗಿರುವುದು | ACP ಮನೋಜ್ ಕುಮಾರ್</string>
+    <string name="vid_desc_21">KYC, ಸಾಲ ಮತ್ತು ಖಾತೆ ವಂಚನೆಗಳ ವಿರುದ್ಧ ವ್ಯಾಪಾರಿಗಳು, ರೈತರು ಮತ್ತು ಸಣ್ಣ ಉದ್ಯಮಿಗಳಿಗೆ ಪ್ರಾಯೋಗಿಕ ಬ್ಯಾಂಕ್ ಸುರಕ್ಷತಾ ಸಲಹೆಗಳು.</string>
+    <string name="vid_title_22">ಸೈಬರ್ ಅಪರಾಧ ಜಾಗೃತಿ ಮತ್ತು IT ಕಾಯಿದೆ 2000 | ಕಾನೂನು ತಜ್ಞ ಸತ್ಯೇಂದ್ರ ಗುಪ್ತಾ</string>
+    <string name="vid_desc_22">ಭಾರತದ IT ಕಾಯಿದೆಯಡಿ ಕಾನೂನು ಹಕ್ಕುಗಳು, ಸೈಬರ್ ವಂಚನೆ ವರದಿ ಸಮಯಮಿತಿ ಮತ್ತು ಶಾಸನಬದ್ಧ ರಕ್ಷಣೆಗಳು.</string>
+    <string name="vid_title_23">ನಕಲಿ ಪಾವತಿ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ವಂಚನೆ ಮತ್ತು ಮರುಪಾವತಿ QR ಬಲೆ ವಿವರಣೆ</string>
+    <string name="vid_desc_23">ವಂಚಕರು ಎಡಿಟ್ ಮಾಡಿದ ಪಾವತಿ ಸ್ಕ್ರೀನ್‌ಶಾಟ್‌ಗಳನ್ನು ಹೇಗೆ ತೋರಿಸುತ್ತಾರೆ ಅಥವಾ ಮರುಪಾವತಿ QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿಸಿ ಹಣ ಕದಿಯುತ್ತಾರೆ.</string>
+    <string name="vid_title_24">ನಕಲಿ ಕ್ರೆಡಿಟ್ ಸಂದೇಶ ವಂಚನೆ - ಮೊದಲು ಬ್ಯಾಂಕ್ ಬ್ಯಾಲೆನ್ಸ್ ಪರಿಶೀಲಿಸಿ</string>
+    <string name="vid_desc_24">ಹೆಚ್ಚುವರಿ ಹಣ ಹಿಂತಿರುಗಿಸುವಾಗ SMS ಅಥವಾ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ನಂಬಬೇಡಿ; ನಿಮ್ಮ ಅಧಿಕೃತ ಬ್ಯಾಂಕ್ ಆ್ಯಪ್‌ನಲ್ಲಿ ಬ್ಯಾಲೆನ್ಸ್ ಪರಿಶೀಲಿಸಿ.</string>
+    <string name="vid_title_25">UPI ಮತ್ತು QR ಸುರಕ್ಷತೆ: ಹಣ ಪಡೆಯಲು ಎಂದಿಗೂ UPI PIN ನಮೂದಿಸಬೇಡಿ</string>
+    <string name="vid_desc_25">QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡುವುದು ಅಥವಾ UPI PIN ನಮೂದಿಸುವುದು ನಿಮ್ಮ ಖಾತೆಯಿಂದ ಹಣ ಕಳುಹಿಸಲು ಮಾತ್ರ ಎಂಬ NPCI ಸ್ಪಷ್ಟ ಎಚ್ಚರಿಕೆ.</string>
+    <string name="vid_title_26">ಭಯ, ದುರಾಸೆ ಮತ್ತು ನಿರ್ಲಕ್ಷ್ಯ: ಜನರು ಬಹುಮಾನ ಮತ್ತು ಸೈಬರ್ ವಂಚನೆಗೆ ಏಕೆ ಬೀಳುತ್ತಾರೆ</string>
+    <string name="vid_desc_26">ಲಾಟರಿ, ಬಹುಮಾನ ಮತ್ತು ರಿವಾರ್ಡ್ ಆಮಿಷಗಳು ತುರ್ತು ಮತ್ತು ದುರಾಸೆಯನ್ನು ಹೇಗೆ ಬಳಸಿಕೊಳ್ಳುತ್ತವೆ ಎಂಬುದನ್ನು ತಜ್ಞರು ವಿವರಿಸುತ್ತಾರೆ.</string>
+    <string name="vid_title_27">ಬಹುಮಾನ ಮತ್ತು ಹಣ ದ್ವಿಗುಣ ಬಲೆ: ನಂಬಲಾಗದ ಆಫರ್‌ಗಳನ್ನು ಗುರುತಿಸಿ</string>
+    <string name="vid_desc_27">ದಿಢೀರ್ ಲಾಟರಿ ಗೆಲುವು ಮತ್ತು ಅವಾಸ್ತವಿಕ ಹಣ ದ್ವಿಗುಣ ಭರವಸೆಗಳು ಏಕೆ ನಕಲಿ ಪ್ರಕ್ರಿಯೆ ಶುಲ್ಕ ಕೇಳುತ್ತವೆ.</string>
+    <string name="vid_title_28">ದೊಡ್ಡ ಬಹುಮಾನದ ಭರವಸೆಗಳಿಗೆ ಬೀಳಬೇಡಿ! ಪಾವತಿಸುವ ಮೊದಲು ಪರಿಶೀಲಿಸಿ</string>
+    <string name="vid_desc_28">ಲಾಟರಿ ಅಥವಾ ಕ್ಯಾಶ್‌ಬ್ಯಾಕ್ ಬಹುಮಾನ ಪಡೆಯಲು ಎಂದಿಗೂ ಶುಲ್ಕ ಅಥವಾ ತೆರಿಗೆ ಪಾವತಿಸದಂತೆ NPCI ಸಲಹೆ.</string>
+    <string name="vid_title_29">ಡೀಪ್‌ಫೇಕ್‌ಗಳು, AI ಧ್ವನಿಗಳು ಮತ್ತು ನಕಲಿ ಸಾಮಾಜಿಕ ಗುರುತುಗಳು | CyberSafeLive</string>
+    <string name="vid_desc_29">ಸಾಮಾಜಿಕ ಮಾಧ್ಯಮ ಮತ್ತು ವೀಡಿಯೊ ಕರೆಗಳಲ್ಲಿ ವಂಚಕರು ಧ್ವನಿಯನ್ನು ನಕಲಿಸಿ ಸಂಬಂಧಿಕರು ಅಥವಾ ಅಧಿಕಾರಿಗಳ ಸೋಗು ಹಾಕುವ ವಿಧಾನ.</string>
+    <string name="vid_title_30">ನಕಲಿ ಸಾಮಾಜಿಕ ಜಾಹೀರಾತುಗಳು, ಕ್ಲೋನ್ ಪ್ರೊಫೈಲ್‌ಗಳು ಮತ್ತು ಸೋಗು ವಂಚನೆಗಳು</string>
+    <string name="vid_desc_30">ಹ್ಯಾಕ್ ಆದ ಸ್ನೇಹಿತರ ಖಾತೆಗಳು, ನಕಲಿ ಕಸ್ಟಮರ್-ಕೇರ್ ಹ್ಯಾಂಡಲ್‌ಗಳು ಮತ್ತು ಪ್ರಾಯೋಜಿತ ಸೋಗು ವಂಚನೆಗಳನ್ನು ಗುರುತಿಸಿ.</string>
+    <string name="vid_title_31">ತುರ್ತು ಸೋಗು ವಂಚನೆ: ಪಾವತಿಸುವ ಮೊದಲು ಕುಟುಂಬಕ್ಕೆ ಕರೆ ಮಾಡಿ ಪರಿಶೀಲಿಸಿ</string>
+    <string name="vid_desc_31">ಹ್ಯಾಕ್ ಆದ ಸಾಮಾಜಿಕ ಮಾಧ್ಯಮ ಖಾತೆಗಳಿಗೆ ತುರ್ತು ಹಣ ಕಳುಹಿಸುವ ಮೊದಲು ಸೇವ್ ಮಾಡಿದ ಸಂಖ್ಯೆಗೆ ಏಕೆ ಕರೆ ಮಾಡಬೇಕು.</string>
+</resources>

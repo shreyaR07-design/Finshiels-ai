@@ -1,5 +1,330 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FinShield Mobile</string>
+    <string name="brand_title">FinShield</string>
     <string name="notification_listener_label">FinShield Notification Fraud Guard</string>
+
+    <!-- Navigation & Routes -->
+    <string name="nav_home">Home</string>
+    <string name="nav_sms">SMS</string>
+    <string name="nav_links">Links</string>
+    <string name="nav_qr">QR Scan</string>
+    <string name="nav_upi">UPI</string>
+    <string name="nav_videos">Videos</string>
+    <string name="nav_alerts">Alerts</string>
+    <string name="nav_settings">Settings</string>
+    <string name="cd_alert_history">Alert History</string>
+    <string name="cd_user_profile">User Profile &amp; Language</string>
+
+    <!-- Multilingual & Language Selection -->
+    <string name="lang_english_label">English 🇬🇧</string>
+    <string name="lang_kannada_label">ಕನ್ನಡ (Kannada)</string>
+    <string name="lang_hindi_label">हिन्दी (Hindi)</string>
+    <string name="lang_onboarding_title">Choose Your Language</string>
+    <string name="lang_onboarding_subtitle">Select your preferred language for FinShield alerts, fraud scanners, video awareness, and safety guidance. You can change this anytime in Settings or Profile.</string>
+    <string name="lang_onboarding_continue">Continue</string>
+    <string name="lang_section_title">LANGUAGE SELECTION</string>
+    <string name="lang_card_title">App Language</string>
+    <string name="lang_card_subtitle">Switch immediately between English, Kannada, and Hindi across the entire app.</string>
+    <string name="lang_current_badge">Active: %1$s</string>
+
+    <!-- User Profile -->
+    <string name="profile_section_title">USER PROFILE</string>
+    <string name="profile_title">User Profile &amp; Preferences</string>
+    <string name="profile_subtitle">Manage your identity details for fraud alerts and preferred language settings.</string>
+    <string name="profile_name_label">Full Name</string>
+    <string name="profile_email_label">Email Address</string>
+    <string name="profile_phone_label">Mobile Number (optional)</string>
+    <string name="profile_save_button">Save Profile</string>
+    <string name="profile_saved_msg">Profile preferences saved locally.</string>
+    <string name="profile_guest_name">FinShield Protected User</string>
+    <string name="profile_close">Close</string>
+
+    <!-- Case Reporting Phrases -->
+    <string name="action_submit_case">Submit Case</string>
+    <string name="msg_case_submitted_success">Your case has been successfully submitted.</string>
+
+    <!-- Risk & Channel Enums -->
+    <string name="risk_safe">Safe</string>
+    <string name="risk_suspicious">Suspicious</string>
+    <string name="risk_high_risk">High Risk</string>
+    <string name="channel_sms">SMS</string>
+    <string name="channel_whatsapp_notification">WhatsApp Notification</string>
+    <string name="channel_url">Suspicious Link</string>
+    <string name="channel_qr_code">QR Scan</string>
+    <string name="channel_upi">UPI Check</string>
+    <string name="backend_not_connected">Not Connected</string>
+    <string name="backend_connected">Connected</string>
+    <string name="backend_paused">Paused</string>
+    <string name="backend_chip_connected">Backend Connected</string>
+    <string name="backend_chip_paused">Backend Paused</string>
+    <string name="backend_chip_not_connected">Backend Not Connected</string>
+
+    <!-- Common Components -->
+    <string name="threat_indicators_heading">THREAT INDICATORS</string>
+    <string name="recommended_action_heading">Recommended Action</string>
+    <string name="engine_label">Engine: %1$s</string>
+    <string name="action_acknowledge">Acknowledge</string>
+    <string name="permission_granted_label">Granted</string>
+    <string name="action_ok">OK</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_name">FinShield Fraud Alerts</string>
+    <string name="notif_channel_description">Instant security alerts for Suspicious and High Risk messages or transactions.</string>
+    <string name="notif_prefix_high_risk">HIGH RISK</string>
+    <string name="notif_prefix_suspicious">SUSPICIOUS</string>
+    <string name="notif_title_format">%1$s · %2$s (%3$d/100)</string>
+    <string name="notif_action_format">%1$s\n\nRecommended Action: %2$s</string>
+
+    <!-- Dashboard Screen -->
+    <string name="dash_guard_active">FinShield Guard Active</string>
+    <string name="dash_guard_paused">FinShield Guard Paused</string>
+    <string name="dash_guard_active_desc">On-device protection ready across granted channels</string>
+    <string name="dash_guard_paused_desc">Real-time background screening is paused</string>
+    <string name="dash_pause">Pause</string>
+    <string name="dash_resume">Resume</string>
+    <string name="dash_manage_connection">Manage Connection</string>
+    <string name="dash_metric_total_scans">Total Scans</string>
+    <string name="dash_metric_high_risk">High Risk</string>
+    <string name="dash_metric_permissions">Permissions</string>
+    <string name="dash_metric_unread_alerts">Unread Alerts</string>
+    <string name="dash_security_tools">SECURITY TOOLS</string>
+    <string name="dash_tool_sms_title">SMS Fraud Check</string>
+    <string name="dash_tool_sms_live">Live Guard Ready</string>
+    <string name="dash_tool_sms_manual">Manual + Opt-In</string>
+    <string name="dash_tool_links_title">Link Scanner</string>
+    <string name="dash_tool_links_sub">Phishing &amp; APK check</string>
+    <string name="dash_tool_qr_title">Camera QR Scan</string>
+    <string name="dash_tool_qr_sub">Verify UPI &amp; web QR</string>
+    <string name="dash_tool_upi_title">UPI Safety Check</string>
+    <string name="dash_tool_upi_sub">VPA &amp; collect trap check</string>
+    <string name="dash_tool_videos_title">Scam &amp; Fraud Video Library</string>
+    <string name="dash_tool_videos_sub">Official CyberDost I4C &amp; NPCI awareness videos across 10 scam categories</string>
+    <string name="dash_readiness_title">Channel Permission Readiness</string>
+    <string name="dash_readiness_sms_active">• SMS Auto-Monitor: Active (RECEIVE_SMS granted)</string>
+    <string name="dash_readiness_sms_inactive">• SMS Auto-Monitor: Inactive — grant permission &amp; enable in Settings</string>
+    <string name="dash_readiness_notif_active">• WhatsApp / UPI Alerts: Notification previews enabled (does not access private chats)</string>
+    <string name="dash_readiness_notif_inactive">• WhatsApp / UPI Alerts: Not Enabled — requires Notification Access consent</string>
+    <string name="dash_configure_sync">Configure Permissions &amp; Language</string>
+    <string name="dash_recent_alerts">RECENT ALERTS</string>
+    <string name="dash_view_all">View All (%1$d)</string>
+    <string name="dash_empty_alerts_title">No alerts recorded yet</string>
+    <string name="dash_empty_alerts_desc">Run an SMS check, URL scan, QR scan, or UPI verification to view security assessments here.</string>
+
+    <!-- SMS Fraud Screen -->
+    <string name="sms_title">SMS Fraud Detection</string>
+    <string name="sms_subtitle">Analyze suspicious SMS texts and manage opt-in automatic SMS monitoring. FinShield never stores OTPs, UPI PINs, or passwords.</string>
+    <string name="sms_perm_title">Automatic SMS Screening (RECEIVE_SMS)</string>
+    <string name="sms_perm_active">Granted and active. Incoming SMS threats trigger instant alerts.</string>
+    <string name="sms_perm_granted_inactive">Permission granted. Enable Auto-Monitor in Settings to screen incoming SMS.</string>
+    <string name="sms_perm_missing">Optional runtime permission needed only if you want automatic incoming SMS screening.</string>
+    <string name="sms_perm_grant_btn">Grant SMS</string>
+    <string name="sms_card_title">Inspect SMS Content</string>
+    <string name="sms_sender_label">Sender / Header (optional)</string>
+    <string name="sms_message_label">Paste suspicious SMS message</string>
+    <string name="sms_analyze_btn">Analyze SMS</string>
+    <string name="sms_sample_btn">Sample Scam</string>
+    <string name="sms_default_sender">SMS Sender</string>
+
+    <!-- Link Scanner Screen -->
+    <string name="link_title">Suspicious Link Scanner</string>
+    <string name="link_subtitle">Check links for brand impersonation, Punycode lookalikes, URL shorteners, IP hosts, insecure HTTP, or direct APK downloads.</string>
+    <string name="link_input_label">Enter URL (https://... or http://...)</string>
+    <string name="link_scan_btn">Scan Link</string>
+    <string name="link_sample_btn">Sample Phish</string>
+
+    <!-- QR Scanner Screen -->
+    <string name="qr_title">QR Code Fraud Scanner</string>
+    <string name="qr_subtitle">Scan UPI payment QR codes or web QR links using your device camera before paying or opening links.</string>
+    <string name="qr_perm_title">Camera Permission Required</string>
+    <string name="qr_perm_desc">Grant camera access to decode QR codes inside FinShield without leaving the app.</string>
+    <string name="qr_perm_btn">Allow Camera</string>
+    <string name="qr_camera_prompt">Point camera at a QR code</string>
+    <string name="qr_mlkit_active">On-device ML Kit QR Detection Active</string>
+    <string name="qr_scan_another">Scan Another QR Code</string>
+    <string name="qr_decoded_title">Decoded QR Payload (%1$s)</string>
+    <string name="qr_payee_vpa">Payee VPA: %1$s</string>
+    <string name="qr_payee_name">Payee Name: %1$s</string>
+    <string name="qr_amount">Amount: ₹%1$s</string>
+    <string name="qr_note">Note: %1$s</string>
+
+    <!-- UPI Safety Screen -->
+    <string name="upi_title">UPI Payment Safety Checker</string>
+    <string name="upi_subtitle">Verify a payee VPA, amount, and payment remark before approving any UPI collect or send request.</string>
+    <string name="upi_zero_pin_banner">Zero-PIN Guarantee: Never enter your UPI PIN, bank password, or OTP anywhere here. Receiving money never requires entering a UPI PIN.</string>
+    <string name="upi_card_title">Transaction Details</string>
+    <string name="upi_id_label">Payee UPI ID (VPA) or Mobile</string>
+    <string name="upi_id_placeholder">merchant@okicici or 98XXXXXXXX</string>
+    <string name="upi_name_label">Displayed Payee Name (optional)</string>
+    <string name="upi_amount_label">Amount in INR (optional)</string>
+    <string name="upi_amount_placeholder">e.g. 2500</string>
+    <string name="upi_note_label">Payment Remark / Collect Message (optional)</string>
+    <string name="upi_note_placeholder">e.g. Refund verification / Electricity KYC</string>
+    <string name="upi_check_btn">Check UPI Safety</string>
+    <string name="upi_test_scam_btn">Test Scam</string>
+    <string name="upi_test_safe_btn">Test Safe</string>
+    <string name="upi_sample_scam_note">Enter UPI PIN to receive cashback refund immediately</string>
+    <string name="upi_sample_safe_note">Grocery order #4192</string>
+
+    <!-- Alert History Screen -->
+    <string name="alerts_title">Fraud Alert History</string>
+    <string name="alerts_count_subtitle">%1$d recorded event(s) stored locally on this device.</string>
+    <string name="alerts_clear_btn">Clear</string>
+    <string name="alerts_filter_all">All (%1$d)</string>
+    <string name="alerts_filter_high_risk">High Risk (%1$d)</string>
+    <string name="alerts_filter_suspicious">Suspicious (%1$d)</string>
+    <string name="alerts_filter_safe">Safe (%1$d)</string>
+    <string name="alerts_empty_title">No Matching Alerts</string>
+    <string name="alerts_empty_desc">Run an SMS, URL, QR, or UPI check—or enable real-time monitoring in Settings—to record security evaluations here.</string>
+
+    <!-- Settings & Permissions Screen -->
+    <string name="settings_title">Settings, Profile &amp; Permissions</string>
+    <string name="settings_subtitle">Manage app language, user profile, Android permission controls, opt-in monitoring toggles, and backend sync.</string>
+    <string name="settings_rt_active">Real-Time Protection: Active</string>
+    <string name="settings_rt_paused">Real-Time Protection: Paused</string>
+    <string name="settings_rt_desc">When paused, automatic SMS and notification screening are suspended while manual tools remain available.</string>
+    <string name="settings_android_perms_heading">ANDROID PERMISSIONS</string>
+    <string name="settings_perm_camera_title">Camera (CAMERA)</string>
+    <string name="settings_perm_camera_desc">Used exclusively inside FinShield to scan UPI and web QR codes locally with ML Kit.</string>
+    <string name="settings_perm_sms_title">SMS Screening (RECEIVE_SMS)</string>
+    <string name="settings_perm_sms_desc">Optional permission to evaluate incoming SMS texts in real time. OTPs and PINs are never stored.</string>
+    <string name="settings_perm_notif_title">Security Alerts (POST_NOTIFICATIONS)</string>
+    <string name="settings_perm_notif_desc">Displays immediate system warnings when a high-risk or suspicious message is detected.</string>
+    <string name="settings_perm_listener_title">Notification Listener Access</string>
+    <string name="settings_perm_listener_desc">Explicit Android setting required to inspect incoming WhatsApp or UPI payment notification previews. Never accesses private chat databases.</string>
+    <string name="settings_allow_btn">Allow</string>
+    <string name="settings_open_settings_btn">Open Settings</string>
+    <string name="settings_channels_heading">OPT-IN MONITORING CHANNELS</string>
+    <string name="settings_chan_sms_title">Automatic SMS Threat Screening</string>
+    <string name="settings_chan_sms_sub">Requires RECEIVE_SMS permission. Scans incoming SMS alerts using on-device heuristics (and backend when connected).</string>
+    <string name="settings_chan_wa_title">WhatsApp Notification Preview Analysis</string>
+    <string name="settings_chan_wa_sub">Requires Notification Access. Evaluates notification preview text only; never reads private WhatsApp chat history.</string>
+    <string name="settings_chan_upi_title">UPI Collect Notification Alerts</string>
+    <string name="settings_chan_upi_sub">Requires Notification Access. Flags high-risk collect or refund scam prompts shown in payment notifications.</string>
+    <string name="settings_privacy_banner">Privacy Commitment: FinShield never requests or stores bank passwords, UPI PINs, or OTPs. WhatsApp screening inspects only Android notification previews you explicitly allow.</string>
+    <string name="settings_backend_heading">BACKEND COMPANION SYNC (OPTIONAL)</string>
+    <string name="settings_backend_status_title">Connection Status</string>
+    <string name="settings_backend_connected_info">Device ID: %1$s · Synced with %2$s</string>
+    <string name="settings_backend_disconnected_info">Not connected. On-device fraud detection runs locally until you pair with your FinShield /api/android or Python FastAPI server.</string>
+    <string name="settings_backend_url_label">Server Base URL</string>
+    <string name="settings_backend_url_placeholder">https://your-finshield-host</string>
+    <string name="settings_backend_code_label">Device Pairing Code</string>
+    <string name="settings_backend_code_placeholder">6-character code from Real-Time Protection web dashboard</string>
+    <string name="settings_backend_connect_btn">Connect &amp; Pair Device</string>
+    <string name="settings_backend_sync_btn">Sync Permissions</string>
+    <string name="settings_backend_disconnect_btn">Disconnect</string>
+    <string name="vm_backend_connected_feedback">Connected to backend as device %1$s.</string>
+    <string name="vm_backend_failed_feedback">Backend connection failed.</string>
+    <string name="vm_backend_synced_feedback">Permissions synced to backend.</string>
+    <string name="vm_backend_saved_local_feedback">Backend not connected; permissions saved locally.</string>
+    <string name="vm_backend_disconnected_feedback">Backend companion disconnected and local token cleared.</string>
+
+    <!-- Video Library Screen -->
+    <string name="video_lib_title">Scam &amp; Fraud Awareness Library</string>
+    <string name="video_lib_subtitle">Trusted official briefings from CyberDost (I4C) &amp; NPCI UPI Chalega</string>
+    <string name="video_lib_channel_btn">CyberDost I4C Channel</string>
+    <string name="video_lib_verified_count">%1$d verified videos</string>
+    <string name="video_lib_search_placeholder">Search UPI, WhatsApp OTP, phishing, digital arrest, loan...</string>
+    <string name="cd_search_videos">Search videos</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="video_lib_filter_all">All (%1$d)</string>
+    <string name="video_lib_empty_title">No matching awareness videos found</string>
+    <string name="video_lib_empty_desc">Only official scam and fraud awareness videos are shown here. Try another keyword or reset your filters.</string>
+    <string name="video_lib_reset_filters">Reset Filters</string>
+    <string name="video_lib_source_prefix">Source: %1$s</string>
+    <string name="video_lib_unavailable_notice">Video currently unavailable on YouTube</string>
+    <string name="video_lib_watch_btn">Watch Video</string>
+    <string name="video_lib_check_btn">Check Availability</string>
+    <string name="video_lib_err_invalid_title">Invalid Video Link</string>
+    <string name="video_lib_err_invalid_msg">This video URL could not be verified safely.</string>
+    <string name="video_lib_err_unavail_title">Video Unavailable on YouTube</string>
+    <string name="video_lib_err_unavail_msg">%1$s You can browse more verified awareness videos directly on the official CyberDost I4C channel.</string>
+    <string name="video_lib_err_open_title">Unable to Open Video</string>
+    <string name="video_lib_err_channel_title">Cannot Open Channel</string>
+    <string name="video_lib_err_channel_msg">No YouTube app or web browser found on this device.</string>
+    <string name="video_lib_open_channel_btn">Open CyberDost Channel</string>
+    <string name="video_err_validation_failed">This awareness video link failed safety validation.</string>
+    <string name="video_err_no_app">No YouTube app or web browser is installed on this device to play this video.</string>
+    <string name="video_err_restricted">Unable to launch external video player due to device restrictions.</string>
+
+    <!-- 10 Scam Video Categories -->
+    <string name="vid_cat_upi">UPI and payment fraud awareness</string>
+    <string name="vid_cat_whatsapp">WhatsApp scams and OTP fraud</string>
+    <string name="vid_cat_phishing">Phishing links and fake websites</string>
+    <string name="vid_cat_jobs">Fake job and internship scams</string>
+    <string name="vid_cat_digital_arrest">Digital arrest and fake police scams</string>
+    <string name="vid_cat_investment">Online investment and trading scams</string>
+    <string name="vid_cat_loan">Fake loan apps and banking fraud</string>
+    <string name="vid_cat_qr">QR code and payment screenshot scams</string>
+    <string name="vid_cat_lottery">Lottery and prize scams</string>
+    <string name="vid_cat_social">Social media impersonation and account hacking</string>
+
+    <!-- Video Badges -->
+    <string name="vid_badge_i4c">Official I4C MHA</string>
+    <string name="vid_badge_npci">Official NPCI</string>
+    <string name="vid_badge_bank">Bank Fraud Session</string>
+
+    <!-- Localized Video Descriptions (31 verified entries) -->
+    <string name="vid_title_1">How to Make Digital &amp; UPI Payments Safely | ACP Priyanshu Diwan</string>
+    <string name="vid_desc_1">Cybercrime officer explains essential safeguards against fraudulent UPI requests, payment traps, and account drains.</string>
+    <string name="vid_title_2">Bhola aur Chatur #2 - Money Doubling &amp; Fake UPI Schemes</string>
+    <string name="vid_desc_2">NPCI UPI Chalega awareness film showing how fraudsters trick users with fake double-money UPI offers.</string>
+    <string name="vid_title_3">Received an Urgent Money Request? Verify Before You Pay!</string>
+    <string name="vid_desc_3">Learn why you must verify collect requests and payee details before entering your UPI PIN.</string>
+    <string name="vid_title_4">WhatsApp Verification Scam: Never Share Your OTP or Code</string>
+    <string name="vid_desc_4">Official CyberDost alert explaining how scammers hijack WhatsApp accounts using 6-digit registration codes.</string>
+    <string name="vid_title_5">Can Your WhatsApp Be Hacked? Latest Scams &amp; Security Tips</string>
+    <string name="vid_desc_5">CyberSafeLive briefing on linked-device hijacks, OTP social engineering, and two-step verification protection.</string>
+    <string name="vid_title_6">Call Forwarding Scam Explained | Fake Delivery Call &amp; USSD Fraud</string>
+    <string name="vid_desc_6">How fake delivery agents trick victims into dialing USSD forwarding codes to intercept voice and WhatsApp OTPs.</string>
+    <string name="vid_title_7">Fake SMS Scams &amp; Malicious APKs | Addl. SP Ankush Mishra</string>
+    <string name="vid_desc_7">Spot fraudulent banking/KYC phishing links and malicious Android APK downloads sent via SMS and messaging apps.</string>
+    <string name="vid_title_8">Before You Book, Check the Website | Fake Booking Site Scam</string>
+    <string name="vid_desc_8">How clone hotel, travel, and booking websites impersonate trusted brands to steal card and UPI payments.</string>
+    <string name="vid_title_9">How Social Media Offers Lead to Fake Websites &amp; APKs</string>
+    <string name="vid_desc_9">Identify lookalike discount websites and harmful APK links promoted through fake seasonal offer posts.</string>
+    <string name="vid_title_10">Online Job Scam Explained: Fake Recruiters &amp; Verification Fees</string>
+    <string name="vid_desc_10">Recognize fraudulent recruiters who ask for registration, training, or verification payments on WhatsApp.</string>
+    <string name="vid_title_11">Job Scam Alert: How Fraudsters Target Job Seekers &amp; Interns</string>
+    <string name="vid_desc_11">Warning signs of fake offer letters, interview fee scams, and credential theft targeting students and applicants.</string>
+    <string name="vid_title_12">Prepaid Task &amp; Like-to-Earn Part-Time Job Scam Alert</string>
+    <string name="vid_desc_12">How task scammers pay small initial rewards to lure victims into depositing large prepaid amounts.</string>
+    <string name="vid_title_13">SIM Box Scams &amp; Digital Arrest Fraud | Kiran Yadav, IPS</string>
+    <string name="vid_desc_13">Senior IPS cybercrime officer explains how scammers stage fake police video calls and digital arrest extortion.</string>
+    <string name="vid_title_14">Fake Police Calls &amp; Arrest Threats: How Scammers Trap Victims</string>
+    <string name="vid_desc_14">Understand the psychological pressure used in fake courier/police calls and why police never conduct digital arrests.</string>
+    <string name="vid_title_15">Stay Alert Against Digital Arrest Scams – Call 1930 Immediately</string>
+    <string name="vid_desc_15">NPCI awareness message reminding citizens never to transfer funds under video-call arrest threats and to dial 1930.</string>
+    <string name="vid_title_16">Truth Behind Fake Investment Apps &amp; Social Media Trading Ads</string>
+    <string name="vid_desc_16">CyberSafeLive deep dive into spoofed trading dashboards and guaranteed-return social media ad traps.</string>
+    <string name="vid_title_17">Crypto Scam or Real Investment? Spot Red Flags | Forensic Expert</string>
+    <string name="vid_desc_17">I4C forensic expert explains how fake crypto platforms manipulate profits and block withdrawals.</string>
+    <string name="vid_title_18">Online Investment Scam: Guaranteed High Returns Explained</string>
+    <string name="vid_desc_18">Avoid unregulated stock-tip groups and fraudulent investment apps promising risk-free daily profits.</string>
+    <string name="vid_title_19">Instant Loan App or a Trap? Vikram &amp; Betaal Reveal the Truth</string>
+    <string name="vid_desc_19">How predatory unlicensed loan apps harvest phone contacts and photos to extort borrowers.</string>
+    <string name="vid_title_20">Financial Fraud? Know What Your Bank Can Do | HDFC Bank Expert</string>
+    <string name="vid_desc_20">Banking fraud specialist explains immediate steps to freeze cards, report unauthorized debits, and protect accounts.</string>
+    <string name="vid_title_21">Staying Safe from Banking &amp; Cyber Frauds | ACP Manoj Kumar</string>
+    <string name="vid_desc_21">Practical bank safety tips for merchants, farmers, and small traders against KYC, loan, and account frauds.</string>
+    <string name="vid_title_22">Cybercrime Awareness &amp; IT Act 2000 | Legal Expert Satendra Gupta</string>
+    <string name="vid_desc_22">Legal rights, cyber fraud reporting timelines, and statutory protections under India’s IT Act.</string>
+    <string name="vid_title_23">Fake Payment Screenshot Scam &amp; Refund QR Trap Explained</string>
+    <string name="vid_desc_23">How scammers show edited payment screenshots or trick drivers and sellers into scanning refund QR codes.</string>
+    <string name="vid_title_24">Fake Credit Message Scam - Always Verify Bank Balance First</string>
+    <string name="vid_desc_24">Never trust SMS or screenshot alerts alone when returning excess money; verify directly in your bank app.</string>
+    <string name="vid_title_25">UPI &amp; QR Safety: Never Enter or Share Your UPI PIN to Receive</string>
+    <string name="vid_desc_25">Clear NPCI reminder that scanning a QR code or entering a UPI PIN only sends money out of your account.</string>
+    <string name="vid_title_26">Fear, Greed &amp; Negligence: Why People Fall for Prize &amp; Cyber Scams</string>
+    <string name="vid_desc_26">Cybersecurity expert breaks down how lottery, prize, and reward lures exploit urgency and greed.</string>
+    <string name="vid_title_27">Prize &amp; Reward Multiplier Trap: Spot Too-Good-to-Be-True Offers</string>
+    <string name="vid_desc_27">Why sudden lottery winnings and unrealistic cash-multiplier promises always demand fake processing fees.</string>
+    <string name="vid_title_28">Don’t Fall for Big Reward Promises! Verify Before Paying</string>
+    <string name="vid_desc_28">NPCI advisory warning users never to pay release fees or taxes to claim lottery or cashback prizes.</string>
+    <string name="vid_title_29">Deepfakes, AI Voices &amp; Fake Social Identities | CyberSafeLive</string>
+    <string name="vid_desc_29">Learn how criminals clone voices and impersonate relatives or officials over social media and video calls.</string>
+    <string name="vid_title_30">Fake Social Ads, Cloned Profiles &amp; Impersonation Scams</string>
+    <string name="vid_desc_30">Identify compromised friend accounts, fake customer-care handles, and sponsored impersonation scams.</string>
+    <string name="vid_title_31">Emergency Impersonation Scam: Verify With Family Before Paying</string>
+    <string name="vid_desc_31">Why you must call back on a saved number before sending urgent money to hacked social media accounts.</string>
 </resources>

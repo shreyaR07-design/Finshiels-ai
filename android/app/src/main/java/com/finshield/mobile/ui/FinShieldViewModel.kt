@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.finshield.mobile.FinShieldApplication
+import com.finshield.mobile.R
 import com.finshield.mobile.domain.model.BackendConnectionState
 import com.finshield.mobile.domain.model.FraudAlertRecord
 import com.finshield.mobile.domain.model.FraudAnalysisResult
@@ -13,6 +14,10 @@ import com.finshield.mobile.domain.model.ProtectionPreferences
 import com.finshield.mobile.domain.model.QrParsedPayload
 import com.finshield.mobile.domain.model.ThreatChannel
 import com.finshield.mobile.domain.model.UpiCheckInput
+import com.finshield.mobile.platform.locale.AppLanguage
+import com.finshield.mobile.platform.locale.AppLanguageManager
+import com.finshield.mobile.platform.locale.LocalUserProfile
+import com.finshield.mobile.platform.notifications.FraudAlertNotifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +30,17 @@ class FinShieldViewModel(application: Application) : AndroidViewModel(applicatio
     val preferences: StateFlow<ProtectionPreferences> = repo.preferences
     val permissions: StateFlow<PermissionSnapshot> = repo.permissions
     val alerts: StateFlow<List<FraudAlertRecord>> = repo.alerts
+
+    private val _selectedLanguage = MutableStateFlow(AppLanguageManager.getSelectedLanguage(application))
+    val selectedLanguage: StateFlow<AppLanguage> = _selectedLanguage.asStateFlow()
+
+    private val _needsLanguageOnboarding = MutableStateFlow(
+        !AppLanguageManager.hasCompletedLanguageOnboarding(application)
+    )
+    val needsLanguageOnboarding: StateFlow<Boolean> = _needsLanguageOnboarding.asStateFlow()
+
+    private val _userProfile = MutableStateFlow(AppLanguageManager.getUserProfile(application))
+    val userProfile: StateFlow<LocalUserProfile> = _userProfile.asStateFlow()
 
     private val _smsResult = MutableStateFlow<FraudAnalysisResult?>(null)
     val smsResult: StateFlow<FraudAnalysisResult?> = _smsResult.asStateFlow()
@@ -43,6 +59,30 @@ class FinShieldViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _statusFeedback = MutableStateFlow<String?>(null)
     val statusFeedback: StateFlow<String?> = _statusFeedback.asStateFlow()
+
+    private fun localizedContext() = AppLanguageManager.wrapContext(getApplication())
+
+    fun selectLanguage(language: AppLanguage, completeOnboarding: Boolean = true) {
+        val ctx = getApplication<Application>()
+        AppLanguageManager.setLanguage(ctx, language, markOnboarded = completeOnboarding)
+        _selectedLanguage.value = language
+        if (completeOnboarding) {
+            _needsLanguageOnboarding.value = false
+        }
+        // Keep notification channel title/description synced with active language
+        runCatching { FraudAlertNotifier.ensureChannel(ctx) }
+    }
+
+    fun dismissLanguageOnboarding() {
+        val ctx = getApplication<Application>()
+        AppLanguageManager.markLanguageOnboardingCompleted(ctx)
+        _needsLanguageOnboarding.value = false
+    }
+
+    fun saveUserProfile(profile: LocalUserProfile) {
+        AppLanguageManager.saveUserProfile(getApplication(), profile)
+        _userProfile.value = profile
+    }
 
     fun refreshPermissions() {
         repo.refreshPermissions()
@@ -68,10 +108,11 @@ class FinShieldViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun analyzeSmsMessage(sender: String, messageText: String) {
         if (messageText.isBlank()) return
+        val defaultSender = localizedContext().getString(R.string.sms_default_sender)
         viewModelScope.launch {
             _busy.value = true
             _smsResult.value = repo.evaluateAndRecordMessage(
-                sender = sender.ifBlank { "SMS Sender" },
+                sender = sender.ifBlank { defaultSender },
                 messageText = messageText,
                 channel = ThreatChannel.SMS,
                 notifyIfThreat = false
@@ -120,6 +161,7 @@ class FinShieldViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun connectBackendCompanion(baseUrl: String, pairingCode: String) {
+        val ctx = localizedContext()
         viewModelScope.launch {
             _busy.value = true
             _statusFeedback.value = null
@@ -131,32 +173,38 @@ class FinShieldViewModel(application: Application) : AndroidViewModel(applicatio
             )
             repo.refreshPermissions()
             _statusFeedback.value = result.fold(
-                onSuccess = { deviceId -> "Connected to backend as device $deviceId." },
-                onFailure = { err -> err.message ?: "Backend connection failed." }
+                onSuccess = { deviceId ->
+                    ctx.getString(R.string.vm_backend_connected_feedback, deviceId)
+                },
+                onFailure = { err ->
+                    err.message ?: ctx.getString(R.string.vm_backend_failed_feedback)
+                }
             )
             _busy.value = false
         }
     }
 
     fun syncBackendPermissions() {
+        val ctx = localizedContext()
         viewModelScope.launch {
             _busy.value = true
             val ok = repo.backendSync.syncPermissions(permissions.value)
             _statusFeedback.value = if (ok) {
-                "Permissions synced to backend."
+                ctx.getString(R.string.vm_backend_synced_feedback)
             } else {
-                "Backend not connected; permissions saved locally."
+                ctx.getString(R.string.vm_backend_saved_local_feedback)
             }
             _busy.value = false
         }
     }
 
     fun disconnectBackendCompanion() {
+        val ctx = localizedContext()
         viewModelScope.launch {
             _busy.value = true
             repo.backendSync.disconnect()
             repo.refreshPermissions()
-            _statusFeedback.value = "Backend companion disconnected and local token cleared."
+            _statusFeedback.value = ctx.getString(R.string.vm_backend_disconnected_feedback)
             _busy.value = false
         }
     }

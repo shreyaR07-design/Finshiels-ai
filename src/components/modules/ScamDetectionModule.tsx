@@ -50,6 +50,7 @@ import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
 import { AudioTranscribeButton } from '../common/AudioTranscribeButton';
 import { useToast } from '../common/Toast';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface ScamDetectionModuleProps {
   onSaveAsIncident: (
@@ -245,6 +246,66 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const reportRef = useRef<HTMLDivElement | null>(null);
   const { addToast } = useToast();
+  const { language, t, localizeClassification } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+
+  const channelLabel = (ch: string) => {
+    if (ch === 'Email') return L('Email', 'ಇಮೇಲ್', 'ईमेल');
+    if (ch === 'WhatsApp Message') return L('WhatsApp Message', 'WhatsApp ಸಂದೇಶ', 'WhatsApp संदेश');
+    if (ch === 'Payment Request') return L('Payment Request', 'ಪಾವತಿ ವಿನಂತಿ', 'भुगतान अनुरोध');
+    if (ch === 'Voice Call / Audio') return L('Voice Call / Audio', 'ಧ್ವನಿ ಕರೆ / ಆಡಿಯೋ', 'वॉयस कॉल / ऑडियो');
+    if (ch === 'Telegram / Other') return L('Telegram / Other', 'Telegram / ಇತರೆ', 'Telegram / अन्य');
+    return ch;
+  };
+
+  const localizedThreatDimensions = THREAT_DIMENSIONS.map((dim) => {
+    if (dim.category === 'Suspicious Words') {
+      return {
+        ...dim,
+        label: L('Suspicious Words', 'ಅನುಮಾನಾಸ್ಪದ ಪದಗಳು', 'संदिग्ध शब्द'),
+        description: L(dim.description, 'ಫಿಶಿಂಗ್ ಪದಗಳು, OTP ಆಮಿಷ ಮತ್ತು ವಂಚನೆಯ ಲಿಂಕ್‌ಗಳು', 'फ़िशिंग शब्दावली, OTP झांसा और भ्रामक लिंक'),
+      };
+    }
+    if (dim.category === 'Urgency Tactics') {
+      return {
+        ...dim,
+        label: L('Urgency Tactics', 'ತುರ್ತು ಒತ್ತಡ ತಂತ್ರ', 'अत्यावश्यक दबाव की चाल'),
+        description: L(dim.description, 'ಖಾತೆ ಸ್ಥಗಿತ, ದಂಡ ಮತ್ತು ತಕ್ಷಣದ ಕ್ರಮದ ಬೆದರಿಕೆಗಳು', 'नकली समयसीमा, खाता बंद करने और जुर्माने की धमकी'),
+      };
+    }
+    if (dim.category === 'Fake Rewards') {
+      return {
+        ...dim,
+        label: L('Fake Rewards', 'ನಕಲಿ ಬಹುಮಾನಗಳು', 'नकली इनाम'),
+        description: L(dim.description, 'ಅವಾಸ್ತವಿಕ ಲಾಭ, ಲಾಟರಿ, ಕ್ಯಾಶ್‌ಬ್ಯಾಕ್ ಮತ್ತು ಬೋನಸ್ ಆಮಿಷ', 'अवास्तविक इनाम, लॉटरी, कैशबैक और बोनस जाल'),
+      };
+    }
+    if (dim.category === 'Impersonation') {
+      return {
+        ...dim,
+        label: L('Impersonation', 'ನಕಲಿ ಗುರುತು', 'नकली पहचान'),
+        description: L(dim.description, 'ಬ್ಯಾಂಕ್, ನೇಮಕಾತಿದಾರರು ಮತ್ತು ಅಧಿಕಾರಿಗಳ ಸೋಗು', 'नकली बैंक, भर्तीकर्ता, अधिकारी और सहायता एजेंट'),
+      };
+    }
+    return {
+      ...dim,
+      label: L('Payment Requests', 'ಪಾವತಿ ವಿನಂತಿಗಳು', 'भुगतान अनुरोध'),
+      description: L(dim.description, 'ಮುಂಗಡ ಹಣ, ನೋಂದಣಿ ಶುಲ್ಕ ಮತ್ತು UPI PIN ಒತ್ತಾಯ', 'अग्रिम जमा, टोकन शुल्क और रिवर्स UPI PIN की मांग'),
+    };
+  });
+
+  const sampleTitleByIdx = (idx: number) => {
+    const map = [
+      L('Bank KYC Phishing SMS', 'ಬ್ಯಾಂಕ್ KYC ಫಿಶಿಂಗ್ SMS', 'बैंक KYC फ़िशिंग SMS'),
+      L('CEO / Vendor Invoice Email', 'CEO / ಬಿಲ್ ವಂಚನೆ ಇಮೇಲ್', 'CEO / विक्रेता चालान ईमेल'),
+      L('WhatsApp Job & Reward Scam', 'WhatsApp ಉದ್ಯೋಗ ಮತ್ತು ಬಹುಮಾನ ವಂಚನೆ', 'WhatsApp नौकरी और इनाम घोटाला'),
+      L('Reverse UPI PIN Payment Request', 'UPI PIN ಪಾವತಿ ವಂಚನೆ', 'रिवर्स UPI PIN भुगतान जाल'),
+      L('Utility Disconnection Threat', 'ವಿದ್ಯುತ್ ಕಡಿತ ಬೆದರಿಕೆ SMS', 'बिजली काटने की धमकी SMS'),
+      L('Legitimate Bank Debit Alert', 'ನಿಜವಾದ ಬ್ಯಾಂಕ್ ಖರ್ಚು ಸಂದೇಶ', 'वैध बैंक डेबिट अलर्ट'),
+    ];
+    return map[idx] || SAMPLE_MESSAGES[idx]?.label || '';
+  };
 
   const stopCameraStream = () => {
     if (cameraStreamRef.current) {
@@ -270,7 +331,13 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     setCameraError(null);
     setValidationError(null);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError('Camera access is not supported in this browser or context. You can upload an image file instead.');
+      setCameraError(
+        L(
+          'Camera access is not supported in this browser or context. You can upload an image file instead.',
+          'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಕ್ಯಾಮೆರಾ ಪ್ರವೇಶ ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. ಬದಲಿಗೆ ನೀವು ಚಿತ್ರದ ಫೈಲ್ ಅನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಬಹುದು.',
+          'इस ब्राउज़र में कैमरा एक्सेस समर्थित नहीं है। आप इसके बजाय छवि फ़ाइल अपलोड कर सकते हैं।'
+        )
+      );
       return;
     }
     try {
@@ -289,10 +356,23 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     } catch (err: any) {
       const msg =
         err?.name === 'NotAllowedError'
-          ? 'Camera permission was denied. Allow camera access in browser settings or upload an image.'
+          ? L(
+              'Camera permission was denied. Allow camera access in browser settings or upload an image.',
+              'ಕ್ಯಾಮೆರಾ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಅನುಮತಿ ನೀಡಿ ಅಥವಾ ಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+              'कैमरा अनुमति अस्वीकृत। ब्राउज़र सेटिंग में कैमरा अनुमति दें या छवि अपलोड करें।'
+            )
           : err?.name === 'NotFoundError'
-            ? 'No camera device was detected. Please upload an image screenshot instead.'
-            : err?.message || 'Unable to start camera stream.';
+            ? L(
+                'No camera device was detected. Please upload an image screenshot instead.',
+                'ಯಾವುದೇ ಕ್ಯಾಮೆರಾ ಸಾಧನ ಕಂಡುಬಂದಿಲ್ಲ. ದಯವಿಟ್ಟು ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಚಿತ್ರವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+                'कोई कैमरा डिवाइस नहीं मिला। कृपया इसके बजाय स्क्रीनशॉट छवि अपलोड करें।'
+              )
+            : err?.message ||
+              L(
+                'Unable to start camera stream.',
+                'ಕ್ಯಾಮೆರಾ ಸ್ಟ್ರೀಮ್ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+                'कैमरा स्ट्रीम शुरू करने में असमर्थ।'
+              );
       setCameraError(msg);
       stopCameraStream();
     }
@@ -301,7 +381,13 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   const handleCaptureCameraFrame = () => {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
-      setCameraError('Camera video frame is not ready yet. Please wait a moment and capture again.');
+      setCameraError(
+        L(
+          'Camera video frame is not ready yet. Please wait a moment and capture again.',
+          'ಕ್ಯಾಮೆರಾ ವೀಡಿಯೊ ಫ್ರೇಮ್ ಇನ್ನೂ ಸಿದ್ಧವಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯ ಕಾಯಿರಿ ಮತ್ತು ಮತ್ತೆ ಸೆರೆಹಿಡಿಯಿರಿ.',
+          'कैमरा वीडियो फ़्रेम अभी तैयार नहीं है। कृपया थोड़ा प्रतीक्षा करें और फिर से कैप्चर करें।'
+        )
+      );
       return;
     }
     const canvas = document.createElement('canvas');
@@ -309,7 +395,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     canvas.height = video.videoHeight;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      setCameraError('Could not read camera frame.');
+      setCameraError(L('Could not read camera frame.', 'ಕ್ಯಾಮೆರಾ ಫ್ರೇಮ್ ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'कैमरा फ़्रेम पढ़ने में असमर्थ।'));
       return;
     }
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -332,11 +418,23 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
 
     const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
     if (!allowedTypes.includes(file.type)) {
-      setValidationError('Unsupported image format. Please upload a PNG, JPEG, WebP, or GIF image.');
+      setValidationError(
+        L(
+          'Unsupported image format. Please upload a PNG, JPEG, WebP, or GIF image.',
+          'ಬೆಂಬಲಿತವಲ್ಲದ ಚಿತ್ರದ ಸ್ವರೂಪ. ದಯವಿಟ್ಟು PNG, JPEG, WebP ಅಥವಾ GIF ಚಿತ್ರವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+          'असमर्थित छवि प्रारूप। कृपया PNG, JPEG, WebP या GIF छवि अपलोड करें।'
+        )
+      );
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setValidationError('Image size exceeds the 10MB limit. Please choose a smaller file.');
+      setValidationError(
+        L(
+          'Image size exceeds the 10MB limit. Please choose a smaller file.',
+          'ಚಿತ್ರದ ಗಾತ್ರ 10MB ಮಿತಿಯನ್ನು ಮೀರಿದೆ. ದಯವಿಟ್ಟು ಚಿಕ್ಕ ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ.',
+          'छवि का आकार 10MB की सीमा से अधिक है। कृपया छोटी फ़ाइल चुनें।'
+        )
+      );
       return;
     }
 
@@ -354,11 +452,19 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
         setResult(null);
         setActiveHistoryId(null);
       } else {
-        setValidationError('Unable to read the selected image file.');
+        setValidationError(
+          L('Unable to read the selected image file.', 'ಆಯ್ಕೆಮಾಡಿದ ಚಿತ್ರ ಫೈಲ್ ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'चयनित छवि फ़ाइल पढ़ने में असमर्थ।')
+        );
       }
     };
     reader.onerror = () => {
-      setValidationError('Failed to read the selected image file. Please try another file.');
+      setValidationError(
+        L(
+          'Failed to read the selected image file. Please try another file.',
+          'ಆಯ್ಕೆಮಾಡಿದ ಚಿತ್ರ ಫೈಲ್ ಓದಲು ವಿಫಲವಾಗಿದೆ. ದಯವಿಟ್ಟು ಬೇರೆ ಫೈಲ್ ಪ್ರಯತ್ನಿಸಿ.',
+          'चयनित छवि फ़ाइल पढ़ने में विफल। कृपया दूसरी फ़ाइल आज़माएँ।'
+        )
+      );
     };
     reader.readAsDataURL(file);
   };
@@ -372,13 +478,23 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     const activeImage = imagePayload !== undefined ? imagePayload : attachedImage;
     if (!trimmed && !activeImage) {
       setValidationError(
-        'Please paste a suspicious SMS, email, WhatsApp message, or attach an image/camera capture before running AI analysis.'
+        L(
+          'Please paste a suspicious SMS, email, WhatsApp message, or attach an image/camera capture before running AI analysis.',
+          'ವಿಶ್ಲೇಷಣೆಗೂ ಮುನ್ನ ದಯವಿಟ್ಟು ಅನುಮಾನಾಸ್ಪದ SMS, ಇಮೇಲ್, WhatsApp ಸಂದೇಶವನ್ನು ಅಂಟಿಸಿ ಅಥವಾ ಚಿತ್ರ ಲಗತ್ತಿಸಿ.',
+          'विश्लेषण चलाने से पहले कृपया संदिग्ध SMS, ईमेल, WhatsApp संदेश पेस्ट करें या छवि संलग्न करें।'
+        )
       );
       return;
     }
 
     if (trimmed.length > 10000) {
-      setValidationError('Message exceeds the 10,000 character limit. Please shorten the text.');
+      setValidationError(
+        L(
+          'Message exceeds the 10,000 character limit. Please shorten the text.',
+          'ಸಂದೇಶವು 10,000 ಅಕ್ಷರಗಳ ಮಿತಿಯನ್ನು ಮೀರಿದೆ. ದಯವಿಟ್ಟು ಪಠ್ಯವನ್ನು ಚಿಕ್ಕದಾಗಿಸಿ.',
+          'संदेश 10,000 अक्षरों की सीमा से अधिक है। कृपया टेक्स्ट छोटा करें।'
+        )
+      );
       return;
     }
 
@@ -424,18 +540,23 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             : data.classification === 'Suspicious'
               ? 'info'
               : 'success',
-        title: `Classification: ${data.classification}`,
-        message: `${data.scamTypeDetected} (Risk Score: ${data.riskScore}/100)`,
+        title: localizeClassification(data.classification),
+        message: `${data.scamTypeDetected} (${data.riskScore}/100)`,
       });
     } catch (err: any) {
       const message =
-        err?.message || 'Unable to complete AI scam analysis. Please check your connection and try again.';
+        err?.message ||
+        L(
+          'Unable to complete AI scam analysis. Please check your connection and try again.',
+          'ವಂಚನೆ ವಿಶ್ಲೇಷಣೆ ಪೂರ್ಣಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+          'घोटाला विश्लेषण पूरा करने में असमर्थ। कृपया पुनः प्रयास करें।'
+        );
       setResult(null);
       setActiveHistoryId(null);
       setErrorMsg(message);
       addToast({
         type: 'warning',
-        title: 'AI Analysis Failed',
+        title: L('Analysis Failed', 'ವಿಶ್ಲೇಷಣೆ ವಿಫಲವಾಗಿದೆ', 'विश्लेषण विफल रहा'),
         message,
       });
     } finally {
@@ -503,8 +624,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     setActiveHistoryId(null);
     addToast({
       type: 'info',
-      title: 'History Cleared',
-      message: 'All saved scam scan history has been removed.',
+      title: L('History Cleared', 'ಇತಿಹಾಸ ತೆರವುಗೊಳಿಸಲಾಗಿದೆ', 'इतिहास साफ़ किया गया'),
+      message: L(
+        'All saved scam scan history has been removed.',
+        'ಉಳಿಸಲಾದ ಎಲ್ಲಾ ವಂಚನೆ ಸ್ಕ್ಯಾನ್ ಇತಿಹಾಸವನ್ನು ತೆಗೆದುಹಾಕಲಾಗಿದೆ.',
+        'सहेजा गया सारा घोटाला स्कैन इतिहास हटा दिया गया है।'
+      ),
     });
   };
 
@@ -524,33 +649,33 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     setSavedSuccess(true);
     addToast({
       type: 'success',
-      title: 'Incident Logged',
-      message: 'Case saved to the Incident Center.',
+      title: L('Incident Logged', 'ಘಟನೆ ದಾಖಲಾಗಿದೆ', 'घटना दर्ज की गई'),
+      message: L('Case saved to the Incident Center.', 'ಪ್ರಕರಣವನ್ನು ಘಟನೆ ಕೇಂದ್ರದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.', 'मामला घटना केंद्र में सहेजा गया।'),
     });
   };
 
   const copyToClipboard = () => {
     if (!result) return;
     const summaryText = [
-      `[FinShield AI Scam Analysis Report]`,
-      `Classification: ${result.classification}`,
-      `Risk Score: ${result.riskScore}/100`,
-      `Threat Type: ${result.scamTypeDetected}`,
-      `Summary: ${result.summary}`,
-      `Warning Signs: ${
+      `[FinShield AI ${L('Scam Analysis Report', 'ವಂಚನೆ ವಿಶ್ಲೇಷಣಾ ವರದಿ', 'घोटाला विश्लेषण रिपोर्ट')}]`,
+      `${L('Classification', 'ವರ್ಗೀಕರಣ', 'वर्गीकरण')}: ${localizeClassification(result.classification)}`,
+      `${L('Risk Score', 'ಅಪಾಯದ ಸ್ಕೋರ್', 'जोखिम स्कोर')}: ${result.riskScore}/100`,
+      `${L('Threat Type', 'ಬೆದರಿಕೆ ಪ್ರಕಾರ', 'खतरे का प्रकार')}: ${result.scamTypeDetected}`,
+      `${L('Summary', 'ಸಾರಾಂಶ', 'सारांश')}: ${result.summary}`,
+      `${L('Warning Signs', 'ಎಚ್ಚರಿಕೆ ಚಿಹ್ನೆಗಳು', 'चेतावनी संकेत')}: ${
         result.detectedIndicators.length > 0
           ? result.detectedIndicators.map((i) => `[${i.category}] "${i.flaggedText}" — ${i.explanation}`).join(' | ')
-          : 'None detected'
+          : L('None detected', 'ಯಾವುದೂ ಪತ್ತೆಯಾಗಿಲ್ಲ', 'कोई नहीं मिला')
       }`,
-      `Recommended Actions: ${result.recommendedActions.join(' ; ')}`,
+      `${L('Recommended Actions', 'ಶಿಫಾರಸು ಮಾಡಿದ ಕ್ರಮಗಳು', 'अनुशंसित कार्रवाइयाँ')}: ${result.recommendedActions.join(' ; ')}`,
     ].join('\n');
 
     navigator.clipboard.writeText(summaryText);
     setCopySuccess(true);
     addToast({
       type: 'info',
-      title: 'Report Copied',
-      message: 'Analysis report copied to clipboard.',
+      title: L('Report Copied', 'ವರದಿ ನಕಲಿಸಲಾಗಿದೆ', 'रिपोर्ट कॉपी की गई'),
+      message: L('Analysis report copied to clipboard.', 'ವಿಶ್ಲೇಷಣಾ ವರದಿಯನ್ನು ಕ್ಲಿಪ್‌ಬೋರ್ಡ್‌ಗೆ ನಕಲಿಸಲಾಗಿದೆ.', 'विश्लेषण रिपोर्ट क्लिपबोर्ड पर कॉपी की गई।'),
     });
     setTimeout(() => setCopySuccess(false), 2000);
   };
@@ -603,10 +728,10 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
         <div className="min-w-0">
           <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
             <MessageSquareWarning className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
-            <span>AI Scam &amp; Social-Engineering Detection Workspace</span>
+            <span>{t('scamDetection.title')}</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
-            Paste suspicious SMS messages, emails, WhatsApp chats, or payment requests for real-time AI threat inspection.
+            {t('scamDetection.subtitle')}
           </p>
         </div>
 
@@ -616,7 +741,11 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             className="text-xs sm:text-sm font-mono text-purple-200 bg-purple-950/60 border border-purple-500/40 px-3 py-1.5 rounded-xl flex items-center gap-2 shadow-sm font-semibold"
           >
             <Sparkles className="h-4 w-4 text-purple-400 shrink-0" />
-            <span className="truncate">{aiStatus?.aiAvailable ? aiStatus.model : aiStatus?.model || 'Rule-Based + Local OCR'}</span>
+            <span className="truncate">
+              {aiStatus?.aiAvailable
+                ? aiStatus.model
+                : aiStatus?.model || L('Rule-Based + Local OCR', 'ನಿಯಮ-ಆಧಾರಿತ + ಸ್ಥಳೀಯ OCR', 'नियम-आधारित + स्थानीय OCR')}
+            </span>
           </span>
         </div>
       </div>
@@ -625,10 +754,10 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
       <div>
         <div className="flex items-center justify-between gap-2 mb-3">
           <label className="block text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-300">
-            Sample Test Messages (Click to load into workspace):
+            {t('scamDetection.samplesLabel')}
           </label>
           <span className="text-xs font-mono text-slate-400 hidden sm:inline">
-            Includes scam traps &amp; safe baseline
+            {L('Includes scam traps & safe baseline', 'ವಂಚನೆ ಬಲೆಗಳು ಮತ್ತು ಸುರಕ್ಷಿತ ಉದಾಹರಣೆ ಒಳಗೊಂಡಿದೆ', 'घोटाले के जाल और सुरक्षित उदाहरण शामिल हैं')}
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -642,10 +771,10 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs sm:text-sm font-semibold text-slate-100 group-hover:text-white truncate">
-                  {sample.label}
+                  {sampleTitleByIdx(idx)}
                 </span>
                 <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300 shrink-0">
-                  {sample.channel}
+                  {channelLabel(sample.channel)}
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1 line-clamp-1">{sample.text}</p>
@@ -656,13 +785,13 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
 
       {/* Main Message Input Panel */}
       <HolographicPanel
-        title="Message Ingestion & Payload Inspection"
-        subtitle="Analyze SMS, email, WhatsApp correspondence, or payment demands"
+        title={t('scamDetection.panelTitle')}
+        subtitle={t('scamDetection.panelSubtitle')}
         glow="cyan"
         headerAction={
           <div className="flex items-center gap-2.5 w-full sm:w-auto min-w-0">
             <label htmlFor="scam-channel-select" className="text-xs sm:text-sm font-semibold text-slate-300 shrink-0">
-              Channel:
+              {t('scamDetection.channelLabel')}
             </label>
             <select
               id="scam-channel-select"
@@ -673,7 +802,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             >
               {CHANNEL_OPTIONS.map((channel) => (
                 <option key={channel} value={channel}>
-                  {channel}
+                  {channelLabel(channel)}
                 </option>
               ))}
             </select>
@@ -693,14 +822,18 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 if (activeHistoryId) setActiveHistoryId(null);
               }}
               disabled={loading}
-              aria-label="Suspicious message text input"
-              placeholder="Paste suspicious SMS, email, WhatsApp message, or payment request here..."
+              aria-label={t('scamDetection.placeholder')}
+              placeholder={t('scamDetection.placeholder')}
               className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-4 text-base sm:text-lg text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none font-sans leading-relaxed shadow-inner disabled:opacity-60"
             />
 
             <div className="flex items-center justify-between text-xs font-mono text-slate-400 px-1">
-              <span>{inputText.trim().length} / 10,000 characters</span>
-              <span>Channel: {contextType}</span>
+              <span>
+                {inputText.trim().length} / 10,000 {L('characters', 'ಅಕ್ಷರಗಳು', 'अक्षर')}
+              </span>
+              <span>
+                {t('scamDetection.channelLabel')} {channelLabel(contextType)}
+              </span>
             </div>
           </div>
 
@@ -728,7 +861,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 onClick={() => setCameraError(null)}
                 className="text-xs text-rose-300 hover:text-white cursor-pointer"
               >
-                Dismiss
+                {t('common.dismiss')}
               </button>
             </div>
           )}
@@ -738,13 +871,13 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono uppercase tracking-wider text-cyan-300 font-bold flex items-center gap-2">
                   <Camera className="h-4 w-4" />
-                  Live Scam Photo / Screen Capture
+                  {L('Live Scam Photo / Screen Capture', 'ನೇರ ವಂಚನೆ ಫೋಟೋ / ಪರದೆ ಸೆರೆಹಿಡಿಯುವಿಕೆ', 'लाइव घोटाला फ़ोटो / स्क्रीन कैप्चर')}
                 </span>
                 <button
                   type="button"
                   onClick={stopCameraStream}
                   className="rounded-lg p-1 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                  aria-label="Close camera"
+                  aria-label={t('common.close')}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -762,7 +895,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   onClick={stopCameraStream}
                   className="rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <ThreeDButton
                   variant="primary"
@@ -770,7 +903,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   onClick={handleCaptureCameraFrame}
                   icon={<Camera className="h-4 w-4" />}
                 >
-                  Capture Snapshot
+                  {L('Capture Snapshot', 'ಫೋಟೋ ಸೆರೆಹಿಡಿಯಿರಿ', 'स्नैपशॉट कैप्चर करें')}
                 </ThreeDButton>
               </div>
             </div>
@@ -781,7 +914,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               <div className="flex items-center gap-3 min-w-0">
                 <img
                   src={attachedImage.base64}
-                  alt="Attached scam screenshot"
+                  alt={attachedImage.name}
                   className="h-14 w-14 rounded-lg object-cover border border-slate-700 shrink-0"
                 />
                 <div className="min-w-0">
@@ -790,7 +923,11 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                     <span className="truncate">{attachedImage.name}</span>
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    Attached for screenshot OCR, QR extraction &amp; scam inspection
+                    {L(
+                      'Attached for screenshot OCR, QR extraction & scam inspection',
+                      'ಸ್ಕ್ರೀನ್‌ಶಾಟ್ OCR, QR ಪರಿಶೀಲನೆ ಮತ್ತು ವಂಚನೆ ತಪಾಸಣೆಗಾಗಿ ಲಗತ್ತಿಸಲಾಗಿದೆ',
+                      'स्क्रीनशॉट OCR, QR निष्कर्षण और घोटाला जांच के लिए संलग्न'
+                    )}
                   </div>
                 </div>
               </div>
@@ -801,7 +938,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:text-rose-300 hover:border-rose-500/40 cursor-pointer self-start sm:self-center"
               >
                 <X className="h-3.5 w-3.5" />
-                <span>Remove Image</span>
+                <span>{t('common.remove')}</span>
               </button>
             </div>
           )}
@@ -810,13 +947,13 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
             <div className="text-xs sm:text-sm text-slate-400 flex items-center gap-2">
               <Info className="h-4 w-4 text-cyan-400 shrink-0" />
-              <span>Never paste real banking passwords, PINs, OTPs, or full card CVVs.</span>
+              <span>{t('scamDetection.privacyNote')}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto justify-stretch sm:justify-end">
               <label className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-950/30 px-3 py-2 text-xs sm:text-sm font-semibold text-cyan-200 hover:bg-cyan-950/60 transition-colors cursor-pointer whitespace-nowrap">
                 <Upload className="h-4 w-4 text-cyan-400 shrink-0" />
-                <span>Upload Image</span>
+                <span>{t('scamDetection.uploadImage')}</span>
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/gif"
@@ -833,11 +970,15 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-950/30 px-3 py-2 text-xs sm:text-sm font-semibold text-purple-200 hover:bg-purple-950/60 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
               >
                 <Camera className="h-4 w-4 text-purple-400 shrink-0" />
-                <span>{cameraOpen ? 'Stop Camera' : 'Camera Scan'}</span>
+                <span>
+                  {cameraOpen
+                    ? L('Stop Camera', 'ಕ್ಯಾಮೆರಾ ನಿಲ್ಲಿಸಿ', 'कैमरा रोकें')
+                    : t('scamDetection.cameraScan')}
+                </span>
               </button>
 
               <AudioTranscribeButton
-                label="Record Voice / Call"
+                label={t('scamDetection.recordVoice')}
                 allowFileUpload
                 disabled={loading}
                 onTranscript={(text, meta) => {
@@ -849,15 +990,19 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   setActiveHistoryId(null);
                   addToast({
                     type: 'success',
-                    title: 'Speech Transcribed',
-                    message: `Audio converted to text via ${meta?.modelName || 'speech engine'}. Ready to analyze.`,
+                    title: L('Speech Transcribed', 'ಧ್ವನಿಯನ್ನು ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಲಾಗಿದೆ', 'ऑडियो को टेक्स्ट में बदला गया'),
+                    message: L(
+                      `Audio converted to text via ${meta?.modelName || 'speech engine'}. Ready to analyze.`,
+                      `${meta?.modelName || 'ಧ್ವನಿ ಎಂಜಿನ್'} ಮೂಲಕ ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಲಾಗಿದೆ. ವಿಶ್ಲೇಷಿಸಲು ಸಿದ್ಧವಾಗಿದೆ.`,
+                      `${meta?.modelName || 'स्पीच इंजन'} के ज़रिए टेक्स्ट में बदला गया। विश्लेषण के लिए तैयार है।`
+                    ),
                   });
                 }}
                 onError={(msg) => {
                   setValidationError(msg);
                   addToast({
                     type: 'warning',
-                    title: 'Audio Transcription Issue',
+                    title: L('Audio Transcription Issue', 'ಆಡಿಯೋ ಪ್ರತಿಲೇಖನ ಸಮಸ್ಯೆ', 'ऑडियो ट्रांसक्रिप्शन समस्या'),
                     message: msg,
                   });
                 }}
@@ -870,7 +1015,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-800 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:border-slate-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Trash2 className="h-4 w-4" />
-                <span>Clear</span>
+                <span>{t('common.clear')}</span>
               </button>
 
               <ThreeDButton
@@ -882,7 +1027,11 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 className="w-full sm:w-auto"
                 icon={<Sparkles className="h-5 w-5" />}
               >
-                {loading ? 'Analyzing with AI...' : attachedImage && !inputText.trim() ? 'Analyze Image' : 'Analyze Message'}
+                {loading
+                  ? t('scamDetection.analyzing')
+                  : attachedImage && !inputText.trim()
+                    ? L('Analyze Image', 'ಚಿತ್ರ ವಿಶ್ಲೇಷಿಸಿ', 'छवि का विश्लेषण करें')
+                    : t('scamDetection.analyzeBtn')}
               </ThreeDButton>
             </div>
           </div>
@@ -892,8 +1041,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
       {/* LOADING STATE */}
       {loading && (
         <HolographicPanel
-          title="AI Threat Analysis in Progress"
-          subtitle="Evaluating message semantics, urgency cues, impersonation, rewards, and payment traps"
+          title={L('AI Threat Analysis in Progress', 'AI ಬೆದರಿಕೆ ವಿಶ್ಲೇಷಣೆ ಪ್ರಗತಿಯಲ್ಲಿದೆ', 'AI खतरा विश्लेषण प्रगति पर है')}
+          subtitle={L(
+            'Evaluating message semantics, urgency cues, impersonation, rewards, and payment traps',
+            'ಸಂದೇಶದ ಅರ್ಥ, ತುರ್ತು ಒತ್ತಡ, ನಕಲಿ ಗುರುತು, ಬಹುಮಾನ ಮತ್ತು ಪಾವತಿ ಬಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ',
+            'संदेश के अर्थ, अत्यावश्यक दबाव, नकली पहचान, इनाम और भुगतान जाल का मूल्यांकन हो रहा है'
+          )}
           glow="cyan"
         >
           <div aria-busy="true" className="py-6 space-y-5">
@@ -902,11 +1055,19 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 <RefreshCw className="h-5 w-5 animate-spin text-cyan-400" />
                 <span>
                   {aiStatus?.aiAvailable
-                    ? `Querying ${aiStatus.model} Security Classifier...`
-                    : 'Running FinShield Rule-Based & OCR Security Classifier...'}
+                    ? L(
+                        `Querying ${aiStatus.model} Security Classifier...`,
+                        `${aiStatus.model} ಭದ್ರತಾ ವಿಶ್ಲೇಷಕವನ್ನು ಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...`,
+                        `${aiStatus.model} सुरक्षा वर्गीकरणकर्ता से पूछताछ हो रही है...`
+                      )
+                    : L(
+                        'Running FinShield Rule-Based & OCR Security Classifier...',
+                        'FinShield ನಿಯಮ-ಆಧಾರಿತ ಮತ್ತು OCR ಭದ್ರತಾ ವಿಶ್ಲೇಷಕವನ್ನು ಚಲಾಯಿಸಲಾಗುತ್ತಿದೆ...',
+                        'FinShield नियम-आधारित और OCR सुरक्षा वर्गीकरणकर्ता चलाया जा रहा है...'
+                      )}
                 </span>
               </div>
-              <span className="font-mono text-xs text-slate-400">{contextType}</span>
+              <span className="font-mono text-xs text-slate-400">{channelLabel(contextType)}</span>
             </div>
 
             <div className="h-2.5 w-full bg-slate-900 rounded-full overflow-hidden border border-slate-800">
@@ -914,7 +1075,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
-              {THREAT_DIMENSIONS.map((dim) => (
+              {localizedThreatDimensions.map((dim) => (
                 <div
                   key={dim.category}
                   className="rounded-xl border border-slate-800 bg-[#060c1d] p-3 animate-pulse min-w-0"
@@ -931,8 +1092,8 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
       {/* ERROR STATE */}
       {!loading && errorMsg && (
         <HolographicPanel
-          title="AI Analysis Error"
-          subtitle="Could not complete automated scam evaluation"
+          title={L('AI Analysis Error', 'AI ವಿಶ್ಲೇಷಣೆ ದೋಷ', 'AI विश्लेषण त्रुटि')}
+          subtitle={L('Could not complete automated scam evaluation', 'ಸ್ವಯಂಚಾಲಿತ ವಂಚನೆ ಮೌಲ್ಯಮಾಪನ ಪೂರ್ಣಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ', 'स्वचालित घोटाला मूल्यांकन पूरा नहीं हो सका')}
           glow="rose"
         >
           <div
@@ -942,7 +1103,9 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
             <div className="flex items-start gap-3.5">
               <XCircle className="h-6 w-6 text-rose-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-white">Real-Time AI Scan Interrupted</h3>
+                <h3 className="text-base font-bold text-white">
+                  {L('Real-Time AI Scan Interrupted', 'ನೈಜ-ಸಮಯದ AI ಸ್ಕ್ಯಾನ್ ಸ್ಥಗಿತಗೊಂಡಿದೆ', 'रीयल-टाइम AI स्कैन बाधित हुआ')}
+                </h3>
                 <p className="text-sm text-rose-200 leading-relaxed">{errorMsg}</p>
               </div>
             </div>
@@ -953,7 +1116,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 onClick={() => setErrorMsg(null)}
                 className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
-                Dismiss
+                {t('common.dismiss')}
               </button>
               <ThreeDButton
                 variant="primary"
@@ -961,7 +1124,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 onClick={handleAnalyze}
                 icon={<RotateCcw className="h-4 w-4" />}
               >
-                Retry Analysis
+                {t('common.retry')}
               </ThreeDButton>
             </div>
           </div>
@@ -971,8 +1134,8 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
       {/* EMPTY STATE */}
       {!loading && !errorMsg && !result && (
         <HolographicPanel
-          title="Ready to Inspect Suspicious Messages"
-          subtitle="No message has been analyzed yet"
+          title={L('Ready to Inspect Suspicious Messages', 'ಅನುಮಾನಾಸ್ಪದ ಸಂದೇಶಗಳನ್ನು ಪರಿಶೀಲಿಸಲು ಸಿದ್ಧವಾಗಿದೆ', 'संदिग्ध संदेशों की जांच के लिए तैयार')}
+          subtitle={t('scamDetection.noResultYet')}
           glow="purple"
         >
           <div className="py-4 space-y-6">
@@ -983,19 +1146,25 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                 </div>
                 <div className="space-y-1">
                   <h3 className="text-base sm:text-lg font-bold text-white">
-                    Paste a message above or pick a sample scenario
+                    {L(
+                      'Paste a message above or pick a sample scenario',
+                      'ಮೇಲೆ ಸಂದೇಶವನ್ನು ಅಂಟಿಸಿ ಅಥವಾ ಮಾದರಿ ಸನ್ನಿವೇಶವನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+                      'ऊपर एक संदेश पेस्ट करें या एक नमूना चुनें'
+                    )}
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
-                    FinShield AI classifies every submission as <strong className="text-emerald-300">Safe</strong>,{' '}
-                    <strong className="text-amber-300">Suspicious</strong>, or{' '}
-                    <strong className="text-rose-300">High Risk</strong> with a 0–100 score, highlighted warning phrases, and tailored safety steps.
+                    {L(
+                      'FinShield AI classifies every submission as Safe, Suspicious, or High Risk with a 0–100 score, highlighted warning phrases, and tailored safety steps.',
+                      'FinShield AI ಪ್ರತಿಯೊಂದು ಸಂದೇಶವನ್ನು ಸುರಕ್ಷಿತ, ಅನುಮಾನಾಸ್ಪದ ಅಥವಾ ಹೆಚ್ಚಿನ ಅಪಾಯ ಎಂದು 0–100 ಸ್ಕೋರ್, ಎಚ್ಚರಿಕೆ ಪದಗಳು ಮತ್ತು ಸುರಕ್ಷತಾ ಹಂತಗಳೊಂದಿಗೆ ವರ್ಗೀಕರಿಸುತ್ತದೆ.',
+                      'FinShield AI प्रत्येक संदेश को 0–100 स्कोर, हाइलाइट किए गए चेतावनी शब्दों और सुरक्षा कदमों के साथ सुरक्षित, संदिग्ध या उच्च जोखिम के रूप में वर्गीकृत करता है।'
+                    )}
                   </p>
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              {THREAT_DIMENSIONS.map((dim) => {
+              {localizedThreatDimensions.map((dim) => {
                 const Icon = dim.icon;
                 return (
                   <div
@@ -1004,7 +1173,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   >
                     <div className="flex items-center gap-2 text-xs font-bold text-cyan-300">
                       <Icon className="h-4 w-4 text-cyan-400 shrink-0" />
-                      <span>{dim.category}</span>
+                      <span>{dim.label}</span>
                     </div>
                     <p className="text-xs text-slate-400 leading-relaxed">{dim.description}</p>
                   </div>
@@ -1019,291 +1188,348 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
       {!loading && !errorMsg && result && verdictConfig && (
         <div ref={reportRef}>
           <HolographicPanel
-            title="AI Scam Analysis Report"
-            subtitle={`Detected Pattern: ${result.scamTypeDetected}`}
+            title={L('AI Scam Analysis Report', 'AI ವಂಚನೆ ವಿಶ್ಲೇಷಣಾ ವರದಿ', 'AI घोटाला विश्लेषण रिपोर्ट')}
+            subtitle={`${L('Detected Pattern:', 'ಪತ್ತೆಯಾದ ಮಾದರಿ:', 'पता चला पैटर्न:')} ${result.scamTypeDetected}`}
             glow={verdictConfig.glow}
-          headerAction={
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={copyToClipboard}
-                className="min-h-[40px] sm:min-h-0 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
-              >
-                <Copy className="h-4 w-4" />
-                <span>{copySuccess ? 'Copied!' : 'Copy Report'}</span>
-              </button>
-
-              <ThreeDButton
-                variant={savedSuccess ? 'success' : 'secondary'}
-                size="sm"
-                icon={<BookmarkPlus className="h-4 w-4" />}
-                onClick={handleSaveIncident}
-                disabled={savedSuccess}
-              >
-                {savedSuccess ? 'Incident Logged' : 'Log Incident Case'}
-              </ThreeDButton>
-            </div>
-          }
-        >
-          <div className="space-y-8">
-            {/* Classification Verdict Banner */}
-            <div
-              className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${verdictConfig.bannerClass}`}
-            >
-              <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                <div className={`rounded-xl border p-2.5 shrink-0 ${verdictConfig.badgeClass}`}>
-                  <VerdictIcon className="h-6 w-6" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold">
-                      AI Verdict:
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs sm:text-sm font-black uppercase tracking-wide ${verdictConfig.badgeClass}`}
-                    >
-                      <VerdictIcon className="h-4 w-4" />
-                      {verdictConfig.label}
-                    </span>
-                    <RiskBadge level={result.riskCategory} score={result.riskScore} size="sm" />
-                  </div>
-                  <p className="text-xs sm:text-sm text-slate-200 mt-1.5">{verdictConfig.subtitle}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 text-left sm:text-right shrink-0">
-                <div>
-                  <div className="text-[11px] font-mono uppercase text-slate-400">Risk Score</div>
-                  <div className="text-2xl sm:text-3xl font-black font-mono text-white">
-                    {result.riskScore}
-                    <span className="text-sm text-slate-400 font-normal">/100</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Split Layout: 3D Risk Gauge + Summary & Highlighted Message */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-6 border-b border-slate-800">
-              <div className="rounded-2xl border border-slate-800 bg-[#060c1d] p-6 flex flex-col items-center justify-center text-center space-y-3">
-                <span className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
-                  3D Threat Core Telemetry
-                </span>
-
-                <RiskGauge3D
-                  score={result.riskScore}
-                  level={result.riskCategory}
-                  size={200}
-                  label="Scam Risk Score"
-                />
-
-                <div className="text-sm sm:text-base font-bold text-white pt-2">
-                  {result.scamTypeDetected}
-                </div>
-
-                <span
-                  className={`text-xs font-mono px-3 py-1 rounded-lg border font-semibold ${
-                    result.aiPowered
-                      ? 'text-purple-300 bg-purple-950/60 border-purple-500/40'
-                      : 'text-cyan-200 bg-cyan-950/50 border-cyan-500/40'
-                  }`}
+            headerAction={
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={copyToClipboard}
+                  className="min-h-[40px] sm:min-h-0 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
                 >
-                  {result.modelName || (result.aiPowered ? 'AI Classification' : 'Rule-Based Heuristic Engine')}
-                </span>
-                {result.fallbackReason && (
-                  <span className="text-[11px] font-mono text-slate-400 leading-snug">
-                    {result.fallbackReason}
+                  <Copy className="h-4 w-4" />
+                  <span>{copySuccess ? t('common.copied') : L('Copy Report', 'ವರದಿ ನಕಲಿಸಿ', 'रिपोर्ट कॉपी करें')}</span>
+                </button>
+
+                <ThreeDButton
+                  variant={savedSuccess ? 'success' : 'secondary'}
+                  size="sm"
+                  icon={<BookmarkPlus className="h-4 w-4" />}
+                  onClick={handleSaveIncident}
+                  disabled={savedSuccess}
+                >
+                  {savedSuccess
+                    ? L('Incident Logged', 'ಘಟನೆ ದಾಖಲಾಗಿದೆ', 'घटना दर्ज की गई')
+                    : L('Log Incident Case', 'ಘಟನೆ ಪ್ರಕರಣ ದಾಖಲಿಸಿ', 'घटना मामला दर्ज करें')}
+                </ThreeDButton>
+              </div>
+            }
+          >
+            <div className="space-y-8">
+              {/* Classification Verdict Banner */}
+              <div
+                className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${verdictConfig.bannerClass}`}
+              >
+                <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                  <div className={`rounded-xl border p-2.5 shrink-0 ${verdictConfig.badgeClass}`}>
+                    <VerdictIcon className="h-6 w-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold">
+                        {L('AI Verdict:', 'AI ತೀರ್ಪು:', 'AI निर्णय:')}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs sm:text-sm font-black uppercase tracking-wide ${verdictConfig.badgeClass}`}
+                      >
+                        <VerdictIcon className="h-4 w-4" />
+                        {localizeClassification(result.classification)}
+                      </span>
+                      <RiskBadge level={result.riskCategory} score={result.riskScore} size="sm" />
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-200 mt-1.5">
+                      {result.classification === 'Safe'
+                        ? L('No deceptive fraud signals detected', 'ಯಾವುದೇ ವಂಚನೆ ಸಂಕೇತಗಳು ಪತ್ತೆಯಾಗಿಲ್ಲ', 'कोई भ्रामक धोखाधड़ी संकेत नहीं मिला')
+                        : result.classification === 'Suspicious'
+                          ? L('Caution advised — verify independently before acting', 'ಎಚ್ಚರಿಕೆ ಅಗತ್ಯವಿದೆ — ಮುಂದುವರಿಯುವ ಮೊದಲು ಸ್ವತಂತ್ರವಾಗಿ ಪರಿಶೀಲಿಸಿ', 'सावधानी बरतें — कार्रवाई करने से पहले स्वतंत्र रूप से सत्यापित करें')
+                          : L('Strong scam indicators — do not pay, click, or share codes', 'ಬಲವಾದ ವಂಚನೆ ಸಂಕೇತಗಳು — ಪಾವತಿಸಬೇಡಿ, ಕ್ಲಿಕ್ ಮಾಡಬೇಡಿ ಅಥವಾ ಕೋಡ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ', 'मजबूत घोटाले के संकेत — भुगतान न करें, क्लिक न करें, या कोड साझा न करें')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 text-left sm:text-right shrink-0">
+                  <div>
+                    <div className="text-[11px] font-mono uppercase text-slate-400">
+                      {L('Risk Score', 'ಅಪಾಯದ ಸ್ಕೋರ್', 'जोखिम स्कोर')}
+                    </div>
+                    <div className="text-2xl sm:text-3xl font-black font-mono text-white">
+                      {result.riskScore}
+                      <span className="text-sm text-slate-400 font-normal">/100</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Split Layout: 3D Risk Gauge + Summary & Highlighted Message */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-6 border-b border-slate-800">
+                <div className="rounded-2xl border border-slate-800 bg-[#060c1d] p-6 flex flex-col items-center justify-center text-center space-y-3">
+                  <span className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
+                    {L('3D Threat Core Telemetry', '3D ಬೆದರಿಕೆ ಕೋರ್ ಟೆಲಿಮೆಟ್ರಿ', '3D थ्रेट कोर टेलीमेट्री')}
                   </span>
+
+                  <RiskGauge3D
+                    score={result.riskScore}
+                    level={result.riskCategory}
+                    size={200}
+                    label={L('Scam Risk Score', 'ವಂಚನೆ ಅಪಾಯ ಸ್ಕೋರ್', 'घोटाला जोखिम स्कोर')}
+                  />
+
+                  <div className="text-sm sm:text-base font-bold text-white pt-2">
+                    {result.scamTypeDetected}
+                  </div>
+
+                  <span
+                    className={`text-xs font-mono px-3 py-1 rounded-lg border font-semibold ${
+                      result.aiPowered
+                        ? 'text-purple-300 bg-purple-950/60 border-purple-500/40'
+                        : 'text-cyan-200 bg-cyan-950/50 border-cyan-500/40'
+                    }`}
+                  >
+                    {result.modelName ||
+                      (result.aiPowered
+                        ? L('AI Classification', 'AI ವರ್ಗೀಕರಣ', 'AI वर्गीकरण')
+                        : L('Rule-Based Heuristic Engine', 'ನಿಯಮ-ಆಧಾರಿತ ಎಂಜಿನ್', 'नियम-आधारित इंजन'))}
+                  </span>
+                  {result.fallbackReason && (
+                    <span className="text-[11px] font-mono text-slate-400 leading-snug">
+                      {result.fallbackReason}
+                    </span>
+                  )}
+                </div>
+
+                <div className="lg:col-span-2 min-w-0 space-y-4 flex flex-col justify-between">
+                  <div className="space-y-4 min-w-0">
+                    <div>
+                      <h3 className="text-lg sm:text-xl font-bold text-white mb-2">
+                        {L('Executive Threat Assessment', 'ಮುಖ್ಯ ಬೆದರಿಕೆ ಮೌಲ್ಯಮಾಪನ', 'कार्यकारी खतरा मूल्यांकन')}
+                      </h3>
+                      <p className="text-sm sm:text-base text-slate-200 leading-relaxed bg-slate-900/70 p-4 rounded-xl border border-slate-800 [overflow-wrap:anywhere]">
+                        {result.summary}
+                      </p>
+                    </div>
+
+                    {/* Highlighted Inspected Message */}
+                    <div className="text-sm sm:text-base text-slate-200 leading-relaxed font-sans bg-[#050a17] p-3.5 sm:p-4 rounded-xl border border-slate-800 space-y-2.5 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-mono text-cyan-400 uppercase tracking-wider font-bold">
+                          {result.extractedText && !inputText.trim()
+                            ? L(
+                                'Extracted Image Text (Flagged Phrases Highlighted):',
+                                'ಚಿತ್ರದಿಂದ ಪಡೆದ ಪಠ್ಯ (ಎಚ್ಚರಿಕೆ ಪದಗಳು ಹೈಲೈಟ್ ಆಗಿವೆ):',
+                                'छवि से निकाला गया टेक्स्ट (चिह्नित वाक्यांश हाइलाइट):'
+                              )
+                            : L(
+                                'Inspected Message (Flagged Phrases Highlighted):',
+                                'ಪರಿಶೀಲಿಸಿದ ಸಂದೇಶ (ಎಚ್ಚರಿಕೆ ಪದಗಳು ಹೈಲೈಟ್ ಆಗಿವೆ):',
+                                'जांचा गया संदेश (चिह्नित वाक्यांश हाइलाइट):'
+                              )}
+                        </span>
+                        {highlightPhrases.length > 0 && (
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {highlightPhrases.length} {L('flagged term(s)', 'ಗುರುತಿಸಿದ ಪದ(ಗಳು)', 'चिह्नित शब्द')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-mono text-xs sm:text-sm text-slate-200 [overflow-wrap:anywhere] whitespace-pre-wrap bg-slate-950 p-3 sm:p-3.5 rounded-lg border border-slate-800 leading-relaxed">
+                        {renderHighlightedPayload(
+                          result.extractedText || result.sourceText || inputText,
+                          highlightPhrases,
+                          verdictConfig.highlightClass
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-slate-400 pt-1 font-mono">
+                    <span>
+                      {L('Safe to Engage:', 'ಸಂಪರ್ಕಿಸಲು ಸುರಕ್ಷಿತವೇ:', 'संपर्क करना सुरक्षित:')}{' '}
+                      <strong className={result.safeToEngage ? 'text-emerald-400' : 'text-rose-400'}>
+                        {result.safeToEngage
+                          ? L('YES (SAFE)', 'ಹೌದು (ಸುರಕ್ಷಿತ)', 'हाँ (सुरक्षित)')
+                          : L('NO (DO NOT ENGAGE)', 'ಇಲ್ಲ (ಪ್ರತಿಕ್ರಿಯಿಸಬೇಡಿ)', 'नहीं (संपर्क न करें)')}
+                      </strong>
+                    </span>
+                    <span>
+                      {L('Analyzed:', 'ವಿಶ್ಲೇಷಿಸಿದ ಸಮಯ:', 'विश्लेषण समय:')}{' '}
+                      {new Date(result.timestamp).toLocaleTimeString(
+                        language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN'
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 5-Dimension Detection Matrix */}
+              <div className="space-y-3">
+                <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300">
+                  {L('5-Point Threat Signal Breakdown', '5-ಅಂಶಗಳ ಬೆದರಿಕೆ ಸಂಕೇತ ವಿಶ್ಲೇಷಣೆ', '5-बिंदु खतरा संकेत विवरण')}
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  {localizedThreatDimensions.map((dim) => {
+                    const Icon = dim.icon;
+                    const count = categoryCounts[dim.category];
+                    const isTriggered = count > 0;
+                    return (
+                      <div
+                        key={dim.category}
+                        className={`rounded-xl border p-3.5 transition-colors min-w-0 ${
+                          isTriggered
+                            ? 'border-rose-500/40 bg-rose-950/20'
+                            : 'border-slate-800 bg-slate-900/40'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 min-w-0">
+                          <div className="flex items-center gap-2 text-xs font-bold text-white min-w-0">
+                            <Icon className={`h-4 w-4 shrink-0 ${isTriggered ? 'text-rose-400' : 'text-emerald-400'}`} />
+                            <span className="break-words">{dim.label}</span>
+                          </div>
+                          <span
+                            className={`shrink-0 text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+                              isTriggered
+                                ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                            }`}
+                          >
+                            {isTriggered
+                              ? `${count} ${L('found', 'ಪತ್ತೆ', 'मिले')}`
+                              : L('Clear', 'ಸ್ವಚ್ಛ', 'सुरक्षित')}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-snug [overflow-wrap:anywhere]">{dim.description}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Detailed Warning Sign Explanations */}
+              <div className="space-y-4">
+                <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                  <AlertCircle className="h-5 w-5 text-cyan-400" />
+                  <span>
+                    {L('Detected Warning Signs & Explanations', 'ಪತ್ತೆಯಾದ ಎಚ್ಚರಿಕೆ ಚಿಹ್ನೆಗಳು ಮತ್ತು ವಿವರಣೆಗಳು', 'पाए गए चेतावनी संकेत और स्पष्टीकरण')} (
+                    {result.detectedIndicators.length})
+                  </span>
+                </h4>
+
+                {result.detectedIndicators.length === 0 ? (
+                  <div className="rounded-xl border border-emerald-900/40 bg-emerald-950/20 p-5 text-sm text-emerald-300 flex items-center gap-3">
+                    <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+                    <span>
+                      {L(
+                        'No suspicious words, urgency tactics, fake rewards, impersonation, or payment traps were detected in this message.',
+                        'ಈ ಸಂದೇಶದಲ್ಲಿ ಯಾವುದೇ ಅನುಮಾನಾಸ್ಪದ ಪದಗಳು, ತುರ್ತು ತಂತ್ರಗಳು, ನಕಲಿ ಬಹುಮಾನಗಳು, ನಕಲಿ ಗುರುತು ಅಥವಾ ಪಾವತಿ ಬಲೆಗಳು ಪತ್ತೆಯಾಗಿಲ್ಲ.',
+                        'इस संदेश में कोई संदिग्ध शब्द, अत्यावश्यक चाल, नकली इनाम, नकली पहचान या भुगतान जाल नहीं मिला।'
+                      )}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {result.detectedIndicators.map((ind, i) => (
+                      <DepthCard
+                        key={i}
+                        glow={ind.severity === 'Low' ? 'emerald' : ind.severity === 'Medium' ? 'amber' : 'rose'}
+                      >
+                        <div className="flex items-start justify-between gap-3 mb-2">
+                          <span className="text-xs font-mono font-bold uppercase text-rose-300 bg-rose-950/80 px-2.5 py-1 rounded-lg border border-rose-500/30">
+                            {localizedThreatDimensions.find((d) => d.category === ind.category)?.label || ind.category}
+                          </span>
+                          <RiskBadge level={ind.severity} size="sm" />
+                        </div>
+                        <div className="text-sm sm:text-base font-bold text-white font-mono bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 break-words">
+                          &ldquo;{ind.flaggedText}&rdquo;
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-300 mt-2.5 leading-relaxed">
+                          {ind.explanation}
+                        </p>
+                      </DepthCard>
+                    ))}
+                  </div>
                 )}
               </div>
 
-              <div className="lg:col-span-2 min-w-0 space-y-4 flex flex-col justify-between">
-                <div className="space-y-4 min-w-0">
-                  <div>
-                    <h3 className="text-lg sm:text-xl font-bold text-white mb-2">
-                      Executive Threat Assessment
-                    </h3>
-                    <p className="text-sm sm:text-base text-slate-200 leading-relaxed bg-slate-900/70 p-4 rounded-xl border border-slate-800 [overflow-wrap:anywhere]">
-                      {result.summary}
-                    </p>
-                  </div>
+              {/* Recommended Safety Actions */}
+              <div className="space-y-3 pt-2">
+                <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-emerald-400" />
+                  <span>{L('Recommended Safety Actions', 'ಶಿಫಾರಸು ಮಾಡಿದ ಸುರಕ್ಷತಾ ಕ್ರಮಗಳು', 'अनुशंसित सुरक्षा कार्रवाइयाँ')}</span>
+                </h4>
 
-                  {/* Highlighted Inspected Message */}
-                  <div className="text-sm sm:text-base text-slate-200 leading-relaxed font-sans bg-[#050a17] p-3.5 sm:p-4 rounded-xl border border-slate-800 space-y-2.5 min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-mono text-cyan-400 uppercase tracking-wider font-bold">
-                        {result.extractedText && !inputText.trim()
-                          ? 'Extracted Image Text (Flagged Phrases Highlighted):'
-                          : 'Inspected Message (Flagged Phrases Highlighted):'}
-                      </span>
-                      {highlightPhrases.length > 0 && (
-                        <span className="text-[11px] font-mono text-slate-400">
-                          {highlightPhrases.length} flagged term(s)
-                        </span>
-                      )}
-                    </div>
-                    <div className="font-mono text-xs sm:text-sm text-slate-200 [overflow-wrap:anywhere] whitespace-pre-wrap bg-slate-950 p-3 sm:p-3.5 rounded-lg border border-slate-800 leading-relaxed">
-                      {renderHighlightedPayload(
-                        result.extractedText || result.sourceText || inputText,
-                        highlightPhrases,
-                        verdictConfig.highlightClass
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-slate-400 pt-1 font-mono">
-                  <span>
-                    Safe to Engage:{' '}
-                    <strong className={result.safeToEngage ? 'text-emerald-400' : 'text-rose-400'}>
-                      {result.safeToEngage ? 'YES (SAFE)' : 'NO (DO NOT ENGAGE)'}
-                    </strong>
-                  </span>
-                  <span>Analyzed: {new Date(result.timestamp).toLocaleTimeString()}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* 5-Dimension Detection Matrix */}
-            <div className="space-y-3">
-              <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300">
-                5-Point Threat Signal Breakdown
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                {THREAT_DIMENSIONS.map((dim) => {
-                  const Icon = dim.icon;
-                  const count = categoryCounts[dim.category];
-                  const isTriggered = count > 0;
-                  return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {result.recommendedActions.map((action, i) => (
                     <div
-                      key={dim.category}
-                      className={`rounded-xl border p-3.5 transition-colors min-w-0 ${
-                        isTriggered
-                          ? 'border-rose-500/40 bg-rose-950/20'
-                          : 'border-slate-800 bg-slate-900/40'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 min-w-0">
-                        <div className="flex items-center gap-2 text-xs font-bold text-white min-w-0">
-                          <Icon className={`h-4 w-4 shrink-0 ${isTriggered ? 'text-rose-400' : 'text-emerald-400'}`} />
-                          <span className="break-words">{dim.category}</span>
-                        </div>
-                        <span
-                          className={`shrink-0 text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border ${
-                            isTriggered
-                              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                              : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                          }`}
-                        >
-                          {isTriggered ? `${count} found` : 'Clear'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 leading-snug [overflow-wrap:anywhere]">{dim.description}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Detailed Warning Sign Explanations */}
-            <div className="space-y-4">
-              <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                <AlertCircle className="h-5 w-5 text-cyan-400" />
-                <span>Detected Warning Signs &amp; Explanations ({result.detectedIndicators.length})</span>
-              </h4>
-
-              {result.detectedIndicators.length === 0 ? (
-                <div className="rounded-xl border border-emerald-900/40 bg-emerald-950/20 p-5 text-sm text-emerald-300 flex items-center gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
-                  <span>
-                    No suspicious words, urgency tactics, fake rewards, impersonation, or payment traps were detected in this message.
-                  </span>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {result.detectedIndicators.map((ind, i) => (
-                    <DepthCard
                       key={i}
-                      glow={ind.severity === 'Low' ? 'emerald' : ind.severity === 'Medium' ? 'amber' : 'rose'}
+                      className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs sm:text-sm text-slate-200"
                     >
-                      <div className="flex items-start justify-between gap-3 mb-2">
-                        <span className="text-xs font-mono font-bold uppercase text-rose-300 bg-rose-950/80 px-2.5 py-1 rounded-lg border border-rose-500/30">
-                          {ind.category}
-                        </span>
-                        <RiskBadge level={ind.severity} size="sm" />
-                      </div>
-                      <div className="text-sm sm:text-base font-bold text-white font-mono bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 break-words">
-                        &ldquo;{ind.flaggedText}&rdquo;
-                      </div>
-                      <p className="text-xs sm:text-sm text-slate-300 mt-2.5 leading-relaxed">
-                        {ind.explanation}
-                      </p>
-                    </DepthCard>
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-cyan-950/80 text-cyan-300 font-mono text-xs font-bold border border-cyan-500/30">
+                        {i + 1}
+                      </span>
+                      <span className="leading-relaxed">{action}</span>
+                    </div>
                   ))}
                 </div>
-              )}
-            </div>
-
-            {/* Recommended Safety Actions */}
-            <div className="space-y-3 pt-2">
-              <h4 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-emerald-400" />
-                <span>Recommended Safety Actions</span>
-              </h4>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {result.recommendedActions.map((action, i) => (
-                  <div
-                    key={i}
-                    className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs sm:text-sm text-slate-200"
-                  >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-cyan-950/80 text-cyan-300 font-mono text-xs font-bold border border-cyan-500/30">
-                      {i + 1}
-                    </span>
-                    <span className="leading-relaxed">{action}</span>
-                  </div>
-                ))}
               </div>
-            </div>
 
-            {/* Copilot Follow-up Action */}
-            <div className="rounded-xl border border-purple-500/30 bg-purple-950/30 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="flex items-start sm:items-center gap-3">
-                <BotMessageSquare className="h-6 w-6 text-purple-400 shrink-0 mt-0.5 sm:mt-0" />
-                <div>
-                  <div className="font-bold text-sm sm:text-base text-white">
-                    Need personalized incident response guidance?
-                  </div>
-                  <div className="text-xs sm:text-sm text-purple-200 mt-0.5">
-                    Consult AI Financial Safety Copilot for step-by-step reporting or bank verification help.
+              {/* Copilot Follow-up Action */}
+              <div className="rounded-xl border border-purple-500/30 bg-purple-950/30 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-start sm:items-center gap-3">
+                  <BotMessageSquare className="h-6 w-6 text-purple-400 shrink-0 mt-0.5 sm:mt-0" />
+                  <div>
+                    <div className="font-bold text-sm sm:text-base text-white">
+                      {L(
+                        'Need personalized incident response guidance?',
+                        'ವೈಯಕ್ತಿಕ ಘಟನೆ ಪ್ರತಿಕ್ರಿಯೆ ಮಾರ್ಗದರ್ಶನ ಬೇಕೇ?',
+                        'क्या आपको व्यक्तिगत घटना प्रतिक्रिया मार्गदर्शन चाहिए?'
+                      )}
+                    </div>
+                    <div className="text-xs sm:text-sm text-purple-200 mt-0.5">
+                      {L(
+                        'Consult AI Financial Safety Copilot for step-by-step reporting or bank verification help.',
+                        'ಹಂತ-ಹಂತದ ವರದಿ ಅಥವಾ ಬ್ಯಾಂಕ್ ಪರಿಶೀಲನೆ ಸಹಾಯಕ್ಕಾಗಿ AI ಆರ್ಥಿಕ ಸುರಕ್ಷತಾ ಸಹಾಯಕವನ್ನು ಸಂಪರ್ಕಿಸಿ.',
+                        'चरण-दर-चरण रिपोर्टिंग या बैंक सत्यापन सहायता के लिए AI वित्तीय सुरक्षा सहायक से परामर्श लें।'
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <ThreeDButton
-                variant="ai"
-                size="md"
-                className="w-full sm:w-auto"
-                onClick={() =>
-                  onNavigateToCopilot(
-                    `I analyzed a suspicious ${contextType}: "${result.sourceText || inputText}". It was classified as ${result.classification} (${result.riskScore}/100 - ${result.scamTypeDetected}). What should I do now?`
-                  )
-                }
-              >
-                Ask Safety Copilot
-              </ThreeDButton>
+                <ThreeDButton
+                  variant="ai"
+                  size="md"
+                  className="w-full sm:w-auto"
+                  onClick={() =>
+                    onNavigateToCopilot(
+                      L(
+                        `I analyzed a suspicious ${contextType}: "${result.sourceText || inputText}". It was classified as ${result.classification} (${result.riskScore}/100 - ${result.scamTypeDetected}). What should I do now?`,
+                        `ನಾನು ಅನುಮಾನಾಸ್ಪದ ${channelLabel(contextType)} ಅನ್ನು ವಿಶ್ಲೇಷಿಸಿದೆ: "${result.sourceText || inputText}". ಇದನ್ನು ${localizeClassification(result.classification)} (${result.riskScore}/100 - ${result.scamTypeDetected}) ಎಂದು ವರ್ಗೀಕರಿಸಲಾಗಿದೆ. ನಾನು ಈಗ ಏನು ಮಾಡಬೇಕು?`,
+                        `मैंने एक संदिग्ध ${channelLabel(contextType)} का विश्लेषण किया: "${result.sourceText || inputText}"। इसे ${localizeClassification(result.classification)} (${result.riskScore}/100 - ${result.scamTypeDetected}) के रूप में वर्गीकृत किया गया। मुझे अब क्या करना चाहिए?`
+                      )
+                    )
+                  }
+                >
+                  {L('Ask Safety Copilot', 'ಸುರಕ್ಷತಾ ಸಹಾಯಕವನ್ನು ಕೇಳಿ', 'सुरक्षा सहायक से पूछें')}
+                </ThreeDButton>
+              </div>
             </div>
-          </div>
-        </HolographicPanel>
+          </HolographicPanel>
         </div>
       )}
 
       {/* RECENT SCANS HISTORY PANEL */}
       <HolographicPanel
-        title="Recent Scans"
+        title={t('scamDetection.recentScans')}
         subtitle={
           recentScans.length > 0
-            ? `${recentScans.length} saved analysis ${recentScans.length === 1 ? 'report' : 'reports'} persisted locally for quick access`
-            : 'Completed scam checks are saved locally for quick recall'
+            ? L(
+                `${recentScans.length} saved analysis report(s) persisted locally for quick access`,
+                `ತ್ವರಿತ ಪ್ರವೇಶಕ್ಕಾಗಿ ${recentScans.length} ಉಳಿಸಿದ ವಿಶ್ಲೇಷಣಾ ವರದಿ(ಗಳು) ಸ್ಥಳೀಯವಾಗಿ ಸಂಗ್ರಹವಾಗಿವೆ`,
+                `त्वरित पहुँच के लिए ${recentScans.length} सहेजी गई विश्लेषण रिपोर्ट स्थानीय रूप से संग्रहीत हैं`
+              )
+            : L(
+                'Completed scam checks are saved locally for quick recall',
+                'ಪೂರ್ಣಗೊಂಡ ವಂಚನೆ ಪರಿಶೀಲನೆಗಳು ತ್ವರಿತ ವೀಕ್ಷಣೆಗಾಗಿ ಸ್ಥಳೀಯವಾಗಿ ಉಳಿಸಲ್ಪಡುತ್ತವೆ',
+                'पूर्ण किए गए घोटाला स्कैन त्वरित संदर्भ के लिए स्थानीय रूप से सहेजे जाते हैं'
+              )
         }
         icon={<History className="h-5 w-5 text-cyan-400" />}
         glow="cyan"
@@ -1315,7 +1541,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-300 hover:border-rose-500/50 hover:text-rose-300 transition-colors cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear History</span>
+              <span>{t('scamDetection.clearHistory')}</span>
             </button>
           ) : undefined
         }
@@ -1324,7 +1550,11 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
           <div className="rounded-xl border border-slate-800 bg-[#060c1d] p-5 flex items-center gap-3.5 text-xs sm:text-sm text-slate-400">
             <History className="h-5 w-5 text-slate-500 shrink-0" />
             <span>
-              No recent scans saved yet. Run an AI message check above to persist results here for instant review.
+              {L(
+                'No recent scans saved yet. Run an AI message check above to persist results here for instant review.',
+                'ಇನ್ನೂ ಯಾವುದೇ ಇತ್ತೀಚಿನ ಸ್ಕ್ಯಾನ್‌ಗಳು ಉಳಿಸಲಾಗಿಲ್ಲ. ಫಲಿತಾಂಶಗಳನ್ನು ಇಲ್ಲಿ ಉಳಿಸಲು ಮೇಲೆ ಸಂದೇಶ ಪರಿಶೀಲನೆ ನಡೆಸಿ.',
+                'अभी तक कोई हालिया स्कैन सहेजा नहीं गया है। परिणाम यहाँ सहेजने के लिए ऊपर संदेश जांच चलाएँ।'
+              )}
             </span>
           </div>
         ) : (
@@ -1358,17 +1588,19 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-xs font-bold ${entryConfig.badgeClass}`}
                       >
                         <EntryIcon className="h-3.5 w-3.5 shrink-0" />
-                        <span>{entryConfig.label}</span>
+                        <span>{localizeClassification(entry.result.classification)}</span>
                         <span className="font-mono opacity-80">({entry.result.riskScore}/100)</span>
                       </span>
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
-                          {entry.channel}
+                          {channelLabel(entry.channel)}
                         </span>
                         <button
                           type="button"
-                          aria-label={`Delete scan from ${new Date(entry.scannedAt).toLocaleString()}`}
+                          aria-label={`${t('common.delete')} ${new Date(entry.scannedAt).toLocaleString(
+                            language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN'
+                          )}`}
                           onClick={(e) => handleDeleteHistoryEntry(entry.id, e)}
                           className="rounded-lg p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
                         >
@@ -1387,9 +1619,17 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-mono text-slate-400">
-                    <span>{new Date(entry.scannedAt).toLocaleString()}</span>
+                    <span>
+                      {new Date(entry.scannedAt).toLocaleString(
+                        language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN'
+                      )}
+                    </span>
                     <span className="inline-flex items-center gap-1 text-cyan-400 group-hover:text-cyan-300 font-semibold">
-                      <span>{isSelected ? 'Viewing' : 'Open'}</span>
+                      <span>
+                        {isSelected
+                          ? L('Viewing', 'ವೀಕ್ಷಿಸಲಾಗುತ್ತಿದೆ', 'देख रहे हैं')
+                          : t('common.open')}
+                      </span>
                       <ChevronRight className="h-3.5 w-3.5" />
                     </span>
                   </div>

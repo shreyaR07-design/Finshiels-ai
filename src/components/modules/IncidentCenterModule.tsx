@@ -13,7 +13,8 @@ import {
   ExternalLink,
   FileText,
 } from 'lucide-react';
-import { IncidentRecord, RiskLevel } from '../../types';
+import { FileCheck2, Send } from 'lucide-react';
+import { HelpCenterSessionInfo, IncidentRecord, RiskLevel } from '../../types';
 import { RiskBadge } from '../common/RiskBadge';
 import {
   addIncidentNote,
@@ -27,6 +28,8 @@ import { exportIncidentRecordPdf } from '../../services/transactionCaseHelper';
 import { HolographicPanel } from '../3d/HolographicPanel';
 import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
+import { CybersecurityCasePortal } from './CybersecurityCasePortal';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface IncidentCenterModuleProps {
   incidents: IncidentRecord[];
@@ -37,6 +40,7 @@ interface IncidentCenterModuleProps {
   onOpenCreateModal?: () => void;
   focusedIncidentId?: string | null;
   onFocusedIncidentHandled?: () => void;
+  authSession?: HelpCenterSessionInfo | null;
 }
 
 const SOURCE_OPTIONS: IncidentRecord['source'][] = [
@@ -55,7 +59,35 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
   onCreateIncident,
   focusedIncidentId,
   onFocusedIncidentHandled,
+  authSession,
 }) => {
+  const { language, t, localizeRisk, localizeIncidentStatus, formatDateTime } = useLanguage();
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+  const dateLocale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  const localizeSource = (src: IncidentRecord['source'] | string) => {
+    const map: Record<string, [string, string]> = {
+      'Manual Report': ['ಹಸ್ತಚಾಲಿತ ವರದಿ', 'मैनुअल रिपोर्ट'],
+      'Message Scanner': ['ಸಂದೇಶ ಸ್ಕ್ಯಾನರ್', 'संदेश स्कैनर'],
+      'Transaction CSV': ['ವಹಿವಾಟು CSV', 'लेनदेन CSV'],
+      'URL Scanner': ['URL ಸ್ಕ್ಯಾನರ್', 'URL स्कैनर'],
+      'UPI Assistant': ['UPI ಸಹಾಯಕ', 'UPI सहायक'],
+      'Screenshot OCR': ['ಸ್ಕ್ರೀನ್‌ಶಾಟ್ OCR', 'स्क्रीनशॉट OCR'],
+      'FinShield Secure Pay': ['FinShield ಸೆಕ್ಯೂರ್ ಪೇ', 'FinShield सिक्योर पे'],
+    };
+    const entry = map[src];
+    if (entry) return language === 'kn' ? entry[0] : language === 'hi' ? entry[1] : src;
+    return src;
+  };
+  const localizeStatus = (status: string) => {
+    if (status === 'New') return L('New', 'ಹೊಸದು', 'नया');
+    if (status === 'False Positive') return L('False Positive', 'ತಪ್ಪು ಎಚ್ಚರಿಕೆ', 'गलत अलर्ट');
+    return localizeIncidentStatus(status);
+  };
+
+  const [activeTab, setActiveTab] = useState<'report' | 'track' | 'repository'>(() =>
+    focusedIncidentId ? 'repository' : 'report'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [riskFilter, setRiskFilter] = useState<string>('ALL');
@@ -94,6 +126,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
   // Open incident dossier directly when selected via global Navbar search
   useEffect(() => {
     if (!focusedIncidentId) return;
+    setActiveTab('repository');
     const target = incidents.find((item) => item.id === focusedIncidentId);
     if (target) {
       setActionError(null);
@@ -140,7 +173,13 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
         setSelectedIncident(localUpdated);
         onRefreshIncidents();
       } else {
-        setActionError('Unable to update case status right now.');
+        setActionError(
+          L(
+            'Unable to update case status right now.',
+            'ಈಗ ಪ್ರಕರಣದ ಸ್ಥಿತಿಯನ್ನು ನವೀಕರಿಸಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ.',
+            'अभी मामले की स्थिति अपडेट करने में असमर्थ।'
+          )
+        );
       }
     } finally {
       setUpdatingAction(false);
@@ -165,7 +204,13 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
         setNewNoteText('');
         onRefreshIncidents();
       } else {
-        setActionError('Unable to append investigation note.');
+        setActionError(
+          L(
+            'Unable to append investigation note.',
+            'ತನಿಖಾ ಟಿಪ್ಪಣಿಯನ್ನು ಸೇರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'जांच नोट जोड़ने में असमर्थ।'
+          )
+        );
       }
     } finally {
       setUpdatingAction(false);
@@ -196,7 +241,13 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualTitle.trim() || !manualSummary.trim()) {
-      setManualError('Please provide both an incident title and a concise threat summary.');
+      setManualError(
+        L(
+          'Please provide both an incident title and a concise threat summary.',
+          'ದಯವಿಟ್ಟು ಘಟನೆಯ ಶೀರ್ಷಿಕೆ ಮತ್ತು ಸಂಕ್ಷಿಪ್ತ ಅಪಾಯದ ಸಾರಾಂಶ ಎರಡನ್ನೂ ನೀಡಿ.',
+          'कृपया घटना का शीर्षक और संक्षिप्त खतरा सारांश दोनों दर्ज करें।'
+        )
+      );
       return;
     }
 
@@ -212,10 +263,21 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
       status: 'New',
       summary: manualSummary.trim(),
       rawDataSnippet: manualRawSnippet.trim() || manualSummary.trim(),
-      detectedIndicators: [`Manually Logged (${manualSource})`, `Severity: ${manualRiskLevel}`],
+      detectedIndicators: [
+        `${L('Manually Logged', 'ಹಸ್ತಚಾಲಿತವಾಗಿ ದಾಖಲಿಸಲಾಗಿದೆ', 'मैन्युअल रूप से दर्ज')} (${localizeSource(manualSource)})`,
+        `${t('common.severity')}: ${localizeRisk(manualRiskLevel)}`,
+      ],
       recommendedActions: [
-        'Preserve screenshot, SMS headers, or UTR confirmation evidence.',
-        'If monetary transfer occurred, contact National Cyber Helpline 1930 immediately.',
+        L(
+          'Preserve screenshot, SMS headers, or UTR confirmation evidence.',
+          'ಸ್ಕ್ರೀನ್‌ಶಾಟ್, SMS ಹೆಡರ್‌ಗಳು ಅಥವಾ UTR ದೃಢೀಕರಣ ಪುರಾವೆಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿಡಿ.',
+          'स्क्रीनशॉट, SMS हेडर या UTR पुष्टिकरण साक्ष्य सुरक्षित रखें।'
+        ),
+        L(
+          'If monetary transfer occurred, contact National Cyber Helpline 1930 immediately.',
+          'ಹಣ ವರ್ಗಾವಣೆಯಾಗಿದ್ದರೆ, ತಕ್ಷಣ ರಾಷ್ಟ್ರೀಯ ಸೈಬರ್ ಸಹಾಯವಾಣಿ 1930 ಗೆ ಕರೆ ಮಾಡಿ.',
+          'यदि धन हस्तांतरण हुआ है, तो तुरंत राष्ट्रीय साइबर हेल्पलाइन 1930 पर संपर्क करें।'
+        ),
       ],
     };
 
@@ -234,7 +296,14 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
       setManualSource('Manual Report');
       setManualModalOpen(false);
     } catch (err: any) {
-      setManualError(err?.message || 'Unable to save manual incident report.');
+      setManualError(
+        err?.message ||
+          L(
+            'Unable to save manual incident report.',
+            'ಹಸ್ತಚಾಲಿತ ಘಟನೆ ವರದಿಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'मैन्युअल घटना रिपोर्ट सहेजने में असमर्थ।'
+          )
+      );
     } finally {
       setManualSubmitting(false);
     }
@@ -251,10 +320,10 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
         <div className="min-w-0">
           <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
             <ShieldAlert className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
-            <span>Incident Reporting &amp; Cyber Threat Repository</span>
+            <span>{t('incidentCenter.title')}</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
-            Persistent case management, evidentiary payload logging, and automated cybercrime dossier generation.
+            {t('incidentCenter.subtitle')}
           </p>
         </div>
 
@@ -266,7 +335,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
             onClick={handleExportJson}
             className="w-full sm:w-auto"
           >
-            Export All Cases
+            {L('Export All Cases', 'ಎಲ್ಲಾ ಪ್ರಕರಣಗಳನ್ನು ರಫ್ತು ಮಾಡಿ', 'सभी मामले निर्यात करें')}
           </ThreeDButton>
 
           <ThreeDButton
@@ -279,54 +348,114 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
             }}
             className="w-full sm:w-auto"
           >
-            Manual Incident Entry
+            {L('Manual Incident Entry', 'ಹಸ್ತಚಾಲಿತ ಘಟನೆ ನಮೂದು', 'मैन्युअल घटना प्रविष्टि')}
           </ThreeDButton>
         </div>
       </div>
 
-      {/* Triage Overview DepthCards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* Sub-navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-800/80 pb-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab('report')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            activeTab === 'report'
+              ? 'bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20'
+              : 'border border-slate-800 bg-slate-900/70 text-slate-300 hover:border-cyan-500/40 hover:text-white'
+          }`}
+        >
+          <Send className="h-4 w-4" />
+          <span>{t('casePortal.submitCaseBtn')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('track')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            activeTab === 'track'
+              ? 'bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20'
+              : 'border border-slate-800 bg-slate-900/70 text-slate-300 hover:border-cyan-500/40 hover:text-white'
+          }`}
+        >
+          <FileCheck2 className="h-4 w-4" />
+          <span>{t('casePortal.trackTab')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('repository')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            activeTab === 'repository'
+              ? 'bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20'
+              : 'border border-slate-800 bg-slate-900/70 text-slate-300 hover:border-cyan-500/40 hover:text-white'
+          }`}
+        >
+          <Database className="h-4 w-4" />
+          <span>
+            {L(
+              `Threat Incident Repository (${incidents.length})`,
+              `ಬೆದರಿಕೆ ಘಟನೆಗಳ ಭಂಡಾರ (${incidents.length})`,
+              `खतरा घटना भंडार (${incidents.length})`
+            )}
+          </span>
+        </button>
+      </div>
+
+      {activeTab !== 'repository' ? (
+        <CybersecurityCasePortal
+          activeTab={activeTab}
+          onTabChange={(tab) => setActiveTab(tab)}
+          authSession={authSession}
+        />
+      ) : (
+        <>
+          {/* Triage Overview DepthCards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <DepthCard glow="rose">
           <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
-            New Unassigned Threats
+            {L('New Unassigned Threats', 'ಹೊಸ ನಿಯೋಜಿಸದ ಬೆದರಿಕೆಗಳು', 'नए अनिर्दिष्ट खतरे')}
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400 mt-1">
             {newCount}
           </div>
           <div className="text-xs sm:text-sm text-rose-400 font-medium mt-1">
-            Requires immediate analyst triage
+            {L('Requires immediate analyst triage', 'ತಕ್ಷಣದ ವಿಶ್ಲೇಷಕರ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ', 'तत्काल विश्लेषक जांच आवश्यक है')}
           </div>
         </DepthCard>
 
         <DepthCard glow="amber">
           <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
-            Active Under Investigation
+            {L('Active Under Investigation', 'ತನಿಖೆಯ ಅಡಿಯಲ್ಲಿ ಸಕ್ರಿಯ', 'जांच के अधीन सक्रिय')}
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-amber-400 mt-1">
             {underReviewCount}
           </div>
           <div className="text-xs sm:text-sm text-amber-400 font-medium mt-1">
-            In review or settlement hold
+            {L('In review or settlement hold', 'ಪರಿಶೀಲನೆಯಲ್ಲಿ ಅಥವಾ ಹಣ ತಡೆಹಿಡಿಯಲಾಗಿದೆ', 'समीक्षा या निपटान रोक में')}
           </div>
         </DepthCard>
 
         <DepthCard glow="emerald">
           <span className="text-xs sm:text-sm uppercase tracking-wider font-mono text-slate-400 font-bold">
-            Resolved & Remediated
+            {L('Resolved & Remediated', 'ಪರಿಹರಿಸಲಾಗಿದೆ ಮತ್ತು ಸರಿಪಡಿಸಲಾಗಿದೆ', 'समाधान और निवारण')}
           </span>
           <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400 mt-1">
             {resolvedCount}
           </div>
           <div className="text-xs sm:text-sm text-emerald-400 font-medium mt-1">
-            Bank account freezes confirmed
+            {L('Bank account freezes confirmed', 'ಬ್ಯಾಂಕ್ ಖಾತೆ ತಡೆ ದೃಢೀಕರಿಸಲಾಗಿದೆ', 'बैंक खाता फ्रीज़ की पुष्टि हुई')}
           </div>
         </DepthCard>
       </div>
 
       {/* Filter and Fraud Case History Holographic Panel */}
       <HolographicPanel
-        title="Fraud Case History & Incident Dossier Repository"
-        subtitle={`Showing ${filteredIncidents.length} of ${incidents.length} logged cases`}
+        title={L('Fraud Case History & Incident Dossier Repository', 'ವಂಚನೆ ಪ್ರಕರಣ ಇತಿಹಾಸ ಮತ್ತು ದಾಖಲೆ ಭಂಡಾರ', 'धोखाधड़ी केस इतिहास और डोजियर भंडार')}
+        subtitle={L(
+          `Showing ${filteredIncidents.length} of ${incidents.length} logged cases`,
+          `ದಾಖಲಾದ ${incidents.length} ಪ್ರಕರಣಗಳಲ್ಲಿ ${filteredIncidents.length} ತೋರಿಸಲಾಗುತ್ತಿದೆ`,
+          `दर्ज ${incidents.length} मामलों में से ${filteredIncidents.length} दिखाए जा रहे हैं`
+        )}
         icon={<Database className="h-5 w-5 text-cyan-400" />}
         glow="cyan"
         headerAction={
@@ -337,7 +466,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search case, token, source..."
+                placeholder={L('Search case, token, source...', 'ಪ್ರಕರಣ, ಟೋಕನ್, ಮೂಲ ಹುಡುಕಿ...', 'मामला, टोकन, स्रोत खोजें...')}
                 className="w-full sm:w-48 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 pl-9 pr-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
@@ -348,11 +477,11 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="w-full sm:w-auto sm:min-w-[130px] min-w-0 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
               >
-                <option value="ALL">All Statuses</option>
-                <option value="New">New</option>
-                <option value="Under Review">Under Review</option>
-                <option value="Resolved">Resolved</option>
-                <option value="False Positive">False Positive</option>
+                <option value="ALL">{L('All Statuses', 'ಎಲ್ಲಾ ಸ್ಥಿತಿಗಳು', 'सभी स्थितियां')}</option>
+                <option value="New">{localizeStatus('New')}</option>
+                <option value="Under Review">{localizeStatus('Under Review')}</option>
+                <option value="Resolved">{localizeStatus('Resolved')}</option>
+                <option value="False Positive">{localizeStatus('False Positive')}</option>
               </select>
 
               <select
@@ -360,11 +489,11 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 onChange={(e) => setRiskFilter(e.target.value)}
                 className="w-full sm:w-auto sm:min-w-[130px] min-w-0 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
               >
-                <option value="ALL">All Risk Levels</option>
-                <option value="CRITICAL">Critical</option>
-                <option value="HIGH">High</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="LOW">Low</option>
+                <option value="ALL">{L('All Risk Levels', 'ಎಲ್ಲಾ ಅಪಾಯದ ಮಟ್ಟಗಳು', 'सभी जोखिम स्तर')}</option>
+                <option value="CRITICAL">{localizeRisk('Critical')}</option>
+                <option value="HIGH">{localizeRisk('High')}</option>
+                <option value="MEDIUM">{localizeRisk('Medium')}</option>
+                <option value="LOW">{localizeRisk('Low')}</option>
               </select>
             </div>
           </div>
@@ -375,10 +504,14 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
             <div className="py-12 text-center space-y-3">
               <ShieldAlert className="h-10 w-10 text-slate-600 mx-auto" />
               <div className="text-base font-bold text-slate-300">
-                No matching incident dossiers found.
+                {L('No matching incident dossiers found.', 'ಹೊಂದಾಣಿಕೆಯ ಘಟನೆ ದಾಖಲೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ.', 'कोई मेल खाने वाली घटना फाइल नहीं मिली।')}
               </div>
               <p className="text-xs sm:text-sm text-slate-400 max-w-sm mx-auto">
-                Run a scam analysis or log a manual incident report to persist a case in the repository.
+                {L(
+                  'Run a scam analysis or log a manual incident report to persist a case in the repository.',
+                  'ಭಂಡಾರದಲ್ಲಿ ಪ್ರಕರಣವನ್ನು ದಾಖಲಿಸಲು ವಂಚನೆ ವಿಶ್ಲೇಷಣೆಯನ್ನು ನಡೆಸಿ ಅಥವಾ ಹಸ್ತಚಾಲಿತ ವರದಿಯನ್ನು ದಾಖಲಿಸಿ.',
+                  'भंडार में मामला सहेजने के लिए घोटाला विश्लेषण चलाएं या मैन्युअल घटना रिपोर्ट दर्ज करें।'
+                )}
               </p>
             </div>
           ) : (
@@ -397,7 +530,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                       {inc.caseNumber}
                     </span>
                     <span className="rounded-lg bg-slate-800 px-2.5 py-0.5 text-xs font-mono text-slate-300 border border-slate-700">
-                      {inc.source}
+                      {localizeSource(inc.source)}
                     </span>
                     <RiskBadge level={inc.riskLevel} score={inc.riskScore} size="sm" />
                     {typeof inc.suspectedAmount === 'number' && (
@@ -416,7 +549,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                           : 'bg-slate-800 text-slate-400 border border-slate-700'
                       }`}
                     >
-                      {inc.status}
+                      {localizeStatus(inc.status)}
                     </span>
                   </div>
 
@@ -428,7 +561,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
                 <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0 text-slate-400">
                   <span className="text-xs font-mono text-slate-400">
-                    {new Date(inc.createdAt).toLocaleDateString()}
+                    {new Date(inc.createdAt).toLocaleDateString(dateLocale)}
                   </span>
                   <button
                     type="button"
@@ -436,7 +569,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                       e.stopPropagation();
                       exportIncidentRecordPdf(inc);
                     }}
-                    title="Download PDF Case Report"
+                    title={L('Download PDF Case Report', 'PDF ಪ್ರಕರಣ ವರದಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ', 'PDF केस रिपोर्ट डाउनलोड करें')}
                     className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/35 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/50 transition-colors cursor-pointer"
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -449,6 +582,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
           )}
         </div>
       </HolographicPanel>
+        </>
+      )}
 
       {/* Manual Incident Entry Modal */}
       {manualModalOpen && (
@@ -460,12 +595,14 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2.5 min-w-0">
                 <PlusCircle className="h-5 w-5 text-cyan-400 shrink-0" />
-                <h3 className="text-base sm:text-lg font-bold text-white">Manual Incident Case Entry</h3>
+                <h3 className="text-base sm:text-lg font-bold text-white">
+                  {L('Manual Incident Case Entry', 'ಹಸ್ತಚಾಲಿತ ಘಟನೆ ಪ್ರಕರಣ ದಾಖಲಾತಿ', 'मैनुअल घटना केस प्रविष्टि')}
+                </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setManualModalOpen(false)}
-                aria-label="Close modal"
+                aria-label={t('common.close')}
                 className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -475,13 +612,17 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
-                  Incident Title *
+                  {L('Incident Title *', 'ಘಟನೆಯ ಶೀರ್ಷಿಕೆ *', 'घटना का शीर्षक *')}
                 </label>
                 <input
                   type="text"
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
-                  placeholder="e.g., Suspicious Courier Customs Payment Demand"
+                  placeholder={L(
+                    'e.g., Suspicious Courier Customs Payment Demand',
+                    'ಉದಾ., ಅನುಮಾನಾಸ್ಪದ ಕೊರಿಯರ್ ಕಸ್ಟಮ್ಸ್ ಪಾವತಿ ಬೇಡಿಕೆ',
+                    'जैसे, संदिग्ध कूरियर कस्टम भुगतान मांग'
+                  )}
                   className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2.5 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
@@ -489,7 +630,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
-                    Source Module
+                    {L('Source Module', 'ಮೂಲ ಮಾಡ್ಯೂಲ್', 'स्रोत मॉड्यूल')}
                   </label>
                   <select
                     value={manualSource}
@@ -498,7 +639,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   >
                     {SOURCE_OPTIONS.map((src) => (
                       <option key={src} value={src}>
-                        {src}
+                        {localizeSource(src)}
                       </option>
                     ))}
                   </select>
@@ -506,23 +647,23 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
                 <div>
                   <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
-                    Risk Level
+                    {L('Risk Level', 'ಅಪಾಯದ ಮಟ್ಟ', 'जोखिम स्तर')}
                   </label>
                   <select
                     value={manualRiskLevel}
                     onChange={(e) => setManualRiskLevel(e.target.value as RiskLevel)}
                     className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-base sm:text-sm text-slate-200 focus:border-cyan-500 focus:outline-none"
                   >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                    <option value="Critical">Critical</option>
+                    <option value="Low">{localizeRisk('Low')}</option>
+                    <option value="Medium">{localizeRisk('Medium')}</option>
+                    <option value="High">{localizeRisk('High')}</option>
+                    <option value="Critical">{localizeRisk('Critical')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
-                    Risk Score (0-100)
+                    {L('Risk Score (0-100)', 'ಅಪಾಯದ ಅಂಕ (0-100)', 'जोखिम स्कोर (0-100)')}
                   </label>
                   <input
                     type="number"
@@ -537,26 +678,38 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
               <div>
                 <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
-                  Summary &amp; Context *
+                  {L('Summary & Context *', 'ಸಾರಾಂಶ ಮತ್ತು ಸಂದರ್ಭ *', 'सारांश और संदर्भ *')}
                 </label>
                 <textarea
                   rows={3}
                   value={manualSummary}
                   onChange={(e) => setManualSummary(e.target.value)}
-                  placeholder="Describe the scam vector, caller claim, domain, or VPA involved..."
+                  placeholder={L(
+                    'Describe the scam vector, caller claim, domain, or VPA involved...',
+                    'ವಂಚನೆ ವಿಧಾನ, ಕರೆ ಮಾಡಿದವರ ಹೇಳಿಕೆ, ಡೊಮೇನ್ ಅಥವಾ UPI ID ವಿವರಿಸಿ...',
+                    'धोखाधड़ी का तरीका, कॉलर का दावा, डोमेन या शामिल UPI ID का वर्णन करें...'
+                  )}
                   className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-3 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
-                  Raw Evidence / SMS / VPA / URL Snippet
+                  {L(
+                    'Raw Evidence / SMS / VPA / URL Snippet',
+                    'ಕಚ್ಚಾ ಸಾಕ್ಷ್ಯ / SMS / VPA / URL ತುಣುಕು',
+                    'कच्चा साक्ष्य / SMS / VPA / URL स्निपेट'
+                  )}
                 </label>
                 <textarea
                   rows={2}
                   value={manualRawSnippet}
                   onChange={(e) => setManualRawSnippet(e.target.value)}
-                  placeholder="Optional raw payload text or transaction reference..."
+                  placeholder={L(
+                    'Optional raw payload text or transaction reference...',
+                    'ಐಚ್ಛಿಕ ಪಠ್ಯ ಅಥವಾ ವಹಿವಾಟು ಉಲ್ಲೇಖ...',
+                    'वैकल्पिक कच्चा संदेश या लेनदेन संदर्भ...'
+                  )}
                   className="w-full rounded-xl border border-slate-700 bg-[#050a17] p-3 text-base sm:text-sm font-mono text-cyan-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
@@ -575,7 +728,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 onClick={() => setManualModalOpen(false)}
                 className="w-full sm:w-auto min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <ThreeDButton
                 variant="primary"
@@ -585,7 +738,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 loading={manualSubmitting}
                 className="w-full sm:w-auto"
               >
-                Create Incident Case
+                {L('Create Incident Case', 'ಘಟನೆ ಪ್ರಕರಣ ರಚಿಸಿ', 'घटना केस बनाएं')}
               </ThreeDButton>
             </div>
           </form>
@@ -617,7 +770,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedIncident(null)}
-                aria-label="Close dossier"
+                aria-label={t('common.close')}
                 className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="h-6 w-6" />
@@ -632,7 +785,9 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
             {/* Status change selector */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#060a14] p-4">
-              <span className="text-sm font-semibold text-slate-300">Case Investigation Status:</span>
+              <span className="text-sm font-semibold text-slate-300">
+                {L('Case Investigation Status:', 'ಪ್ರಕರಣದ ತನಿಖಾ ಸ್ಥಿತಿ:', 'केस जांच स्थिति:')}
+              </span>
               <div className="flex flex-wrap items-center gap-2">
                 {(['New', 'Under Review', 'Resolved', 'False Positive'] as const).map((st) => (
                   <button
@@ -645,7 +800,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                         : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
                     }`}
                   >
-                    {st}
+                    {localizeStatus(st)}
                   </button>
                 ))}
               </div>
@@ -657,7 +812,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5">
                   <div>
                     <div className="text-[11px] font-mono uppercase text-amber-300/80">
-                      Suspected Fraud Amount
+                      {L('Suspected Fraud Amount', 'ಶಂಕಿತ ವಂಚನೆ ಮೊತ್ತ', 'संदिग्ध धोखाधड़ी राशि')}
                     </div>
                     <div className="text-lg font-black font-mono text-amber-300 tabular-nums mt-0.5">
                       ₹{selectedIncident.suspectedAmount.toLocaleString('en-IN')}
@@ -666,11 +821,14 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   {selectedIncident.caseReport && (
                     <div>
                       <div className="text-[11px] font-mono uppercase text-slate-400">
-                        Suspicious / Total Reviewed
+                        {L('Suspicious / Total Reviewed', 'ಶಂಕಿತ / ಒಟ್ಟು ಪರಿಶೀಲಿಸಿದವು', 'संदिग्ध / कुल समीक्षित')}
                       </div>
                       <div className="text-sm font-bold font-mono text-white mt-1">
-                        {selectedIncident.caseReport.suspiciousCount} suspicious of{' '}
-                        {selectedIncident.caseReport.totalTransactionsReviewed} transactions
+                        {L(
+                          `${selectedIncident.caseReport.suspiciousCount} suspicious of ${selectedIncident.caseReport.totalTransactionsReviewed} transactions`,
+                          `${selectedIncident.caseReport.totalTransactionsReviewed} ವಹಿವಾಟುಗಳಲ್ಲಿ ${selectedIncident.caseReport.suspiciousCount} ಶಂಕಿತ`,
+                          `${selectedIncident.caseReport.totalTransactionsReviewed} लेनदेन में से ${selectedIncident.caseReport.suspiciousCount} संदिग्ध`
+                        )}
                       </div>
                     </div>
                   )}
@@ -679,7 +837,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
               <div>
                 <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
-                  Incident Summary
+                  {L('Incident Summary', 'ಘಟನೆಯ ಸಾರಾಂಶ', 'घटना का सारांश')}
                 </h5>
                 <p className="bg-slate-900/80 p-3.5 sm:p-4 rounded-xl border border-slate-800 leading-relaxed text-slate-200 [overflow-wrap:anywhere]">
                   {selectedIncident.summary}
@@ -690,10 +848,14 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 <div className="rounded-xl border border-slate-800 bg-[#060a14] p-3.5 space-y-2 text-xs sm:text-sm">
                   <div className="flex items-center gap-2 font-mono uppercase text-[11px] font-bold text-cyan-300">
                     <FileText className="h-3.5 w-3.5" />
-                    <span>Consolidated CSV Evidence Summary</span>
+                    <span>
+                      {L('Consolidated CSV Evidence Summary', 'ಏಕೀಕೃತ CSV ಸಾಕ್ಷ್ಯ ಸಾರಾಂಶ', 'एकीकृत CSV साक्ष्य सारांश')}
+                    </span>
                   </div>
                   <div className="text-slate-300">
-                    <span className="text-slate-400 font-mono">Source CSV: </span>
+                    <span className="text-slate-400 font-mono">
+                      {L('Source CSV: ', 'ಮೂಲ CSV: ', 'स्रोत CSV: ')}
+                    </span>
                     <span className="font-mono">{selectedIncident.caseReport.suspectedFileName}</span>
                     {selectedIncident.caseReport.supportingFileName && (
                       <>
@@ -704,7 +866,9 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   </div>
                   {selectedIncident.caseReport.paymentReferences.length > 0 && (
                     <div className="text-slate-300 break-all">
-                      <span className="text-slate-400 font-mono">UPI / UTR Refs: </span>
+                      <span className="text-slate-400 font-mono">
+                        {L('UPI / UTR Refs: ', 'UPI / UTR ಉಲ್ಲೇಖಗಳು: ', 'UPI / UTR संदर्भ: ')}
+                      </span>
                       <span className="font-mono">
                         {selectedIncident.caseReport.paymentReferences.join(' | ')}
                       </span>
@@ -715,7 +879,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
               <div>
                 <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
-                  Raw Ingested Evidence
+                  {L('Raw Ingested Evidence', 'ಸಂಗ್ರಹಿಸಿದ ಕಚ್ಚಾ ಸಾಕ್ಷ್ಯ', 'एकत्रित कच्चा साक्ष्य')}
                 </h5>
                 <pre className="bg-[#050a17] p-3.5 sm:p-4 rounded-xl border border-slate-800 font-mono text-xs sm:text-sm text-cyan-300 whitespace-pre-wrap [overflow-wrap:anywhere] max-h-40 overflow-y-auto">
                   {selectedIncident.rawDataSnippet}
@@ -725,7 +889,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               {selectedIncident.detectedIndicators.length > 0 && (
                 <div>
                   <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
-                    Flagged Security Indicators
+                    {L('Flagged Security Indicators', 'ಗುರುತಿಸಲಾದ ಭದ್ರತಾ ಸೂಚಕಗಳು', 'चिह्नित सुरक्षा संकेतक')}
                   </h5>
                   <div className="flex flex-wrap gap-2">
                     {selectedIncident.detectedIndicators.map((ind, i) => (
@@ -742,7 +906,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
               <div>
                 <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">
-                  Mandatory Action Directives
+                  {L('Mandatory Action Directives', 'ಕಡ್ಡಾಯ ಕ್ರಮದ ಸೂಚನೆಗಳು', 'अनिवार्य कार्रवाई निर्देश')}
                 </h5>
                 <ul className="space-y-2">
                   {selectedIncident.recommendedActions.map((act, i) => (
@@ -760,7 +924,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
               {/* Analyst Notes */}
               <div>
                 <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
-                  Analyst Investigation Log ({selectedIncident.notes?.length || 0})
+                  {L('Analyst Investigation Log', 'ವಿಶ್ಲೇಷಕರ ತನಿಖಾ ದಾಖಲೆ', 'विश्लेषक जांच लॉग')} ({selectedIncident.notes?.length || 0})
                 </h5>
                 <div className="space-y-2 mb-3 max-h-36 overflow-y-auto">
                   {selectedIncident.notes?.map((n) => (
@@ -770,7 +934,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                     >
                       <div className="flex items-center justify-between text-slate-400 font-mono text-[11px]">
                         <span>{n.author}</span>
-                        <span>{new Date(n.createdAt).toLocaleTimeString()}</span>
+                        <span>{formatDateTime(n.createdAt)}</span>
                       </div>
                       <p className="text-slate-200 text-xs sm:text-sm">{n.text}</p>
                     </div>
@@ -788,7 +952,11 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                         void handleAddNote();
                       }
                     }}
-                    placeholder="Append internal investigation note..."
+                    placeholder={L(
+                      'Append internal investigation note...',
+                      'ಆಂತರಿಕ ತನಿಖಾ ಟಿಪ್ಪಣಿ ಸೇರಿಸಿ...',
+                      'आंतरिक जांच नोट जोड़ें...'
+                    )}
                     className="w-full sm:flex-1 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-base sm:text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                   <ThreeDButton
@@ -798,7 +966,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                     onClick={() => void handleAddNote()}
                     className="w-full sm:w-auto min-h-[44px] sm:min-h-0"
                   >
-                    Append Note
+                    {L('Append Note', 'ಟಿಪ್ಪಣಿ ಸೇರಿಸಿ', 'नोट जोड़ें')}
                   </ThreeDButton>
                 </div>
               </div>
@@ -806,8 +974,13 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
             {/* Official Self-Filing Notice */}
             <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-3 text-xs text-amber-100 leading-relaxed">
-              FinShield AI stores this dossier for your records and prepares a downloadable PDF report. You must review the evidence and submit any official complaint yourself on{' '}
-              <span className="font-mono underline">https://cybercrime.gov.in/</span> (or call 1930 in India).
+              {L(
+                'FinShield AI stores this dossier for your records and prepares a downloadable PDF report. You must review the evidence and submit any official complaint yourself on ',
+                'FinShield AI ನಿಮ್ಮ ದಾಖಲೆಗಳಿಗಾಗಿ ಈ ಕಡತವನ್ನು ಸಂಗ್ರಹಿಸುತ್ತದೆ ಮತ್ತು ಡೌನ್‌ಲೋಡ್ ಮಾಡಬಹುದಾದ PDF ವರದಿಯನ್ನು ಸಿದ್ಧಪಡಿಸುತ್ತದೆ. ನೀವು ಸಾಕ್ಷ್ಯವನ್ನು ಪರಿಶೀಲಿಸಿ ಯಾವುದೇ ಅಧಿಕೃತ ದೂರನ್ನು ಸ್ವತಃ ಇಲ್ಲಿ ಸಲ್ಲಿಸಬೇಕು: ',
+                'FinShield AI आपके रिकॉर्ड के लिए यह डोजियर सहेजता है और डाउनलोड करने योग्य PDF रिपोर्ट तैयार करता है। आपको साक्ष्य की समीक्षा करके आधिकारिक शिकायत स्वयं यहां दर्ज करनी होगी: '
+              )}
+              <span className="font-mono underline">https://cybercrime.gov.in/</span>{' '}
+              {L('(or call 1930 in India).', '(ಅಥವಾ ಭಾರತದಲ್ಲಿ 1930 ಗೆ ಕರೆ ಮಾಡಿ).', '(या भारत में 1930 पर कॉल करें)।')}
             </div>
 
             {/* Modal Actions */}
@@ -819,7 +992,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 rounded-xl border border-cyan-500/45 bg-cyan-950/50 px-4 py-2 text-xs sm:text-sm font-semibold text-cyan-100 hover:bg-cyan-900/60 transition-colors cursor-pointer"
                 >
                   <Download className="h-4 w-4 text-cyan-300" />
-                  <span>Download PDF Report</span>
+                  <span>{L('Download PDF Report', 'PDF ವರದಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ', 'PDF रिपोर्ट डाउनलोड करें')}</span>
                 </button>
 
                 <a
@@ -829,7 +1002,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/45 bg-rose-600/20 px-4 py-2 text-xs sm:text-sm font-semibold text-rose-100 hover:bg-rose-600/30 transition-colors"
                 >
                   <ExternalLink className="h-4 w-4 text-rose-300" />
-                  <span>Official Cybercrime Portal</span>
+                  <span>{L('Official Cybercrime Portal', 'ಅಧಿಕೃತ ಸೈಬರ್ ಅಪರಾಧ ಪೋರ್ಟಲ್', 'आधिकारिक साइबर अपराध पोर्टल')}</span>
                 </a>
 
                 <button
@@ -838,7 +1011,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
                 >
                   <Printer className="h-4 w-4" />
-                  <span>Print</span>
+                  <span>{L('Print', 'ಮುದ್ರಿಸಿ', 'प्रिंट करें')}</span>
                 </button>
               </div>
 
@@ -848,7 +1021,7 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 onClick={() => setSelectedIncident(null)}
                 className="w-full sm:w-auto"
               >
-                Close Case Dossier
+                {L('Close Case Dossier', 'ಪ್ರಕರಣ ಕಡತ ಮುಚ್ಚಿ', 'केस डोजियर बंद करें')}
               </ThreeDButton>
             </div>
           </div>
@@ -859,28 +1032,34 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
       {printingIncident && (
         <div className="finshield-print-dossier space-y-4">
           <h1 className="text-xl font-bold border-b-2 border-slate-900 pb-2">
-            FinShield AI Incident Case Dossier: {printingIncident.caseNumber}
+            {L('FinShield AI Incident Case Dossier:', 'FinShield AI ಘಟನೆ ಪ್ರಕರಣ ಕಡತ:', 'FinShield AI घटना केस डोजियर:')} {printingIncident.caseNumber}
           </h1>
           <p>
-            <strong>Title:</strong> {printingIncident.title}
+            <strong>{L('Title:', 'ಶೀರ್ಷಿಕೆ:', 'शीर्षक:')}</strong> {printingIncident.title}
           </p>
           <p>
-            <strong>Source Module:</strong> {printingIncident.source} |{' '}
-            <strong>Risk Level:</strong> {printingIncident.riskLevel} ({printingIncident.riskScore}/100) |{' '}
-            <strong>Status:</strong> {printingIncident.status}
+            <strong>{L('Source Module:', 'ಮೂಲ ಮಾಡ್ಯೂಲ್:', 'स्रोत मॉड्यूल:')}</strong> {localizeSource(printingIncident.source)} |{' '}
+            <strong>{L('Risk Level:', 'ಅಪಾಯದ ಮಟ್ಟ:', 'जोखिम स्तर:')}</strong> {localizeRisk(printingIncident.riskLevel)} ({printingIncident.riskScore}/100) |{' '}
+            <strong>{L('Status:', 'ಸ್ಥಿತಿ:', 'स्थिति:')}</strong> {localizeStatus(printingIncident.status)}
           </p>
           <div>
-            <h2 className="text-xs font-bold uppercase text-slate-600 mb-1">Summary</h2>
+            <h2 className="text-xs font-bold uppercase text-slate-600 mb-1">
+              {L('Summary', 'ಸಾರಾಂಶ', 'सारांश')}
+            </h2>
             <p>{printingIncident.summary}</p>
           </div>
           <div>
-            <h2 className="text-xs font-bold uppercase text-slate-600 mb-1">Raw Evidentiary Payload</h2>
+            <h2 className="text-xs font-bold uppercase text-slate-600 mb-1">
+              {L('Raw Evidentiary Payload', 'ಕಚ್ಚಾ ಸಾಕ್ಷ್ಯ ಪಠ್ಯ', 'कच्चा साक्ष्य पेलोड')}
+            </h2>
             <pre className="bg-slate-100 p-3 rounded text-xs whitespace-pre-wrap">
               {printingIncident.rawDataSnippet}
             </pre>
           </div>
           <div>
-            <h2 className="text-xs font-bold uppercase text-slate-600 mb-1">Recommended Countermeasures</h2>
+            <h2 className="text-xs font-bold uppercase text-slate-600 mb-1">
+              {L('Recommended Countermeasures', 'ಶಿಫಾರಸು ಮಾಡಿದ ಕ್ರಮಗಳು', 'अनुशंसित सुरक्षा उपाय')}
+            </h2>
             <ul className="list-disc pl-5 text-sm">
               {printingIncident.recommendedActions.map((act, idx) => (
                 <li key={idx}>{act}</li>
@@ -888,7 +1067,11 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
             </ul>
           </div>
           <p className="text-xs text-slate-500 border-t border-slate-300 pt-2 mt-6">
-            Generated by FinShield AI Security Platform · National Cyber Helpline: 1930
+            {L(
+              'Generated by FinShield AI Security Platform · National Cyber Helpline: 1930',
+              'FinShield AI ಭದ್ರತಾ ವೇದಿಕೆಯಿಂದ ರಚಿಸಲಾಗಿದೆ · ರಾಷ್ಟ್ರೀಯ ಸೈಬರ್ ಸಹಾಯವಾಣಿ: 1930',
+              'FinShield AI सुरक्षा प्लेटफॉर्म द्वारा जनित · राष्ट्रीय साइबर हेल्पलाइन: 1930'
+            )}
           </p>
         </div>
       )}

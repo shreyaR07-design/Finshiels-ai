@@ -43,6 +43,7 @@ import { HolographicPanel } from '../3d/HolographicPanel';
 import { DepthCard } from '../3d/DepthCard';
 import { ThreeDButton } from '../3d/ThreeDButton';
 import { useToast } from '../common/Toast';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 type HelpSection = 'complaints' | 'reviews' | 'support';
 
@@ -88,10 +89,10 @@ function statusBadgeClass(status: ComplaintStatus | SupportRequestStatus): strin
   }
 }
 
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string, dateLocale?: string): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString(undefined, {
+  return parsed.toLocaleString(dateLocale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -109,6 +110,66 @@ function formatBytes(bytes?: number): string {
 
 export const HelpCenterModule: React.FC = () => {
   const { addToast } = useToast();
+  const { language, t, localizeCaseStatus } = useLanguage();
+  const dateLocale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  const L = (enText: string, knText: string, hiText: string) =>
+    language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+
+  const translateComplaintCategory = (cat: string): string => {
+    if (language === 'en') return cat;
+    const map: Record<string, { kn: string; hi: string }> = {
+      'Phishing / Scam Incident': {
+        kn: 'ಫಿಶಿಂಗ್ / ವಂಚನೆ ಘಟನೆ',
+        hi: 'फ़िशिंग / घोटाला घटना',
+      },
+      'UPI / Payment Fraud': {
+        kn: 'UPI / ಪಾವತಿ ವಂಚನೆ',
+        hi: 'UPI / भुगतान धोखाधड़ी',
+      },
+      'Account Security Concern': {
+        kn: 'ಖಾತೆ ಭದ್ರತಾ ಸಮಸ್ಯೆ',
+        hi: 'खाता सुरक्षा समस्या',
+      },
+      'Platform Bug / Error': {
+        kn: 'ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ದೋಷ / ಬಗ್',
+        hi: 'प्लेटफ़ॉर्म बग / त्रुटि',
+      },
+      'Privacy & Data Concern': {
+        kn: 'ಗೌಪ್ಯತೆ ಮತ್ತು ಡೇಟಾ ಕಾಳಜಿ',
+        hi: 'गोपनीयता और डेटा चिंता',
+      },
+      Other: { kn: 'ಇತರೆ', hi: 'अन्य' },
+    };
+    return map[cat]?.[language] || cat;
+  };
+
+  const translateSupportCategory = (cat: string): string => {
+    if (language === 'en') return cat;
+    const map: Record<string, { kn: string; hi: string }> = {
+      'Scam Guidance & Verification': {
+        kn: 'ವಂಚನೆ ಮಾರ್ಗದರ್ಶನ ಮತ್ತು ಪರಿಶೀಲನೆ',
+        hi: 'घोटाला मार्गदर्शन और सत्यापन',
+      },
+      'UPI / Payment Safety Help': {
+        kn: 'UPI / ಪಾವತಿ ಸುರಕ್ಷತಾ ಸಹಾಯ',
+        hi: 'UPI / भुगतान सुरक्षा सहायता',
+      },
+      'Account Recovery Support': {
+        kn: 'ಖಾತೆ ಮರುಪಡೆಯುವಿಕೆ ಬೆಂಬಲ',
+        hi: 'खाता रिकवरी सहायता',
+      },
+      'Technical / App Support': {
+        kn: 'ತಾಂತ್ರಿಕ / ಆ್ಯಪ್ ಬೆಂಬಲ',
+        hi: 'तकनीकी / ऐप सहायता',
+      },
+      'General Inquiry': {
+        kn: 'ಸಾಮಾನ್ಯ ವಿಚಾರಣೆ',
+        hi: 'सामान्य पूछताछ',
+      },
+    };
+    return map[cat]?.[language] || cat;
+  };
+
   const [activeSection, setActiveSection] = useState<HelpSection>('complaints');
 
   // Session & optional account auth state
@@ -215,8 +276,18 @@ export const HelpCenterModule: React.FC = () => {
         if (mounted) {
           addToast({
             type: 'warning',
-            title: 'Help Center Session Error',
-            message: err?.message || 'Unable to initialize Help Center session.',
+            title: L(
+              'Help Center Session Error',
+              'ಸಹಾಯ ಕೇಂದ್ರ ಸೆಷನ್ ದೋಷ',
+              'सहायता केंद्र सत्र त्रुटि'
+            ),
+            message:
+              err?.message ||
+              L(
+                'Unable to initialize Help Center session.',
+                'ಸಹಾಯ ಕೇಂದ್ರ ಸೆಷನ್ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+                'सहायता केंद्र सत्र प्रारंभ करने में असमर्थ।'
+              ),
           });
         }
       } finally {
@@ -253,11 +324,21 @@ export const HelpCenterModule: React.FC = () => {
       await loadPrivateRecords();
       addToast({
         type: 'success',
-        title: authMode === 'register' ? 'Account Created' : 'Signed In',
-        message: `Private complaints and support tickets are now scoped to ${nextSession.email}.`,
+        title:
+          authMode === 'register'
+            ? L('Account Created', 'ಖಾತೆ ರಚಿಸಲಾಗಿದೆ', 'खाता बनाया गया')
+            : L('Signed In', 'ಸೈನ್ ಇನ್ ಆಗಿದೆ', 'साइन इन सफल'),
+        message: L(
+          `Private complaints and support tickets are now scoped to ${nextSession.email}.`,
+          `ಖಾಸಗಿ ದೂರುಗಳು ಮತ್ತು ಬೆಂಬಲ ಟಿಕೆಟ್‌ಗಳು ಈಗ ${nextSession.email} ಗೆ ಸೀಮಿತವಾಗಿವೆ.`,
+          `निजी शिकायतें और सहायता टिकट अब ${nextSession.email} से जुड़े हैं।`
+        ),
       });
     } catch (err: any) {
-      setAuthError(err?.message || 'Authentication failed.');
+      setAuthError(
+        err?.message ||
+          L('Authentication failed.', 'ದೃಢೀಕರಣ ವಿಫಲವಾಗಿದೆ.', 'प्रमाणीकरण विफल रहा।')
+      );
     } finally {
       setAuthSubmitting(false);
     }
@@ -272,14 +353,24 @@ export const HelpCenterModule: React.FC = () => {
       await loadPrivateRecords();
       addToast({
         type: 'info',
-        title: 'Signed Out',
-        message: 'Switched to a fresh isolated guest session.',
+        title: L('Signed Out', 'ಸೈನ್ ಔಟ್ ಆಗಿದೆ', 'साइन आउट किया गया'),
+        message: L(
+          'Switched to a fresh isolated guest session.',
+          'ಹೊಸ ಪ್ರತ್ಯೇಕ ಅತಿಥಿ ಸೆಷನ್‌ಗೆ ಬದಲಾಯಿಸಲಾಗಿದೆ.',
+          'नए पृथक गेस्ट सत्र पर स्विच किया गया।'
+        ),
       });
     } catch (err: any) {
       addToast({
         type: 'warning',
-        title: 'Sign-Out Failed',
-        message: err?.message || 'Unable to sign out right now.',
+        title: L('Sign-Out Failed', 'ಸೈನ್ ಔಟ್ ವಿಫಲವಾಗಿದೆ', 'साइन आउट विफल'),
+        message:
+          err?.message ||
+          L(
+            'Unable to sign out right now.',
+            'ಈಗ ಸೈನ್ ಔಟ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'अभी साइन आउट करने में असमर्थ।'
+          ),
       });
     }
   };
@@ -293,13 +384,23 @@ export const HelpCenterModule: React.FC = () => {
     const cleanMime = file.type.split(';')[0].trim().toLowerCase().replace('image/jpg', 'image/jpeg');
     if (!ALLOWED_ATTACHMENT_TYPES.has(cleanMime)) {
       setComplaintError(
-        'Unsupported attachment file type. Please upload a PNG, JPEG, WebP image or PDF document.'
+        L(
+          'Unsupported attachment file type. Please upload a PNG, JPEG, WebP image or PDF document.',
+          'ಬೆಂಬಲಿತವಲ್ಲದ ಲಗತ್ತು ಫೈಲ್ ಪ್ರಕಾರ. ದಯವಿಟ್ಟು PNG, JPEG, WebP ಚಿತ್ರ ಅಥವಾ PDF ಡಾಕ್ಯುಮೆಂಟ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
+          'असमर्थित फ़ाइल प्रकार। कृपया PNG, JPEG, WebP छवि या PDF दस्तावेज़ अपलोड करें।'
+        )
       );
       return;
     }
 
     if (file.size === 0 || file.size > MAX_ATTACHMENT_SIZE) {
-      setComplaintError('Attachment size must be between 1 byte and 2 MB.');
+      setComplaintError(
+        L(
+          'Attachment size must be between 1 byte and 2 MB.',
+          'ಲಗತ್ತಿನ ಗಾತ್ರ 1 ಬೈಟ್‌ನಿಂದ 2 MB ಒಳಗಿರಬೇಕು.',
+          'फ़ाइल का आकार 1 बाइट से 2 MB के बीच होना चाहिए।'
+        )
+      );
       return;
     }
 
@@ -307,7 +408,13 @@ export const HelpCenterModule: React.FC = () => {
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : '';
       if (!result) {
-        setComplaintError('Failed to read the selected attachment.');
+        setComplaintError(
+          L(
+            'Failed to read the selected attachment.',
+            'ಆಯ್ಕೆಮಾಡಿದ ಲಗತ್ತನ್ನು ಓದಲು ವಿಫಲವಾಗಿದೆ.',
+            'चयनित फ़ाइल पढ़ने में विफल।'
+          )
+        );
         return;
       }
       setAttachment({
@@ -318,7 +425,13 @@ export const HelpCenterModule: React.FC = () => {
       });
     };
     reader.onerror = () => {
-      setComplaintError('Could not read the selected file. Please try another attachment.');
+      setComplaintError(
+        L(
+          'Could not read the selected file. Please try another attachment.',
+          'ಆಯ್ಕೆಮಾಡಿದ ಫೈಲ್ ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಬೇರೆ ಲಗತ್ತನ್ನು ಪ್ರಯತ್ನಿಸಿ.',
+          'चयनित फ़ाइल नहीं पढ़ी जा सकी। कृपया कोई अन्य फ़ाइल आज़माएँ।'
+        )
+      );
     };
     reader.readAsDataURL(file);
   };
@@ -332,11 +445,23 @@ export const HelpCenterModule: React.FC = () => {
     const description = complaintDescription.trim();
 
     if (title.length < 5) {
-      setComplaintError('Please enter a complaint title of at least 5 characters.');
+      setComplaintError(
+        L(
+          'Please enter a complaint title of at least 5 characters.',
+          'ದಯವಿಟ್ಟು ಕನಿಷ್ಠ 5 ಅಕ್ಷರಗಳ ದೂರಿನ ಶೀರ್ಷಿಕೆಯನ್ನು ನಮೂದಿಸಿ.',
+          'कृपया कम से कम 5 अक्षरों का शिकायत शीर्षक दर्ज करें।'
+        )
+      );
       return;
     }
     if (description.length < 15) {
-      setComplaintError('Please provide a detailed description of at least 15 characters.');
+      setComplaintError(
+        L(
+          'Please provide a detailed description of at least 15 characters.',
+          'ದಯವಿಟ್ಟು ಕನಿಷ್ಠ 15 ಅಕ್ಷರಗಳ ವಿವರವಾದ ವಿವರಣೆಯನ್ನು ನೀಡಿ.',
+          'कृपया कम से कम 15 अक्षरों का विस्तृत विवरण प्रदान करें।'
+        )
+      );
       return;
     }
 
@@ -365,15 +490,25 @@ export const HelpCenterModule: React.FC = () => {
       });
       addToast({
         type: 'success',
-        title: 'Complaint Saved',
-        message: `Reference ID ${saved.referenceId} saved with status "${saved.status}".`,
+        title: L('Complaint Saved', 'ದೂರು ಉಳಿಸಲಾಗಿದೆ', 'शिकायत सहेजी गई'),
+        message: L(
+          `Reference ID ${saved.referenceId} saved with status "${saved.status}".`,
+          `ಉಲ್ಲೇಖ ID ${saved.referenceId} ಅನ್ನು "${localizeCaseStatus(saved.status)}" ಸ್ಥಿತಿಯೊಂದಿಗೆ ಉಳಿಸಲಾಗಿದೆ.`,
+          `संदर्भ ID ${saved.referenceId} "${localizeCaseStatus(saved.status)}" स्थिति के साथ सहेजी गई।`
+        ),
       });
     } catch (err: any) {
-      const msg = err?.message || 'Unable to submit complaint to backend.';
+      const msg =
+        err?.message ||
+        L(
+          'Unable to submit complaint to backend.',
+          'ಬ್ಯಾಕೆಂಡ್‌ಗೆ ದೂರನ್ನು ಸಲ್ಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+          'बैकएंड में शिकायत दर्ज करने में असमर्थ।'
+        );
       setComplaintError(msg);
       addToast({
         type: 'warning',
-        title: 'Complaint Not Saved',
+        title: L('Complaint Not Saved', 'ದೂರು ಉಳಿಸಲಾಗಿಲ್ಲ', 'शिकायत सहेजी नहीं गई'),
         message: msg,
       });
     } finally {
@@ -387,11 +522,23 @@ export const HelpCenterModule: React.FC = () => {
     setReviewSuccess(null);
 
     if (rating < 1 || rating > 5) {
-      setReviewError('Please choose a star rating from 1 to 5.');
+      setReviewError(
+        L(
+          'Please choose a star rating from 1 to 5.',
+          'ದಯವಿಟ್ಟು 1 ರಿಂದ 5 ರವರೆಗೆ ಸ್ಟಾರ್ ರೇಟಿಂಗ್ ಆಯ್ಕೆಮಾಡಿ.',
+          'कृपया 1 से 5 तक स्टार रेटिंग चुनें।'
+        )
+      );
       return;
     }
     if (reviewText.trim().length < 5) {
-      setReviewError('Please write a review of at least 5 characters.');
+      setReviewError(
+        L(
+          'Please write a review of at least 5 characters.',
+          'ದಯವಿಟ್ಟು ಕನಿಷ್ಠ 5 ಅಕ್ಷರಗಳ ವಿಮರ್ಶೆಯನ್ನು ಬರೆಯಿರಿ.',
+          'कृपया कम से कम 5 अक्षरों की समीक्षा लिखें।'
+        )
+      );
       return;
     }
 
@@ -409,18 +556,34 @@ export const HelpCenterModule: React.FC = () => {
       setSuggestions('');
       setAuthorLabel('');
       setRating(5);
-      setReviewSuccess(`Thank you! Your ${saved.rating}-star review has been saved.`);
+      setReviewSuccess(
+        L(
+          `Thank you! Your ${saved.rating}-star review has been saved.`,
+          `ಧನ್ಯವಾದಗಳು! ನಿಮ್ಮ ${saved.rating}-ಸ್ಟಾರ್ ವಿಮರ್ಶೆಯನ್ನು ಉಳಿಸಲಾಗಿದೆ.`,
+          `धन्यवाद! आपकी ${saved.rating}-स्टार समीक्षा सहेजी गई है।`
+        )
+      );
       addToast({
         type: 'success',
-        title: 'Review Saved',
-        message: 'Your feedback has been persisted and published without exposing private info.',
+        title: L('Review Saved', 'ವಿಮರ್ಶೆ ಉಳಿಸಲಾಗಿದೆ', 'समीक्षा सहेजी गई'),
+        message: L(
+          'Your feedback has been persisted and published without exposing private info.',
+          'ನಿಮ್ಮ ಪ್ರತಿಕ್ರಿಯೆಯನ್ನು ಖಾಸಗಿ ಮಾಹಿತಿಯನ್ನು ಬಹಿರಂಗಪಡಿಸದೆ ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು ಪ್ರಕಟಿಸಲಾಗಿದೆ.',
+          'आपकी प्रतिक्रिया निजी जानकारी दिखाए बिना सहेजी और प्रकाशित की गई है।'
+        ),
       });
     } catch (err: any) {
-      const msg = err?.message || 'Unable to save your review.';
+      const msg =
+        err?.message ||
+        L(
+          'Unable to save your review.',
+          'ನಿಮ್ಮ ವಿಮರ್ಶೆಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+          'आपकी समीक्षा सहेजने में असमर्थ।'
+        );
       setReviewError(msg);
       addToast({
         type: 'warning',
-        title: 'Review Not Saved',
+        title: L('Review Not Saved', 'ವಿಮರ್ಶೆ ಉಳಿಸಲಾಗಿಲ್ಲ', 'समीक्षा सहेजी नहीं गई'),
         message: msg,
       });
     } finally {
@@ -438,15 +601,33 @@ export const HelpCenterModule: React.FC = () => {
     const email = contactEmail.trim();
 
     if (subject.length < 5) {
-      setSupportError('Please enter a subject of at least 5 characters.');
+      setSupportError(
+        L(
+          'Please enter a subject of at least 5 characters.',
+          'ದಯವಿಟ್ಟು ಕನಿಷ್ಠ 5 ಅಕ್ಷರಗಳ ವಿಷಯವನ್ನು ನಮೂದಿಸಿ.',
+          'कृपया कम से कम 5 अक्षरों का विषय दर्ज करें।'
+        )
+      );
       return;
     }
     if (description.length < 15) {
-      setSupportError('Please enter a description of at least 15 characters.');
+      setSupportError(
+        L(
+          'Please enter a description of at least 15 characters.',
+          'ದಯವಿಟ್ಟು ಕನಿಷ್ಠ 15 ಅಕ್ಷರಗಳ ವಿವರಣೆಯನ್ನು ನಮೂದಿಸಿ.',
+          'कृपया कम से कम 15 अक्षरों का विवरण दर्ज करें।'
+        )
+      );
       return;
     }
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setSupportError('Please enter a valid contact email or leave it blank.');
+      setSupportError(
+        L(
+          'Please enter a valid contact email or leave it blank.',
+          'ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ ಸಂಪರ್ಕ ಇಮೇಲ್ ನಮೂದಿಸಿ ಅಥವಾ ಖಾಲಿ ಬಿಡಿ.',
+          'कृपया मान्य संपर्क ईमेल दर्ज करें या इसे खाली छोड़ें।'
+        )
+      );
       return;
     }
 
@@ -469,15 +650,25 @@ export const HelpCenterModule: React.FC = () => {
       });
       addToast({
         type: 'success',
-        title: 'Support Ticket Created',
-        message: `Ticket ${saved.ticketId} saved with status "${saved.status}".`,
+        title: L('Support Ticket Created', 'ಬೆಂಬಲ ಟಿಕೆಟ್ ರಚಿಸಲಾಗಿದೆ', 'सहायता टिकट बनाया गया'),
+        message: L(
+          `Ticket ${saved.ticketId} saved with status "${saved.status}".`,
+          `ಟಿಕೆಟ್ ${saved.ticketId} ಅನ್ನು "${localizeCaseStatus(saved.status)}" ಸ್ಥಿತಿಯೊಂದಿಗೆ ಉಳಿಸಲಾಗಿದೆ.`,
+          `टिकट ${saved.ticketId} "${localizeCaseStatus(saved.status)}" स्थिति के साथ सहेजा गया।`
+        ),
       });
     } catch (err: any) {
-      const msg = err?.message || 'Unable to submit help request.';
+      const msg =
+        err?.message ||
+        L(
+          'Unable to submit help request.',
+          'ಸಹಾಯ ವಿನಂತಿಯನ್ನು ಸಲ್ಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+          'सहायता अनुरोध सबमिट करने में असमर्थ।'
+        );
       setSupportError(msg);
       addToast({
         type: 'warning',
-        title: 'Request Not Saved',
+        title: L('Request Not Saved', 'ವಿನಂತಿ ಉಳಿಸಲಾಗಿಲ್ಲ', 'अनुरोध सहेजा नहीं गया'),
         message: msg,
       });
     } finally {
@@ -492,10 +683,10 @@ export const HelpCenterModule: React.FC = () => {
         <div className="min-w-0">
           <h2 className="text-xl sm:text-3xl font-black text-white flex items-start sm:items-center gap-2.5 sm:gap-3">
             <LifeBuoy className="h-6 w-6 sm:h-7 sm:w-7 text-cyan-400 shrink-0 mt-0.5 sm:mt-0" />
-            <span>Help Center &amp; User Support</span>
+            <span>{t('helpCenter.title')}</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-300 mt-1.5 leading-relaxed">
-            File private security complaints, share product reviews, and create tracked support tickets.
+            {t('helpCenter.subtitle')}
           </p>
         </div>
 
@@ -509,10 +700,10 @@ export const HelpCenterModule: React.FC = () => {
             )}
             <span className="font-medium break-all">
               {sessionLoading
-                ? 'Initializing private session...'
+                ? L('Initializing private session...', 'ಖಾಸಗಿ ಸೆಷನ್ ಪ್ರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ...', 'निजी सत्र प्रारंभ हो रहा है...')
                 : session?.isAuthenticated
-                  ? `Signed in: ${session.email}`
-                  : 'Private Isolated Session'}
+                  ? L(`Signed in: ${session.email}`, `ಸೈನ್ ಇನ್: ${session.email}`, `साइन इन: ${session.email}`)
+                  : L('Private Isolated Session', 'ಖಾಸಗಿ ಪ್ರತ್ಯೇಕ ಸೆಷನ್', 'निजी पृथक सत्र')}
             </span>
           </div>
 
@@ -523,7 +714,7 @@ export const HelpCenterModule: React.FC = () => {
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:border-rose-500/50 hover:text-white transition-colors cursor-pointer"
             >
               <LogOut className="h-4 w-4 text-rose-400" />
-              <span>Sign Out</span>
+              <span>{t('nav.signOut')}</span>
             </button>
           ) : (
             <button
@@ -535,7 +726,11 @@ export const HelpCenterModule: React.FC = () => {
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-950/40 px-3.5 py-2 text-xs sm:text-sm font-semibold text-purple-200 hover:bg-purple-900/50 hover:text-white transition-colors cursor-pointer"
             >
               <LogIn className="h-4 w-4 text-purple-300" />
-              <span>{showAuthPanel ? 'Close Sign In' : 'Sign In / Save Account'}</span>
+              <span>
+                {showAuthPanel
+                  ? L('Close Sign In', 'ಸೈನ್ ಇನ್ ಮುಚ್ಚಿ', 'साइन इन बंद करें')
+                  : L('Sign In / Save Account', 'ಸೈನ್ ಇನ್ / ಖಾತೆ ಉಳಿಸಿ', 'साइन इन / खाता सहेजें')}
+              </span>
             </button>
           )}
         </div>
@@ -544,8 +739,24 @@ export const HelpCenterModule: React.FC = () => {
       {/* Optional Account Sign-In / Registration Panel */}
       {showAuthPanel && !session?.isAuthenticated && (
         <HolographicPanel
-          title={authMode === 'login' ? 'Sign In to Your Help Center Account' : 'Create a Private Help Center Account'}
-          subtitle="Associate complaints and support tickets with your email account so only you can access them across sessions."
+          title={
+            authMode === 'login'
+              ? L(
+                  'Sign In to Your Help Center Account',
+                  'ನಿಮ್ಮ ಸಹಾಯ ಕೇಂದ್ರ ಖಾತೆಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ',
+                  'अपने सहायता केंद्र खाते में साइन इन करें'
+                )
+              : L(
+                  'Create a Private Help Center Account',
+                  'ಖಾಸಗಿ ಸಹಾಯ ಕೇಂದ್ರ ಖಾತೆಯನ್ನು ರಚಿಸಿ',
+                  'निजी सहायता केंद्र खाता बनाएँ'
+                )
+          }
+          subtitle={L(
+            'Associate complaints and support tickets with your email account so only you can access them across sessions.',
+            'ದೂರುಗಳು ಮತ್ತು ಬೆಂಬಲ ಟಿಕೆಟ್‌ಗಳನ್ನು ನಿಮ್ಮ ಇಮೇಲ್ ಖಾತೆಯೊಂದಿಗೆ ಲಿಂಕ್ ಮಾಡಿ ಇದರಿಂದ ನೀವು ಮಾತ್ರ ಅವುಗಳನ್ನು ವೀಕ್ಷಿಸಬಹುದು.',
+            'शिकायतों और सहायता टिकटों को अपने ईमेल खाते से जोड़ें ताकि केवल आप उन्हें सभी सत्रों में देख सकें।'
+          )}
           icon={<Lock className="h-5 w-5 text-purple-400" />}
           glow="purple"
         >
@@ -563,7 +774,7 @@ export const HelpCenterModule: React.FC = () => {
                     : 'border-slate-700 bg-slate-900 text-slate-300'
                 }`}
               >
-                Sign In
+                {t('auth.signInTab')}
               </button>
               <button
                 type="button"
@@ -577,7 +788,7 @@ export const HelpCenterModule: React.FC = () => {
                     : 'border-slate-700 bg-slate-900 text-slate-300'
                 }`}
               >
-                Create Account
+                {t('auth.signUpTab')}
               </button>
             </div>
 
@@ -585,13 +796,13 @@ export const HelpCenterModule: React.FC = () => {
               {authMode === 'register' && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Display Name (optional)
+                    {L('Display Name (optional)', 'ಪ್ರದರ್ಶನ ಹೆಸರು (ಐಚ್ಛಿಕ)', 'प्रदर्शन नाम (वैकल्पिक)')}
                   </label>
                   <input
                     type="text"
                     value={authDisplayName}
                     onChange={(e) => setAuthDisplayName(e.target.value)}
-                    placeholder="e.g. Priya S."
+                    placeholder={L('e.g. Priya S.', 'ಉದಾ. ಪ್ರಿಯಾ ಎಸ್.', 'उदा. प्रिया एस.')}
                     maxLength={60}
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2.5 text-base sm:text-sm text-white placeholder-slate-500 focus:border-purple-500 focus:outline-none"
                   />
@@ -600,7 +811,7 @@ export const HelpCenterModule: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Email Address
+                  {t('auth.emailLabel')}
                 </label>
                 <input
                   type="email"
@@ -614,7 +825,7 @@ export const HelpCenterModule: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Password (min 8 chars)
+                  {L('Password (min 8 chars)', 'ಪಾಸ್‌ವರ್ಡ್ (ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳು)', 'पासवर्ड (न्यूनतम 8 अक्षर)')}
                 </label>
                 <input
                   type="password"
@@ -643,7 +854,9 @@ export const HelpCenterModule: React.FC = () => {
                 disabled={authSubmitting}
                 icon={authSubmitting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
               >
-                {authMode === 'register' ? 'Create Private Account' : 'Sign In'}
+                {authMode === 'register'
+                  ? L('Create Private Account', 'ಖಾಸಗಿ ಖಾತೆ ರಚಿಸಿ', 'निजी खाता बनाएँ')
+                  : t('auth.signInTab')}
               </ThreeDButton>
             </div>
           </form>
@@ -660,7 +873,7 @@ export const HelpCenterModule: React.FC = () => {
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="min-w-0">
               <div className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
-                My Private Complaints
+                {L('My Private Complaints', 'ನನ್ನ ಖಾಸಗಿ ದೂರುಗಳು', 'मेरी निजी शिकायतें')}
               </div>
               <div className="text-2xl font-black font-mono text-white mt-1">
                 {complaints.length}
@@ -670,7 +883,9 @@ export const HelpCenterModule: React.FC = () => {
               <FileWarning className="h-5 w-5" />
             </div>
           </div>
-          <div className="mt-2 text-xs text-slate-400">Only visible to your account/session</div>
+          <div className="mt-2 text-xs text-slate-400">
+            {L('Only visible to your account/session', 'ನಿಮ್ಮ ಖಾತೆ/ಸೆಷನ್‌ಗೆ ಮಾತ್ರ ಗೋಚರಿಸುತ್ತದೆ', 'केवल आपके खाते/सत्र को दिखाई देता है')}
+          </div>
         </DepthCard>
 
         <DepthCard
@@ -681,7 +896,7 @@ export const HelpCenterModule: React.FC = () => {
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="min-w-0">
               <div className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
-                Community Reviews
+                {L('Community Reviews', 'ಸಮುದಾಯ ವಿಮರ್ಶೆಗಳು', 'समुदाय समीक्षाएँ')}
               </div>
               <div className="text-2xl font-black font-mono text-white mt-1">
                 {reviewSummary.totalCount}
@@ -696,7 +911,9 @@ export const HelpCenterModule: React.FC = () => {
               <Star className="h-5 w-5" />
             </div>
           </div>
-          <div className="mt-2 text-xs text-slate-400">Public feedback (no private PII shown)</div>
+          <div className="mt-2 text-xs text-slate-400">
+            {L('Public feedback (no private PII shown)', 'ಸಾರ್ವಜನಿಕ ಪ್ರತಿಕ್ರಿಯೆ (ಖಾಸಗಿ ಮಾಹಿತಿ ತೋರಿಸುವುದಿಲ್ಲ)', 'सार्वजनिक प्रतिक्रिया (निजी जानकारी नहीं दिखाई जाती)')}
+          </div>
         </DepthCard>
 
         <DepthCard
@@ -707,7 +924,7 @@ export const HelpCenterModule: React.FC = () => {
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="min-w-0">
               <div className="text-xs font-mono uppercase tracking-wider text-slate-400 font-bold">
-                My Support Tickets
+                {L('My Support Tickets', 'ನನ್ನ ಬೆಂಬಲ ಟಿಕೆಟ್‌ಗಳು', 'मेरे सहायता टिकट')}
               </div>
               <div className="text-2xl font-black font-mono text-white mt-1">
                 {supportRequests.length}
@@ -717,7 +934,9 @@ export const HelpCenterModule: React.FC = () => {
               <Headphones className="h-5 w-5" />
             </div>
           </div>
-          <div className="mt-2 text-xs text-slate-400">Private support requests & status</div>
+          <div className="mt-2 text-xs text-slate-400">
+            {L('Private support requests & status', 'ಖಾಸಗಿ ಬೆಂಬಲ ವಿನಂತಿಗಳು ಮತ್ತು ಸ್ಥಿತಿ', 'निजी सहायता अनुरोध और स्थिति')}
+          </div>
         </DepthCard>
       </div>
 
@@ -733,7 +952,7 @@ export const HelpCenterModule: React.FC = () => {
           }`}
         >
           <FileWarning className="h-4 w-4 text-rose-400 shrink-0" />
-          <span>A. Submit a Complaint</span>
+          <span>{L('A. Submit a Complaint', 'A. ದೂರು ಸಲ್ಲಿಸಿ', 'A. शिकायत दर्ज करें')}</span>
         </button>
 
         <button
@@ -746,7 +965,7 @@ export const HelpCenterModule: React.FC = () => {
           }`}
         >
           <Star className="h-4 w-4 text-amber-400 shrink-0" />
-          <span>B. Reviews & Feedback</span>
+          <span>{L('B. Reviews & Feedback', 'B. ವಿಮರ್ಶೆಗಳು ಮತ್ತು ಪ್ರತಿಕ್ರಿಯೆ', 'B. समीक्षाएँ और प्रतिक्रिया')}</span>
         </button>
 
         <button
@@ -759,7 +978,7 @@ export const HelpCenterModule: React.FC = () => {
           }`}
         >
           <Headphones className="h-4 w-4 text-cyan-400 shrink-0" />
-          <span>C. Request Help</span>
+          <span>{L('C. Request Help', 'C. ಸಹಾಯ ಕೋರಿ', 'C. सहायता का अनुरोध करें')}</span>
         </button>
       </div>
 
@@ -768,15 +987,19 @@ export const HelpCenterModule: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 min-w-0">
             <HolographicPanel
-              title="A. Submit a Complaint"
-              subtitle="Complaints are stored privately in the backend database and visible only to your session/account."
+              title={L('A. Submit a Complaint', 'A. ದೂರು ಸಲ್ಲಿಸಿ', 'A. शिकायत दर्ज करें')}
+              subtitle={L(
+                'Complaints are stored privately in the backend database and visible only to your session/account.',
+                'ದೂರುಗಳನ್ನು ಬ್ಯಾಕೆಂಡ್ ಡೇಟಾಬೇಸ್‌ನಲ್ಲಿ ಖಾಸಗಿಯಾಗಿ ಉಳಿಸಲಾಗುತ್ತದೆ ಮತ್ತು ನಿಮ್ಮ ಸೆಷನ್/ಖಾತೆಗೆ ಮಾತ್ರ ಗೋಚರಿಸುತ್ತದೆ.',
+                'शिकायतें डेटाबेस में निजी रूप से सहेजी जाती हैं और केवल आपके सत्र/खाते को दिखाई देती हैं।'
+              )}
               icon={<FileWarning className="h-5 w-5 text-rose-400" />}
               glow="rose"
             >
               <form onSubmit={handleComplaintSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Complaint Title *
+                    {L('Complaint Title *', 'ದೂರಿನ ಶೀರ್ಷಿಕೆ *', 'शिकायत शीर्षक *')}
                   </label>
                   <input
                     type="text"
@@ -785,14 +1008,18 @@ export const HelpCenterModule: React.FC = () => {
                     maxLength={160}
                     value={complaintTitle}
                     onChange={(e) => setComplaintTitle(e.target.value)}
-                    placeholder="Brief summary of the issue or scam complaint"
+                    placeholder={L(
+                      'Brief summary of the issue or scam complaint',
+                      'ಸಮಸ್ಯೆ ಅಥವಾ ವಂಚನೆ ದೂರಿನ ಸಂಕ್ಷಿಪ್ತ ಸಾರಾಂಶ',
+                      'समस्या या घोटाले की शिकायत का संक्षिप्त सारांश'
+                    )}
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-4 py-3 text-base sm:text-sm text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Complaint Category *
+                    {L('Complaint Category *', 'ದೂರಿನ ವರ್ಗ *', 'शिकायत श्रेणी *')}
                   </label>
                   <select
                     value={complaintCategory}
@@ -801,7 +1028,7 @@ export const HelpCenterModule: React.FC = () => {
                   >
                     {COMPLAINT_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {translateComplaintCategory(cat)}
                       </option>
                     ))}
                   </select>
@@ -809,7 +1036,7 @@ export const HelpCenterModule: React.FC = () => {
 
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Detailed Description *
+                    {L('Detailed Description *', 'ವಿವರವಾದ ವಿವರಣೆ *', 'विस्तृत विवरण *')}
                   </label>
                   <textarea
                     rows={4}
@@ -818,19 +1045,27 @@ export const HelpCenterModule: React.FC = () => {
                     maxLength={3000}
                     value={complaintDescription}
                     onChange={(e) => setComplaintDescription(e.target.value)}
-                    placeholder="Describe what happened, relevant dates, URLs, or UPI IDs. Never include OTPs, UPI PINs, or passwords."
+                    placeholder={L(
+                      'Describe what happened, relevant dates, URLs, or UPI IDs. Never include OTPs, UPI PINs, or passwords.',
+                      'ಏನಾಯಿತು, ಸಂಬಂಧಿತ ದಿನಾಂಕಗಳು, URL ಗಳು ಅಥವಾ UPI ID ಗಳನ್ನು ವಿವರಿಸಿ. OTP, UPI PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಎಂದಿಗೂ ನಮೂದಿಸಬೇಡಿ.',
+                      'क्या हुआ, संबंधित तिथियाँ, URL या UPI ID लिखें। कभी भी OTP, UPI PIN या पासवर्ड न डालें।'
+                    )}
                     className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-4 py-3 text-base sm:text-sm text-white placeholder-slate-500 focus:border-rose-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Screenshot or Attachment (optional — PNG, JPEG, WebP, or PDF up to 2 MB)
+                    {L(
+                      'Screenshot or Attachment (optional — PNG, JPEG, WebP, or PDF up to 2 MB)',
+                      'ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಅಥವಾ ಲಗತ್ತು (ಐಚ್ಛಿಕ — 2 MB ವರೆಗೆ PNG, JPEG, WebP ಅಥವಾ PDF)',
+                      'स्क्रीनशॉट या संलग्नक (वैकल्पिक — 2 MB तक PNG, JPEG, WebP या PDF)'
+                    )}
                   </label>
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-200 hover:border-cyan-500/50 hover:text-white transition-colors cursor-pointer">
                       <Upload className="h-4 w-4 text-cyan-400" />
-                      <span>Choose File</span>
+                      <span>{L('Choose File', 'ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ', 'फ़ाइल चुनें')}</span>
                       <input
                         type="file"
                         accept="image/png,image/jpeg,image/webp,application/pdf"
@@ -847,7 +1082,7 @@ export const HelpCenterModule: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setAttachment(null)}
-                          aria-label="Remove attachment"
+                          aria-label={L('Remove attachment', 'ಲಗತ್ತು ತೆಗೆದುಹಾಕಿ', 'संलग्नक हटाएँ')}
                           className="text-slate-400 hover:text-white cursor-pointer shrink-0 p-1"
                         >
                           <X className="h-3.5 w-3.5" />
@@ -874,11 +1109,18 @@ export const HelpCenterModule: React.FC = () => {
                   >
                     <div className="flex items-center gap-2 font-bold text-emerald-300">
                       <CheckCircle2 className="h-4 w-4" />
-                      <span>Complaint Saved Successfully</span>
+                      <span>
+                        {L(
+                          'Complaint Saved Successfully',
+                          'ದೂರು ಯಶಸ್ವಿಯಾಗಿ ಉಳಿಸಲಾಗಿದೆ',
+                          'शिकायत सफलतापूर्वक सहेजी गई'
+                        )}
+                      </span>
                     </div>
                     <div className="text-xs text-emerald-200/90 font-mono">
-                      Reference ID: <strong>{complaintSuccess.referenceId}</strong> · Status:{' '}
-                      <strong>{complaintSuccess.status}</strong>
+                      {L('Reference ID:', 'ಉಲ್ಲೇಖ ID:', 'संदर्भ ID:')}{' '}
+                      <strong>{complaintSuccess.referenceId}</strong> · {t('common.status')}:{' '}
+                      <strong>{localizeCaseStatus(complaintSuccess.status)}</strong>
                     </div>
                   </div>
                 )}
@@ -898,7 +1140,9 @@ export const HelpCenterModule: React.FC = () => {
                       )
                     }
                   >
-                    {complaintSubmitting ? 'Saving Complaint...' : 'Submit Complaint'}
+                    {complaintSubmitting
+                      ? L('Saving Complaint...', 'ದೂರು ಉಳಿಸಲಾಗುತ್ತಿದೆ...', 'शिकायत सहेजी जा रही है...')
+                      : L('Submit Complaint', 'ದೂರು ಸಲ್ಲಿಸಿ', 'शिकायत दर्ज करें')}
                   </ThreeDButton>
                 </div>
               </form>
@@ -907,19 +1151,27 @@ export const HelpCenterModule: React.FC = () => {
 
           <div className="lg:col-span-5 min-w-0">
             <HolographicPanel
-              title="My Submitted Complaints"
-              subtitle="Private complaint history scoped to your account/session"
+              title={L('My Submitted Complaints', 'ನಾನು ಸಲ್ಲಿಸಿದ ದೂರುಗಳು', 'मेरी दर्ज की गई शिकायतें')}
+              subtitle={L(
+                'Private complaint history scoped to your account/session',
+                'ನಿಮ್ಮ ಖಾತೆ/ಸೆಷನ್‌ಗೆ ಸೀಮಿತವಾದ ಖಾಸಗಿ ದೂರು ಇತಿಹಾಸ',
+                'आपके खाते/सत्र से जुड़ा निजी शिकायत इतिहास'
+              )}
               icon={<ShieldCheck className="h-5 w-5 text-cyan-400" />}
               glow="cyan"
             >
               {complaintsLoading ? (
                 <div className="py-10 text-center text-sm text-slate-400 flex items-center justify-center gap-2">
                   <RefreshCw className="h-4 w-4 animate-spin text-cyan-400" />
-                  <span>Loading your complaints...</span>
+                  <span>{L('Loading your complaints...', 'ನಿಮ್ಮ ದೂರುಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...', 'आपकी शिकायतें लोड हो रही हैं...')}</span>
                 </div>
               ) : complaints.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-400">
-                  No complaints submitted under this session/account yet.
+                  {L(
+                    'No complaints submitted under this session/account yet.',
+                    'ಈ ಸೆಷನ್/ಖಾತೆಯಡಿಯಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ದೂರುಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿಲ್ಲ.',
+                    'इस सत्र/खाते के अंतर्गत अभी तक कोई शिकायत दर्ज नहीं की गई है।'
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[60dvh] sm:max-h-[520px] overflow-y-auto pr-1">
@@ -937,18 +1189,20 @@ export const HelpCenterModule: React.FC = () => {
                             cmp.status
                           )}`}
                         >
-                          {cmp.status}
+                          {localizeCaseStatus(cmp.status)}
                         </span>
                       </div>
                       <div className="font-bold text-sm text-white [overflow-wrap:anywhere]">{cmp.title}</div>
-                      <div className="text-xs text-slate-400 font-medium">{cmp.category}</div>
+                      <div className="text-xs text-slate-400 font-medium">
+                        {translateComplaintCategory(cmp.category)}
+                      </div>
                       <p className="text-xs text-slate-300 leading-relaxed line-clamp-3 [overflow-wrap:anywhere]">
                         {cmp.description}
                       </p>
                       <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono">
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3 shrink-0" />
-                          {formatDateTime(cmp.createdAt)}
+                          {formatDateTime(cmp.createdAt, dateLocale)}
                         </span>
                         {cmp.hasAttachment && cmp.attachmentName && (
                           <span className="flex items-center gap-1 text-cyan-300 max-w-full min-w-0 truncate">
@@ -971,15 +1225,19 @@ export const HelpCenterModule: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-5 min-w-0">
             <HolographicPanel
-              title="B. Reviews and Feedback"
-              subtitle="Rate FinShield AI and share suggestions. Private user info is never displayed publicly."
+              title={L('B. Reviews and Feedback', 'B. ವಿಮರ್ಶೆಗಳು ಮತ್ತು ಪ್ರತಿಕ್ರಿಯೆ', 'B. समीक्षाएँ और प्रतिक्रिया')}
+              subtitle={L(
+                'Rate FinShield AI and share suggestions. Private user info is never displayed publicly.',
+                'FinShield AI ಗೆ ರೇಟಿಂಗ್ ನೀಡಿ ಮತ್ತು ಸಲಹೆಗಳನ್ನು ಹಂಚಿಕೊಳ್ಳಿ. ಖಾಸಗಿ ಮಾಹಿತಿಯನ್ನು ಸಾರ್ವಜನಿಕವಾಗಿ ತೋರಿಸಲಾಗುವುದಿಲ್ಲ.',
+                'FinShield AI को रेटिंग दें और सुझाव साझा करें। निजी जानकारी कभी सार्वजनिक नहीं की जाती।'
+              )}
               icon={<Star className="h-5 w-5 text-amber-400" />}
               glow="amber"
             >
               <form onSubmit={handleReviewSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-2">
-                    Star Rating (1 to 5) *
+                    {L('Star Rating (1 to 5) *', 'ಸ್ಟಾರ್ ರೇಟಿಂಗ್ (1 ರಿಂದ 5) *', 'स्टार रेटिंग (1 से 5) *')}
                   </label>
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     {[1, 2, 3, 4, 5].map((starVal) => {
@@ -991,7 +1249,7 @@ export const HelpCenterModule: React.FC = () => {
                           onClick={() => setRating(starVal)}
                           onMouseEnter={() => setHoverRating(starVal)}
                           onMouseLeave={() => setHoverRating(0)}
-                          aria-label={`Rate ${starVal} star${starVal > 1 ? 's' : ''}`}
+                          aria-label={L(`Rate ${starVal} stars`, `${starVal} ಸ್ಟಾರ್ ರೇಟಿಂಗ್ ನೀಡಿ`, `${starVal} स्टार रेटिंग दें`)}
                           className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-slate-800/80 transition-colors cursor-pointer"
                         >
                           <Star
@@ -1012,7 +1270,7 @@ export const HelpCenterModule: React.FC = () => {
 
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Written Review *
+                    {L('Written Review *', 'ಲಿಖಿತ ವಿಮರ್ಶೆ *', 'लिखित समीक्षा *')}
                   </label>
                   <textarea
                     rows={4}
@@ -1021,35 +1279,47 @@ export const HelpCenterModule: React.FC = () => {
                     maxLength={1500}
                     value={reviewText}
                     onChange={(e) => setReviewText(e.target.value)}
-                    placeholder="Share your honest experience with FinShield's scam detection, UPI safety, or Copilot..."
+                    placeholder={L(
+                      "Share your honest experience with FinShield's scam detection, UPI safety, or Copilot...",
+                      'FinShield AI ವಂಚನೆ ಪತ್ತೆ, UPI ಸುರಕ್ಷತೆ ಅಥವಾ Copilot ಕುರಿತು ನಿಮ್ಮ ಅನುಭವವನ್ನು ಹಂಚಿಕೊಳ್ಳಿ...',
+                      'FinShield AI घोटाला पहचान, UPI सुरक्षा या Copilot के साथ अपना अनुभव साझा करें...'
+                    )}
                     className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-4 py-3 text-base sm:text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Suggestions for Improvement (optional)
+                    {L('Suggestions for Improvement (optional)', 'ಸುಧಾರಣೆಗೆ ಸಲಹೆಗಳು (ಐಚ್ಛಿಕ)', 'सुधार के लिए सुझाव (वैकल्पिक)')}
                   </label>
                   <textarea
                     rows={2}
                     maxLength={1000}
                     value={suggestions}
                     onChange={(e) => setSuggestions(e.target.value)}
-                    placeholder="Optional features or improvements you would like to see..."
+                    placeholder={L(
+                      'Optional features or improvements you would like to see...',
+                      'ನೀವು ಬಯಸುವ ಐಚ್ಛಿಕ ವೈಶಿಷ್ಟ್ಯಗಳು ಅಥವಾ ಸುಧಾರಣೆಗಳು...',
+                      'वे वैकल्पिक सुविधाएँ या सुधार जो आप देखना चाहते हैं...'
+                    )}
                     className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-4 py-3 text-base sm:text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Public Display Alias (optional — never enter email or phone)
+                    {L(
+                      'Public Display Alias (optional — never enter email or phone)',
+                      'ಸಾರ್ವಜನಿಕ ಪ್ರದರ್ಶನ ಹೆಸರು (ಐಚ್ಛಿಕ — ಇಮೇಲ್ ಅಥವಾ ಫೋನ್ ನಮೂದಿಸಬೇಡಿ)',
+                      'सार्वजनिक प्रदर्शन नाम (वैकल्पिक — ईमेल या फ़ोन न डालें)'
+                    )}
                   </label>
                   <input
                     type="text"
                     maxLength={40}
                     value={authorLabel}
                     onChange={(e) => setAuthorLabel(e.target.value)}
-                    placeholder="Defaults to FinShield User"
+                    placeholder={L('Defaults to FinShield User', 'ಡೀಫಾಲ್ಟ್: FinShield User', 'डिफ़ॉल्ट: FinShield User')}
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-4 py-2.5 text-base sm:text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
                   />
                 </div>
@@ -1088,7 +1358,9 @@ export const HelpCenterModule: React.FC = () => {
                     )
                   }
                 >
-                  {reviewSubmitting ? 'Saving Review...' : 'Submit Review'}
+                  {reviewSubmitting
+                    ? L('Saving Review...', 'ವಿಮರ್ಶೆ ಉಳಿಸಲಾಗುತ್ತಿದೆ...', 'समीक्षा सहेजी जा रही है...')
+                    : L('Submit Review', 'ವಿಮರ್ಶೆ ಸಲ್ಲಿಸಿ', 'समीक्षा सबमिट करें')}
                 </ThreeDButton>
               </form>
             </HolographicPanel>
@@ -1096,11 +1368,19 @@ export const HelpCenterModule: React.FC = () => {
 
           <div className="lg:col-span-7 min-w-0">
             <HolographicPanel
-              title="Submitted User Reviews"
+              title={L('Submitted User Reviews', 'ಸಲ್ಲಿಸಿದ ಬಳಕೆದಾರ ವಿಮರ್ಶೆಗಳು', 'दर्ज उपयोगकर्ता समीक्षाएँ')}
               subtitle={
                 reviewSummary.totalCount > 0
-                  ? `${reviewSummary.totalCount} verified submission(s) · Average ${reviewSummary.averageRating ?? '-'} / 5`
-                  : 'Real user reviews stored in the FinShield backend'
+                  ? L(
+                      `${reviewSummary.totalCount} verified submission(s) · Average ${reviewSummary.averageRating ?? '-'} / 5`,
+                      `${reviewSummary.totalCount} ಪರಿಶೀಲಿಸಿದ ವಿಮರ್ಶೆಗಳು · ಸರಾಸರಿ ${reviewSummary.averageRating ?? '-'} / 5`,
+                      `${reviewSummary.totalCount} सत्यापित समीक्षाएँ · औसत ${reviewSummary.averageRating ?? '-'} / 5`
+                    )
+                  : L(
+                      'Real user reviews stored in the FinShield backend',
+                      'FinShield ಬ್ಯಾಕೆಂಡ್‌ನಲ್ಲಿ ಉಳಿಸಿದ ನೈಜ ಬಳಕೆದಾರ ವಿಮರ್ಶೆಗಳು',
+                      'FinShield बैकएंड में सहेजी गई वास्तविक उपयोगकर्ता समीक्षाएँ'
+                    )
               }
               icon={<Star className="h-5 w-5 text-amber-400" />}
               glow="cyan"
@@ -1108,11 +1388,15 @@ export const HelpCenterModule: React.FC = () => {
               {reviewsLoading ? (
                 <div className="py-10 text-center text-sm text-slate-400 flex items-center justify-center gap-2">
                   <RefreshCw className="h-4 w-4 animate-spin text-cyan-400" />
-                  <span>Loading reviews...</span>
+                  <span>{L('Loading reviews...', 'ವಿಮರ್ಶೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...', 'समीक्षाएँ लोड हो रही हैं...')}</span>
                 </div>
               ) : reviews.length === 0 ? (
                 <div className="py-12 text-center text-sm text-slate-400">
-                  No reviews have been submitted yet. Submit the first genuine review using the form.
+                  {L(
+                    'No reviews have been submitted yet. Submit the first genuine review using the form.',
+                    'ಇನ್ನೂ ಯಾವುದೇ ವಿಮರ್ಶೆಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿಲ್ಲ. ಫಾರ್ಮ್ ಬಳಸಿ ಮೊದಲ ವಿಮರ್ಶೆಯನ್ನು ಸಲ್ಲಿಸಿ.',
+                    'अभी तक कोई समीक्षा दर्ज नहीं की गई है। फ़ॉर्म का उपयोग करके पहली समीक्षा दर्ज करें।'
+                  )}
                 </div>
               ) : (
                 <div className="space-y-4 max-h-[60dvh] sm:max-h-[540px] overflow-y-auto pr-1">
@@ -1138,7 +1422,7 @@ export const HelpCenterModule: React.FC = () => {
                           </div>
                         </div>
                         <span className="text-[11px] font-mono text-slate-400">
-                          {formatDateTime(rev.createdAt)}
+                          {formatDateTime(rev.createdAt, dateLocale)}
                         </span>
                       </div>
 
@@ -1146,7 +1430,9 @@ export const HelpCenterModule: React.FC = () => {
 
                       {rev.suggestions && (
                         <div className="rounded-lg border border-slate-800 bg-[#050a17] px-3 py-2 text-xs text-slate-300 [overflow-wrap:anywhere]">
-                          <span className="font-semibold text-cyan-300">Suggestion: </span>
+                          <span className="font-semibold text-cyan-300">
+                            {L('Suggestion: ', 'ಸಲಹೆ: ', 'सुझाव: ')}
+                          </span>
                           {rev.suggestions}
                         </div>
                       )}
@@ -1164,15 +1450,19 @@ export const HelpCenterModule: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 min-w-0">
             <HolographicPanel
-              title="C. Request Help"
-              subtitle="Create a private support ticket with a unique ticket ID tracked in your session/account."
+              title={L('C. Request Help', 'C. ಸಹಾಯ ಕೋರಿ', 'C. सहायता का अनुरोध करें')}
+              subtitle={L(
+                'Create a private support ticket with a unique ticket ID tracked in your session/account.',
+                'ನಿಮ್ಮ ಸೆಷನ್/ಖಾತೆಯಲ್ಲಿ ಟ್ರ್ಯಾಕ್ ಮಾಡಲಾದ ಅನನ್ಯ ಟಿಕೆಟ್ ID ಯೊಂದಿಗೆ ಖಾಸಗಿ ಬೆಂಬಲ ಟಿಕೆಟ್ ರಚಿಸಿ.',
+                'अपने सत्र/खाते में ट्रैक की जाने वाली अद्वितीय टिकट ID के साथ एक निजी सहायता टिकट बनाएँ।'
+              )}
               icon={<Headphones className="h-5 w-5 text-cyan-400" />}
               glow="cyan"
             >
               <form onSubmit={handleSupportSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Help Request Category *
+                    {L('Help Request Category *', 'ಸಹಾಯ ವಿನಂತಿ ವರ್ಗ *', 'सहायता अनुरोध श्रेणी *')}
                   </label>
                   <select
                     value={supportCategory}
@@ -1181,7 +1471,7 @@ export const HelpCenterModule: React.FC = () => {
                   >
                     {SUPPORT_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {translateSupportCategory(cat)}
                       </option>
                     ))}
                   </select>
@@ -1189,7 +1479,7 @@ export const HelpCenterModule: React.FC = () => {
 
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Subject *
+                    {L('Subject *', 'ವಿಷಯ *', 'विषय *')}
                   </label>
                   <input
                     type="text"
@@ -1198,14 +1488,18 @@ export const HelpCenterModule: React.FC = () => {
                     maxLength={160}
                     value={supportSubject}
                     onChange={(e) => setSupportSubject(e.target.value)}
-                    placeholder="What do you need assistance with?"
+                    placeholder={L(
+                      'What do you need assistance with?',
+                      'ನಿಮಗೆ ಯಾವ ವಿಷಯದಲ್ಲಿ ಸಹಾಯ ಬೇಕು?',
+                      'आपको किस विषय में सहायता चाहिए?'
+                    )}
                     className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-4 py-3 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Description *
+                    {L('Description *', 'ವಿವರಣೆ *', 'विवरण *')}
                   </label>
                   <textarea
                     rows={4}
@@ -1214,14 +1508,22 @@ export const HelpCenterModule: React.FC = () => {
                     maxLength={3000}
                     value={supportDescription}
                     onChange={(e) => setSupportDescription(e.target.value)}
-                    placeholder="Explain your question or issue clearly. Never include OTPs, UPI PINs, or passwords."
+                    placeholder={L(
+                      'Explain your question or issue clearly. Never include OTPs, UPI PINs, or passwords.',
+                      'ನಿಮ್ಮ ಪ್ರಶ್ನೆ ಅಥವಾ ಸಮಸ್ಯೆಯನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ವಿವರಿಸಿ. OTP, UPI PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಎಂದಿಗೂ ಸೇರಿಸಬೇಡಿ.',
+                      'अपना प्रश्न या समस्या स्पष्ट रूप से लिखें। कभी भी OTP, UPI PIN या पासवर्ड न डालें।'
+                    )}
                     className="w-full rounded-xl border border-slate-700 bg-[#050a17] px-4 py-3 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-200 mb-1.5">
-                    Contact Email (optional — kept private to your ticket)
+                    {L(
+                      'Contact Email (optional — kept private to your ticket)',
+                      'ಸಂಪರ್ಕ ಇಮೇಲ್ (ಐಚ್ಛಿಕ — ನಿಮ್ಮ ಟಿಕೆಟ್‌ಗೆ ಖಾಸಗಿಯಾಗಿ ಇರಿಸಲಾಗುತ್ತದೆ)',
+                      'संपर्क ईमेल (वैकल्पिक — आपके टिकट तक निजी रखा जाता है)'
+                    )}
                   </label>
                   <input
                     type="email"
@@ -1249,11 +1551,18 @@ export const HelpCenterModule: React.FC = () => {
                   >
                     <div className="flex items-center gap-2 font-bold text-emerald-300">
                       <CheckCircle2 className="h-4 w-4" />
-                      <span>Support Request Saved Successfully</span>
+                      <span>
+                        {L(
+                          'Support Request Saved Successfully',
+                          'ಬೆಂಬಲ ವಿನಂತಿ ಯಶಸ್ವಿಯಾಗಿ ಉಳಿಸಲಾಗಿದೆ',
+                          'सहायता अनुरोध सफलतापूर्वक सहेजा गया'
+                        )}
+                      </span>
                     </div>
                     <div className="text-xs text-emerald-200/90 font-mono">
-                      Ticket ID: <strong>{supportSuccess.ticketId}</strong> · Status:{' '}
-                      <strong>{supportSuccess.status}</strong>
+                      {L('Ticket ID:', 'ಟಿಕೆಟ್ ID:', 'टिकट ID:')}{' '}
+                      <strong>{supportSuccess.ticketId}</strong> · {t('common.status')}:{' '}
+                      <strong>{localizeCaseStatus(supportSuccess.status)}</strong>
                     </div>
                   </div>
                 )}
@@ -1273,7 +1582,9 @@ export const HelpCenterModule: React.FC = () => {
                       )
                     }
                   >
-                    {supportSubmitting ? 'Submitting Request...' : 'Submit Request'}
+                    {supportSubmitting
+                      ? L('Submitting Request...', 'ವಿನಂತಿ ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ...', 'अनुरोध भेजा जा रहा है...')
+                      : t('helpCenter.supportSubmit')}
                   </ThreeDButton>
                 </div>
               </form>
@@ -1282,19 +1593,27 @@ export const HelpCenterModule: React.FC = () => {
 
           <div className="lg:col-span-5 min-w-0">
             <HolographicPanel
-              title="My Previous Support Requests"
-              subtitle="Private tickets visible only to your session/account"
+              title={L('My Previous Support Requests', 'ನನ್ನ ಹಿಂದಿನ ಬೆಂಬಲ ವಿನಂತಿಗಳು', 'मेरे पिछले सहायता अनुरोध')}
+              subtitle={L(
+                'Private tickets visible only to your session/account',
+                'ನಿಮ್ಮ ಸೆಷನ್/ಖಾತೆಗೆ ಮಾತ್ರ ಗೋಚರಿಸುವ ಖಾಸಗಿ ಟಿಕೆಟ್‌ಗಳು',
+                'केवल आपके सत्र/खाते को दिखाई देने वाले निजी टिकट'
+              )}
               icon={<Clock className="h-5 w-5 text-cyan-400" />}
               glow="purple"
             >
               {supportLoading ? (
                 <div className="py-10 text-center text-sm text-slate-400 flex items-center justify-center gap-2">
                   <RefreshCw className="h-4 w-4 animate-spin text-cyan-400" />
-                  <span>Loading your support requests...</span>
+                  <span>{L('Loading your support requests...', 'ನಿಮ್ಮ ಬೆಂಬಲ ವಿನಂತಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...', 'आपके सहायता अनुरोध लोड हो रहे हैं...')}</span>
                 </div>
               ) : supportRequests.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-400">
-                  No support requests submitted under this session/account yet.
+                  {L(
+                    'No support requests submitted under this session/account yet.',
+                    'ಈ ಸೆಷನ್/ಖಾತೆಯಡಿಯಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ಬೆಂಬಲ ವಿನಂತಿಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿಲ್ಲ.',
+                    'इस सत्र/खाते के अंतर्गत अभी तक कोई सहायता अनुरोध नहीं भेजा गया है।'
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[60dvh] sm:max-h-[520px] overflow-y-auto pr-1">
@@ -1312,16 +1631,18 @@ export const HelpCenterModule: React.FC = () => {
                             reqItem.status
                           )}`}
                         >
-                          {reqItem.status}
+                          {localizeCaseStatus(reqItem.status)}
                         </span>
                       </div>
                       <div className="font-bold text-sm text-white [overflow-wrap:anywhere]">{reqItem.subject}</div>
-                      <div className="text-xs text-slate-400 font-medium">{reqItem.category}</div>
+                      <div className="text-xs text-slate-400 font-medium">
+                        {translateSupportCategory(reqItem.category)}
+                      </div>
                       <p className="text-xs text-slate-300 leading-relaxed line-clamp-3 [overflow-wrap:anywhere]">
                         {reqItem.description}
                       </p>
                       <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono">
-                        <span>{formatDateTime(reqItem.createdAt)}</span>
+                        <span>{formatDateTime(reqItem.createdAt, dateLocale)}</span>
                         {reqItem.contactEmail && (
                           <span className="text-slate-400 truncate max-w-[180px]">
                             {reqItem.contactEmail}

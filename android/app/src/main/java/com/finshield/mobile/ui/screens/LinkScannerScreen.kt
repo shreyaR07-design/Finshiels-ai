@@ -25,9 +25,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finshield.mobile.R
 import com.finshield.mobile.ui.FinShieldViewModel
 import com.finshield.mobile.ui.components.AnalysisResultPanel
 import com.finshield.mobile.ui.components.SecurityCard
@@ -47,11 +49,12 @@ fun LinkScannerScreen(viewModel: FinShieldViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(text = "Suspicious Link Scanner", style = MaterialTheme.typography.headlineSmall)
+            Text(text = stringResource(R.string.link_title), style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Check links for brand impersonation, Punycode lookalikes, URL shorteners, IP hosts, insecure HTTP, or direct APK downloads.",
+                text = stringResource(R.string.link_subtitle),
                 color = TextSecondary,
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                lineHeight = 19.sp
             )
         }
 
@@ -60,7 +63,7 @@ fun LinkScannerScreen(viewModel: FinShieldViewModel) {
                 OutlinedTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
-                    label = { Text("Enter URL (https://... or http://...)") },
+                    label = { Text(stringResource(R.string.link_input_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -80,7 +83,7 @@ fun LinkScannerScreen(viewModel: FinShieldViewModel) {
                     ) {
                         Icon(Icons.Default.Link, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Scan Link", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.link_scan_btn), fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedButton(
@@ -88,7 +91,7 @@ fun LinkScannerScreen(viewModel: FinShieldViewModel) {
                             urlInput = "http://gpay-scratch-reward99.buzz/claim-cashback.html"
                         }
                     ) {
-                        Text("Sample Phish", fontSize = 12.sp)
+                        Text(stringResource(R.string.link_sample_btn), fontSize = 12.sp)
                     }
                 }
             }
