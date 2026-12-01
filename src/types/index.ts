@@ -177,6 +177,9 @@ export interface IncidentRecord {
   riskLevel: RiskLevel;
   riskScore: number;
   status: 'New' | 'Under Review' | 'Resolved' | 'False Positive';
+  senderName?: string;
+  senderContact?: string;
+  userId?: string;
   suspectedAmount?: number;
   caseReport?: DualCsvCaseDraftSummary;
   summary: string;

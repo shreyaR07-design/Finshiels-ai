@@ -726,13 +726,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               setDesktopDropdownOpen(false);
             }}
             aria-label={t('nav.profileMenu')}
+            title={authSession?.email || authSession?.displayName || t('nav.profileMenu')}
             className="flex h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 lg:h-auto lg:w-auto items-center justify-center lg:justify-start gap-2 rounded-lg border border-slate-800 bg-[#0c1427] lg:px-2.5 lg:py-1.5 text-xs text-slate-300 hover:border-slate-700 hover:text-white transition-all cursor-pointer"
           >
             <div className="h-5 w-5 rounded-full bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
               {userInitials}
             </div>
-            <span className="hidden lg:inline font-medium text-[11px] max-w-[120px] truncate">
-              {authSession?.displayName || authSession?.email || t('nav.profileMenu')}
+            <span className="hidden lg:inline font-medium text-[11px] max-w-[160px] truncate">
+              {authSession?.email || authSession?.displayName || t('nav.profileMenu')}
             </span>
           </button>
 

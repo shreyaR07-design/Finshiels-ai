@@ -841,40 +841,44 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
     setCheckedRules((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleSaveIncident = () => {
+  const handleSaveIncident = async () => {
     if (!safetyCheck) return;
-    onSaveAsIncident({
-      title: L(
-        `UPI Payment Threat: ${safetyCheck.signalsFound[0]?.title || 'Suspicious Payment Request'}`,
-        `UPI ಪಾವತಿ ಬೆದರಿಕೆ: ${safetyCheck.signalsFound[0]?.title || 'ಅನುಮಾನಾಸ್ಪದ ಪಾವತಿ ವಿನಂತಿ'}`,
-        `UPI भुगतान ख़तरा: ${safetyCheck.signalsFound[0]?.title || 'संदिग्ध भुगतान अनुरोध'}`
-      ),
-      source: 'UPI Assistant',
-      riskLevel: safetyCheck.riskCategory,
-      riskScore: safetyCheck.riskScore,
-      status: 'New',
-      summary: safetyCheck.guidance,
-      rawDataSnippet: scenarioInput,
-      detectedIndicators: safetyCheck.signalsFound.map((s) => `${s.title}: ${s.detail}`),
-      recommendedActions: [
-        L(
-          'Never enter your UPI PIN to receive money under any circumstances.',
-          'ಯಾವುದೇ ಸಂದರ್ಭದಲ್ಲೂ ಹಣ ಪಡೆಯಲು ನಿಮ್ಮ UPI PIN ಅನ್ನು ನಮೂದಿಸಬೇಡಿ.',
-          'किसी भी परिस्थिति में पैसे पाने के लिए कभी भी अपना UPI PIN दर्ज न करें।'
+    try {
+      await onSaveAsIncident({
+        title: L(
+          `UPI Payment Threat: ${safetyCheck.signalsFound[0]?.title || 'Suspicious Payment Request'}`,
+          `UPI ಪಾವತಿ ಬೆದರಿಕೆ: ${safetyCheck.signalsFound[0]?.title || 'ಅನುಮಾನಾಸ್ಪದ ಪಾವತಿ ವಿನಂತಿ'}`,
+          `UPI भुगतान ख़तरा: ${safetyCheck.signalsFound[0]?.title || 'संदिग्ध भुगतान अनुरोध'}`
         ),
-        L(
-          'Decline any pending collect request in Google Pay, PhonePe, or Paytm.',
-          'Google Pay, PhonePe ಅಥವಾ Paytm ನಲ್ಲಿರುವ ಯಾವುದೇ ಬಾಕಿ ಕಲೆಕ್ಟ್ ವಿನಂತಿಯನ್ನು ತಿರಸ್ಕರಿಸಿ.',
-          'Google Pay, PhonePe या Paytm में किसी भी लंबित कलेक्ट रिक्वेस्ट को अस्वीकार करें।'
-        ),
-        L(
-          'Report the mobile number/VPA to the National Cybercrime Portal (1930).',
-          'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ/VPA ಅನ್ನು ರಾಷ್ಟ್ರೀಯ ಸೈಬರ್ ಅಪರಾಧ ಪೋರ್ಟಲ್ (1930) ಗೆ ವರದಿ ಮಾಡಿ.',
-          'मोबाइल नंबर/VPA की रिपोर्ट राष्ट्रीय साइबर क्राइम पोर्टल (1930) पर करें।'
-        ),
-      ],
-    });
-    setSavedSuccess(true);
+        source: 'UPI Assistant',
+        riskLevel: safetyCheck.riskCategory,
+        riskScore: safetyCheck.riskScore,
+        status: 'New',
+        summary: safetyCheck.guidance,
+        rawDataSnippet: scenarioInput,
+        detectedIndicators: safetyCheck.signalsFound.map((s) => `${s.title}: ${s.detail}`),
+        recommendedActions: [
+          L(
+            'Never enter your UPI PIN to receive money under any circumstances.',
+            'ಯಾವುದೇ ಸಂದರ್ಭದಲ್ಲೂ ಹಣ ಪಡೆಯಲು ನಿಮ್ಮ UPI PIN ಅನ್ನು ನಮೂದಿಸಬೇಡಿ.',
+            'किसी भी परिस्थिति में पैसे पाने के लिए कभी भी अपना UPI PIN दर्ज न करें।'
+          ),
+          L(
+            'Decline any pending collect request in Google Pay, PhonePe, or Paytm.',
+            'Google Pay, PhonePe ಅಥವಾ Paytm ನಲ್ಲಿರುವ ಯಾವುದೇ ಬಾಕಿ ಕಲೆಕ್ಟ್ ವಿನಂತಿಯನ್ನು ತಿರಸ್ಕರಿಸಿ.',
+            'Google Pay, PhonePe या Paytm में किसी भी लंबित कलेक्ट रिक्वेस्ट को अस्वीकार करें।'
+          ),
+          L(
+            'Report the mobile number/VPA to the National Cybercrime Portal (1930).',
+            'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ/VPA ಅನ್ನು ರಾಷ್ಟ್ರೀಯ ಸೈಬರ್ ಅಪರಾಧ ಪೋರ್ಟಲ್ (1930) ಗೆ ವರದಿ ಮಾಡಿ.',
+            'मोबाइल नंबर/VPA की रिपोर्ट राष्ट्रीय साइबर क्राइम पोर्टल (1930) पर करें।'
+          ),
+        ],
+      });
+      setSavedSuccess(true);
+    } catch {
+      setSavedSuccess(false);
+    }
   };
 
   const canProceedQuickPay =

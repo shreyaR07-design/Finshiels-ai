@@ -95,20 +95,27 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
     }
   };
 
-  const handleSaveAsIncident = () => {
+  const handleSaveAsIncident = async () => {
     if (!result) return;
-    onSaveIncident({
-      title: result.scamTypeDetected || L('Quick Triage Case', 'ತ್ವರಿತ ಸ್ಕ್ಯಾನ್ ಪ್ರಕರಣ', 'त्वरित स्कैन मामला'),
-      source: scanType === 'message' ? 'Message Scanner' : 'URL Scanner',
-      riskLevel: result.riskCategory,
-      riskScore: result.riskScore,
-      status: 'New',
-      summary: result.summary,
-      rawDataSnippet: inputValue,
-      detectedIndicators: result.detectedIndicators.map((i) => `${i.category}: ${i.flaggedText}`),
-      recommendedActions: result.recommendedActions,
-    });
-    setSaved(true);
+    try {
+      await onSaveIncident({
+        title: result.scamTypeDetected || L('Quick Triage Case', 'ತ್ವರಿತ ಸ್ಕ್ಯಾನ್ ಪ್ರಕರಣ', 'त्वरित स्कैन मामला'),
+        source: scanType === 'message' ? 'Message Scanner' : 'URL Scanner',
+        riskLevel: result.riskCategory,
+        riskScore: result.riskScore,
+        status: 'New',
+        summary: result.summary,
+        rawDataSnippet: inputValue,
+        detectedIndicators: result.detectedIndicators.map((i) => `${i.category}: ${i.flaggedText}`),
+        recommendedActions: result.recommendedActions,
+      });
+      setSaved(true);
+    } catch (err: any) {
+      setErrorMsg(
+        err?.message ||
+          L('Unable to save spam report.', 'ಸ್ಪ್ಯಾಮ್ ವರದಿಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'स्पैम रिपोर्ट सहेजने में असमर्थ।')
+      );
+    }
   };
 
   return (

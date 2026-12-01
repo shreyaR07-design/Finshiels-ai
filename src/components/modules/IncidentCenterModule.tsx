@@ -12,6 +12,7 @@ import {
   AlertCircle,
   ExternalLink,
   FileText,
+  RefreshCw,
 } from 'lucide-react';
 import { FileCheck2, Send } from 'lucide-react';
 import { HelpCenterSessionInfo, IncidentRecord, RiskLevel } from '../../types';
@@ -41,6 +42,8 @@ interface IncidentCenterModuleProps {
   focusedIncidentId?: string | null;
   onFocusedIncidentHandled?: () => void;
   authSession?: HelpCenterSessionInfo | null;
+  reportsLoading?: boolean;
+  reportsError?: string | null;
 }
 
 const SOURCE_OPTIONS: IncidentRecord['source'][] = [
@@ -60,6 +63,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
   focusedIncidentId,
   onFocusedIncidentHandled,
   authSession,
+  reportsLoading = false,
+  reportsError = null,
 }) => {
   const { language, t, localizeRisk, localizeIncidentStatus, formatDateTime } = useLanguage();
   const L = (enText: string, knText: string, hiText: string) =>
@@ -100,6 +105,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
   // Manual Incident Entry modal state
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualTitle, setManualTitle] = useState('');
+  const [manualSenderName, setManualSenderName] = useState('');
+  const [manualSenderContact, setManualSenderContact] = useState('');
   const [manualSource, setManualSource] = useState<IncidentRecord['source']>('Manual Report');
   const [manualRiskLevel, setManualRiskLevel] = useState<RiskLevel>('High');
   const [manualRiskScore, setManualRiskScore] = useState<number>(75);
@@ -257,6 +264,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
 
     const payload: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'> = {
       title: manualTitle.trim(),
+      senderName: manualSenderName.trim() || undefined,
+      senderContact: manualSenderContact.trim() || undefined,
       source: manualSource,
       riskLevel: manualRiskLevel,
       riskScore: clampedScore,
@@ -289,6 +298,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
         onRefreshIncidents();
       }
       setManualTitle('');
+      setManualSenderName('');
+      setManualSenderContact('');
       setManualSummary('');
       setManualRawSnippet('');
       setManualRiskLevel('High');
@@ -495,12 +506,43 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                 <option value="MEDIUM">{localizeRisk('Medium')}</option>
                 <option value="LOW">{localizeRisk('Low')}</option>
               </select>
+
+              <button
+                type="button"
+                onClick={onRefreshIncidents}
+                disabled={reportsLoading}
+                className="inline-flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold text-cyan-300 hover:border-cyan-500/50 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${reportsLoading ? 'animate-spin' : ''}`} />
+                <span>{L('Refresh', 'ರಿಫ್ರೆಶ್', 'रीफ़्रेश')}</span>
+              </button>
             </div>
           </div>
         }
       >
+        {reportsError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-rose-500/40 bg-rose-950/35 px-4 py-3 text-xs sm:text-sm text-rose-200 flex items-center gap-2"
+          >
+            <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+            <span>{reportsError}</span>
+          </div>
+        )}
+
         <div className="divide-y divide-slate-800/80">
-          {filteredIncidents.length === 0 ? (
+          {reportsLoading && incidents.length === 0 ? (
+            <div className="py-12 text-center text-sm text-slate-400 flex items-center justify-center gap-2">
+              <RefreshCw className="h-4 w-4 animate-spin text-cyan-400" />
+              <span>
+                {L(
+                  'Loading your submitted spam reports...',
+                  'ನಿಮ್ಮ ಸಲ್ಲಿಸಿದ ಸ್ಪ್ಯಾಮ್ ವರದಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...',
+                  'आपकी दर्ज की गई स्पैम रिपोर्ट लोड हो रही हैं...'
+                )}
+              </span>
+            </div>
+          ) : filteredIncidents.length === 0 ? (
             <div className="py-12 text-center space-y-3">
               <ShieldAlert className="h-10 w-10 text-slate-600 mx-auto" />
               <div className="text-base font-bold text-slate-300">
@@ -551,6 +593,11 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                     >
                       {localizeStatus(inc.status)}
                     </span>
+                    {inc.senderContact && (
+                      <span className="rounded-lg bg-slate-900 px-2.5 py-0.5 text-xs font-mono text-cyan-200 border border-slate-700 truncate max-w-[220px]">
+                        {inc.senderContact}
+                      </span>
+                    )}
                   </div>
 
                   <h4 className="text-base sm:text-lg font-bold text-white [overflow-wrap:anywhere]">{inc.title}</h4>
@@ -625,6 +672,42 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                   )}
                   className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2.5 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
+                    {L('Sender Name', 'ಕಳುಹಿಸಿದವರ ಹೆಸರು', 'प्रेषक का नाम')}
+                  </label>
+                  <input
+                    type="text"
+                    value={manualSenderName}
+                    onChange={(e) => setManualSenderName(e.target.value)}
+                    placeholder={L(
+                      'e.g., Fake Bank KYC / John Doe',
+                      'ಉದಾ., ನಕಲಿ ಬ್ಯಾಂಕ್ KYC',
+                      'जैसे, नकली बैंक KYC'
+                    )}
+                    className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2 text-base sm:text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-300 mb-1">
+                    {L('Sender Contact (Phone / VPA / URL)', 'ಕಳುಹಿಸಿದವರ ಸಂಪರ್ಕ (ಫೋನ್ / VPA / URL)', 'प्रेषक संपर्क (फ़ोन / VPA / URL)')}
+                  </label>
+                  <input
+                    type="text"
+                    value={manualSenderContact}
+                    onChange={(e) => setManualSenderContact(e.target.value)}
+                    placeholder={L(
+                      'e.g., +91-98xxxx / fraud@ybl',
+                      'ಉದಾ., +91-98xxxx / fraud@ybl',
+                      'जैसे, +91-98xxxx / fraud@ybl'
+                    )}
+                    className="w-full min-h-[44px] sm:min-h-0 rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2 text-base sm:text-sm font-mono text-cyan-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -829,6 +912,31 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
                           `${selectedIncident.caseReport.totalTransactionsReviewed} ವಹಿವಾಟುಗಳಲ್ಲಿ ${selectedIncident.caseReport.suspiciousCount} ಶಂಕಿತ`,
                           `${selectedIncident.caseReport.totalTransactionsReviewed} लेनदेन में से ${selectedIncident.caseReport.suspiciousCount} संदिग्ध`
                         )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(selectedIncident.senderName || selectedIncident.senderContact) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-[#060a14] p-3.5 text-xs">
+                  {selectedIncident.senderName && (
+                    <div>
+                      <div className="text-[11px] font-mono uppercase text-slate-400">
+                        {L('Sender Name', 'ಕಳುಹಿಸಿದವರ ಹೆಸರು', 'प्रेषक का नाम')}
+                      </div>
+                      <div className="font-semibold text-white mt-0.5 [overflow-wrap:anywhere]">
+                        {selectedIncident.senderName}
+                      </div>
+                    </div>
+                  )}
+                  {selectedIncident.senderContact && (
+                    <div>
+                      <div className="text-[11px] font-mono uppercase text-slate-400">
+                        {L('Sender Contact', 'ಕಳುಹಿಸಿದವರ ಸಂಪರ್ಕ', 'प्रेषक संपर्क')}
+                      </div>
+                      <div className="font-mono font-semibold text-cyan-300 mt-0.5 [overflow-wrap:anywhere]">
+                        {selectedIncident.senderContact}
                       </div>
                     </div>
                   )}

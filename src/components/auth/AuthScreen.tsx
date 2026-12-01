@@ -14,37 +14,46 @@ import {
   User,
 } from 'lucide-react';
 import {
-  completePasswordReset,
-  loginHelpCenterAccount,
-  registerHelpCenterAccount,
-  requestPasswordReset,
-} from '../../services/api';
+  getSupabaseConfigError,
+  isSupabaseConfigured,
+} from '../../lib/supabaseClient';
+import {
+  sendSupabasePasswordReset,
+  signInWithSupabase,
+  signUpWithSupabase,
+  updateSupabasePassword,
+} from '../../services/supabaseService';
 import { HelpCenterSessionInfo } from '../../types';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { SUPPORTED_LANGUAGES } from '../../i18n/types';
 
 interface AuthScreenProps {
   onAuthenticated: (session: HelpCenterSessionInfo) => void;
+  recoveryMode?: boolean;
+  onRecoveryComplete?: () => void;
 }
 
 type AuthViewMode = 'login' | 'register' | 'forgot';
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  onAuthenticated,
+  recoveryMode = false,
+  onRecoveryComplete,
+}) => {
   const { language, setLanguage, t } = useLanguage();
   const L = (enText: string, knText: string, hiText: string) =>
     language === 'kn' ? knText : language === 'hi' ? hiText : enText;
 
-  const [mode, setMode] = useState<AuthViewMode>('login');
+  const [mode, setMode] = useState<AuthViewMode>(recoveryMode ? 'forgot' : 'login');
 
   // Shared credentials
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [recoveryPhrase, setRecoveryPhrase] = useState('');
 
   // Forgot password state
-  const [forgotStep, setForgotStep] = useState<'email' | 'verify'>('email');
+  const [forgotStep, setForgotStep] = useState<'email' | 'verify'>(recoveryMode ? 'verify' : 'email');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
@@ -58,6 +67,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (recoveryMode) {
+      setMode('forgot');
+      setForgotStep('verify');
+      setInfoMessage(
+        L(
+          'Recovery link verified. Enter your new password below.',
+          'ಮರುಪಡೆಯುವಿಕೆ ಲಿಂಕ್ ಪರಿಶೀಲಿಸಲಾಗಿದೆ. ಕೆಳಗೆ ನಿಮ್ಮ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ.',
+          'रिकवरी लिंक सत्यापित हो गया। नीचे अपना नया पासवर्ड दर्ज करें।'
+        )
+      );
+    }
+  }, [recoveryMode]);
+
+  const configWarning = !isSupabaseConfigured ? getSupabaseConfigError() : null;
+
   const switchMode = (next: AuthViewMode) => {
     setMode(next);
     setErrorMessage(null);
@@ -70,7 +95,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
     setShowConfirmPassword(false);
     setShowNewPassword(false);
     if (next === 'forgot') {
-      setForgotStep('email');
+      setForgotStep(recoveryMode ? 'verify' : 'email');
     }
   };
 
@@ -101,7 +126,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
     setSubmitting(true);
     try {
-      const session = await loginHelpCenterAccount({
+      const session = await signInWithSupabase({
         email: trimmedEmail,
         password,
       });
@@ -136,7 +161,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedName = displayName.trim();
-    const trimmedRecovery = recoveryPhrase.trim();
 
     if (!validateEmailFormat(trimmedEmail)) {
       setErrorMessage(
@@ -168,25 +192,29 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
       );
       return;
     }
-    if (trimmedRecovery.length < 4) {
-      setErrorMessage(
-        L(
-          'Please set a Recovery Passphrase (at least 4 characters) so you can reset your password if needed.',
-          'ಅಗತ್ಯವಿದ್ದಾಗ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲು ಕನಿಷ್ಠ 4 ಅಕ್ಷರಗಳ ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ ಅನ್ನು ಹೊಂದಿಸಿ.',
-          'कृपया कम से कम 4 अक्षरों का रिकवरी पासफ़्रेज़ सेट करें ताकि ज़रूरत पड़ने पर पासवर्ड रीसेट कर सकें।'
-        )
-      );
-      return;
-    }
 
     setSubmitting(true);
     try {
-      const session = await registerHelpCenterAccount({
+      const { session, needsEmailConfirmation } = await signUpWithSupabase({
         email: trimmedEmail,
         password,
         displayName: trimmedName || undefined,
-        recoveryPhrase: trimmedRecovery,
       });
+
+      if (needsEmailConfirmation) {
+        setMode('login');
+        setPassword('');
+        setConfirmPassword('');
+        setInfoMessage(
+          L(
+            'Account created! Please check your email inbox to confirm your address before signing in.',
+            'ಖಾತೆ ರಚಿಸಲಾಗಿದೆ! ಸೈನ್ ಇನ್ ಮಾಡುವ ಮೊದಲು ನಿಮ್ಮ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ದೃಢೀಕರಿಸಲು ದಯವಿಟ್ಟು ಇನ್‌ಬಾಕ್ಸ್ ಪರಿಶೀಲಿಸಿ.',
+            'खाता बन गया! साइन इन करने से पहले अपना ईमेल पता सत्यापित करने के लिए कृपया अपना इनबॉक्स जांचें।'
+          )
+        );
+        return;
+      }
+
       if (!session.isAuthenticated) {
         throw new Error(
           L(
@@ -230,23 +258,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
     setSubmitting(true);
     try {
-      const res = await requestPasswordReset(trimmedEmail);
+      await sendSupabasePasswordReset(trimmedEmail);
       setInfoMessage(
-        res.message ||
-          L(
-            'Enter your recovery passphrase and new password below.',
-            'ಕೆಳಗೆ ನಿಮ್ಮ ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ ಮತ್ತು ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ.',
-            'नीचे अपना रिकवरी पासफ़्रेज़ और नया पासवर्ड दर्ज करें।'
-          )
+        L(
+          `Password reset instructions have been sent to ${trimmedEmail}. Check your inbox and open the reset link.`,
+          `${trimmedEmail} ಗೆ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸುವ ಸೂಚನೆಗಳನ್ನು ಕಳುಹಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಇನ್‌ಬಾಕ್ಸ್ ಪರಿಶೀಲಿಸಿ.`,
+          `${trimmedEmail} पर पासवर्ड रीसेट निर्देश भेज दिए गए हैं। कृपया अपना इनबॉक्स जांचें।`
+        )
       );
-      setForgotStep('verify');
     } catch (err: any) {
       setErrorMessage(
         err?.message ||
           L(
-            'Unable to start password recovery.',
-            'ಪಾಸ್‌ವರ್ಡ್ ಮರುಪಡೆಯುವಿಕೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
-            'पासवर्ड रिकवरी शुरू करने में असमर्थ।'
+            'Unable to send password reset email.',
+            'ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸುವ ಇಮೇಲ್ ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'पासवर्ड रीसेट ईमेल भेजने में असमर्थ।'
           )
       );
     } finally {
@@ -259,29 +285,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
     setErrorMessage(null);
     setInfoMessage(null);
 
-    const trimmedEmail = email.trim().toLowerCase();
-    const trimmedRecovery = recoveryPhrase.trim();
-
-    if (!validateEmailFormat(trimmedEmail)) {
-      setErrorMessage(
-        L(
-          'Please enter a valid email address.',
-          'ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.',
-          'कृपया एक मान्य ईमेल पता दर्ज करें।'
-        )
-      );
-      return;
-    }
-    if (trimmedRecovery.length < 4) {
-      setErrorMessage(
-        L(
-          'Please enter your Recovery Passphrase.',
-          'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ ನಮೂದಿಸಿ.',
-          'कृपया अपना रिकवरी पासफ़्रेज़ दर्ज करें।'
-        )
-      );
-      return;
-    }
     if (newPassword.length < 8) {
       setErrorMessage(
         L(
@@ -305,32 +308,30 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
     setSubmitting(true);
     try {
-      const res = await completePasswordReset({
-        email: trimmedEmail,
-        recoveryPhrase: trimmedRecovery,
-        newPassword,
-      });
-      setMode('login');
-      setPassword('');
+      const updatedSession = await updateSupabasePassword(newPassword);
       setNewPassword('');
       setConfirmNewPassword('');
-      setRecoveryPhrase('');
-      setForgotStep('email');
-      setInfoMessage(
-        res.message ||
+      onRecoveryComplete?.();
+      if (updatedSession.isAuthenticated) {
+        onAuthenticated(updatedSession);
+      } else {
+        setMode('login');
+        setForgotStep('email');
+        setInfoMessage(
           L(
-            'Password reset complete. Sign in with your new password.',
-            'ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಕೆ ಪೂರ್ಣಗೊಂಡಿದೆ. ನಿಮ್ಮ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.',
-            'पासवर्ड रीसेट पूरा हुआ। अपने नए पासवर्ड से साइन इन करें।'
+            'Password updated successfully. Sign in with your new password.',
+            'ಪಾಸ್‌ವರ್ಡ್ ಯಶಸ್ವಿಯಾಗಿ ನವೀಕರಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್‌ನೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+            'पासवर्ड सफलतापूर्वक अपडेट हो गया। अपने नए पासवर्ड से साइन इन करें।'
           )
-      );
+        );
+      }
     } catch (err: any) {
       setErrorMessage(
         err?.message ||
           L(
-            'Unable to reset password.',
-            'ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
-            'पासवर्ड रीसेट करने में असमर्थ।'
+            'Unable to update password.',
+            'ಪಾಸ್‌ವರ್ಡ್ ನವೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'पासवर्ड अपडेट करने में असमर्थ।'
           )
       );
     } finally {
@@ -454,7 +455,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
             </div>
           )}
 
-          {/* Error & Info Banners */}
+          {/* Config Warning & Error / Info Banners */}
+          {configWarning && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-500/45 bg-amber-950/35 px-3.5 py-2.5 text-xs text-amber-200 flex items-start gap-2.5"
+            >
+              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>{configWarning}</span>
+            </div>
+          )}
+
           {errorMessage && (
             <div
               role="alert"
@@ -667,39 +678,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="auth-reg-recovery" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  {L(
-                    'Recovery Passphrase (for Forgot Password)',
-                    'ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ (ಪಾಸ್‌ವರ್ಡ್ ಮರೆತರೆ)',
-                    'रिकवरी पासफ़्रेज़ (पासवर्ड भूलने पर)'
-                  )}
-                </label>
-                <div className="relative">
-                  <KeyRound className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
-                  <input
-                    id="auth-reg-recovery"
-                    type="text"
-                    value={recoveryPhrase}
-                    onChange={(e) => setRecoveryPhrase(e.target.value)}
-                    placeholder={L(
-                      'Memorable phrase (min 4 chars)',
-                      'ನೆನಪಿನಲ್ಲಿರುವ ಪದಗುಚ್ಛ (ಕನಿಷ್ಠ 4 ಅಕ್ಷರ)',
-                      'याद रखने योग्य वाक्यांश (न्यूनतम 4 अक्षर)'
-                    )}
-                    required
-                    className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] pl-10 pr-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
-                  />
-                </div>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  {L(
-                    'Stored hashed on the server so you can reset your password anytime.',
-                    'ನೀವು ಯಾವಾಗ ಬೇಕಾದರೂ ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಲು ಸರ್ವರ್‌ನಲ್ಲಿ ಸುರಕ್ಷಿತವಾಗಿ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ.',
-                    'सर्वर पर सुरक्षित रूप से संग्रहीत ताकि आप कभी भी अपना पासवर्ड रीसेट कर सकें।'
-                  )}
-                </p>
-              </div>
-
               <button
                 type="submit"
                 disabled={submitting}
@@ -756,38 +734,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
           {mode === 'forgot' && forgotStep === 'verify' && (
             <form onSubmit={handleForgotStepTwo} className="space-y-4" noValidate>
-              <div>
-                <label htmlFor="auth-reset-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  {t('auth.emailLabel')}
-                </label>
-                <input
-                  id="auth-reset-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="auth-reset-phrase" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  {L('Recovery Passphrase', 'ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್', 'रिकवरी पासफ़्रेज़')}
-                </label>
-                <input
-                  id="auth-reset-phrase"
-                  type="text"
-                  value={recoveryPhrase}
-                  onChange={(e) => setRecoveryPhrase(e.target.value)}
-                  placeholder={L(
-                    'Enter your recovery passphrase',
-                    'ನಿಮ್ಮ ಮರುಪಡೆಯುವಿಕೆ ಪಾಸ್‌ಫ್ರೇಸ್ ನಮೂದಿಸಿ',
-                    'अपना रिकवरी पासफ़्रेज़ दर्ज करें'
-                  )}
-                  required
-                  className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-[#050a17] px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
-                />
-              </div>
 
               <div>
                 <label htmlFor="auth-reset-password" className="block text-xs font-semibold text-slate-300 mb-1.5">
@@ -861,9 +807,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
           <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
           <span>
             {L(
-              'Credentials hashed with scrypt. Session cookies are HttpOnly & signed.',
-              'ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಲಾಗಿದೆ. ಸೆಶನ್ ಕುಕೀಗಳು ಸುರಕ್ಷಿತವಾಗಿವೆ.',
-              'पासवर्ड सुरक्षित रूप से एन्क्रिप्टेड हैं। सत्र कुकीज़ HttpOnly और हस्ताक्षरित हैं।'
+              'Protected by Supabase Authentication with encrypted session tokens.',
+              'ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಿದ ಸೆಶನ್ ಟೋಕನ್‌ಗಳೊಂದಿಗೆ Supabase ದೃಢೀಕರಣದಿಂದ ರಕ್ಷಿಸಲಾಗಿದೆ.',
+              'एन्क्रिप्टेड सत्र टोकन के साथ Supabase प्रमाणीकरण द्वारा सुरक्षित।'
             )}
           </span>
         </div>

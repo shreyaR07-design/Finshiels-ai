@@ -650,25 +650,33 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     });
   };
 
-  const handleSaveIncident = () => {
+  const handleSaveIncident = async () => {
     if (!result) return;
-    onSaveAsIncident({
-      title: result.scamTypeDetected || `${result.classification} Financial Message`,
-      source: 'Message Scanner',
-      riskLevel: result.riskCategory,
-      riskScore: result.riskScore,
-      status: 'New',
-      summary: result.summary,
-      rawDataSnippet: result.sourceText || inputText,
-      detectedIndicators: result.detectedIndicators.map((i) => `${i.category}: ${i.flaggedText}`),
-      recommendedActions: result.recommendedActions,
-    });
-    setSavedSuccess(true);
-    addToast({
-      type: 'success',
-      title: L('Incident Logged', 'ಘಟನೆ ದಾಖಲಾಗಿದೆ', 'घटना दर्ज की गई'),
-      message: L('Case saved to the Incident Center.', 'ಪ್ರಕರಣವನ್ನು ಘಟನೆ ಕೇಂದ್ರದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.', 'मामला घटना केंद्र में सहेजा गया।'),
-    });
+    try {
+      await onSaveAsIncident({
+        title: result.scamTypeDetected || `${result.classification} Financial Message`,
+        source: 'Message Scanner',
+        riskLevel: result.riskCategory,
+        riskScore: result.riskScore,
+        status: 'New',
+        summary: result.summary,
+        rawDataSnippet: result.sourceText || inputText,
+        detectedIndicators: result.detectedIndicators.map((i) => `${i.category}: ${i.flaggedText}`),
+        recommendedActions: result.recommendedActions,
+      });
+      setSavedSuccess(true);
+      addToast({
+        type: 'success',
+        title: L('Incident Logged', 'ಘಟನೆ ದಾಖಲಾಗಿದೆ', 'घटना दर्ज की गई'),
+        message: L('Spam report saved to your account.', 'ಸ್ಪ್ಯಾಮ್ ವರದಿಯನ್ನು ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.', 'स्पैम रिपोर्ट आपके खाते में सहेजी गई।'),
+      });
+    } catch (err: any) {
+      addToast({
+        type: 'warning',
+        title: L('Save Failed', 'ಉಳಿಸಲು ವಿಫಲವಾಗಿದೆ', 'सहेजने में विफल'),
+        message: err?.message || L('Unable to save spam report.', 'ಸ್ಪ್ಯಾಮ್ ವರದಿಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'स्पैम रिपोर्ट सहेजने में असमर्थ।'),
+      });
+    }
   };
 
   const copyToClipboard = () => {

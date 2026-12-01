@@ -213,20 +213,27 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
     }
   };
 
-  const handleSaveIncident = () => {
+  const handleSaveIncident = async () => {
     if (!result) return;
-    onSaveAsIncident({
-      title: `Screenshot Forensic: ${result.scamTypeDetected || 'Suspicious Screen OCR'}`,
-      source: 'Screenshot OCR',
-      riskLevel: result.riskCategory,
-      riskScore: result.riskScore,
-      status: 'New',
-      summary: result.summary,
-      rawDataSnippet: extractedText,
-      detectedIndicators: result.detectedIndicators.map((i) => `${i.category}: ${i.flaggedText}`),
-      recommendedActions: result.recommendedActions,
-    });
-    setSavedSuccess(true);
+    try {
+      await onSaveAsIncident({
+        title: `Screenshot Forensic: ${result.scamTypeDetected || 'Suspicious Screen OCR'}`,
+        source: 'Screenshot OCR',
+        riskLevel: result.riskCategory,
+        riskScore: result.riskScore,
+        status: 'New',
+        summary: result.summary,
+        rawDataSnippet: extractedText,
+        detectedIndicators: result.detectedIndicators.map((i) => `${i.category}: ${i.flaggedText}`),
+        recommendedActions: result.recommendedActions,
+      });
+      setSavedSuccess(true);
+    } catch (err: any) {
+      setErrorMsg(
+        err?.message ||
+          L('Unable to save spam report.', 'ಸ್ಪ್ಯಾಮ್ ವರದಿಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'स्पैम रिपोर्ट सहेजने में असमर्थ।')
+      );
+    }
   };
 
   const presetTitles = [

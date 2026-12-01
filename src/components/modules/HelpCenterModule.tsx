@@ -21,15 +21,17 @@ import {
 import {
   ensureHelpCenterSession,
   fetchMyComplaints,
-  fetchMySupportRequests,
   fetchPublicReviews,
   loginHelpCenterAccount,
   logoutHelpCenterAccount,
   registerHelpCenterAccount,
   submitComplaint,
   submitReview,
-  submitSupportRequest,
 } from '../../services/api';
+import {
+  createSupportRequestInSupabase,
+  fetchMySupportRequestsFromSupabase,
+} from '../../services/supabaseService';
 import {
   ComplaintStatus,
   HelpCenterComplaint,
@@ -108,7 +110,15 @@ function formatBytes(bytes?: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export const HelpCenterModule: React.FC = () => {
+interface HelpCenterModuleProps {
+  authSession?: HelpCenterSessionInfo | null;
+  onLogout?: () => Promise<void> | void;
+}
+
+export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
+  authSession,
+  onLogout,
+}) => {
   const { addToast } = useToast();
   const { language, t, localizeCaseStatus } = useLanguage();
   const dateLocale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
@@ -232,22 +242,37 @@ export const HelpCenterModule: React.FC = () => {
     status: SupportRequestStatus;
   } | null>(null);
 
-  const loadPrivateRecords = async () => {
-    setComplaintsLoading(true);
+  const loadSupportRequests = async () => {
     setSupportLoading(true);
+    setSupportError(null);
     try {
-      const [cmpList, supList] = await Promise.all([
-        fetchMyComplaints(),
-        fetchMySupportRequests(),
-      ]);
-      setComplaints(cmpList);
+      const supList = await fetchMySupportRequestsFromSupabase();
       setSupportRequests(supList);
     } catch (err: any) {
-      console.error('Failed to load private help center records:', err);
+      setSupportError(
+        err?.message ||
+          L(
+            'Unable to load your support requests from Supabase.',
+            'Supabase ನಿಂದ ನಿಮ್ಮ ಬೆಂಬಲ ವಿನಂತಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'Supabase से आपके सहायता अनुरोध लोड करने में असमर्थ।'
+          )
+      );
     } finally {
-      setComplaintsLoading(false);
       setSupportLoading(false);
     }
+  };
+
+  const loadPrivateRecords = async () => {
+    setComplaintsLoading(true);
+    try {
+      const cmpList = await fetchMyComplaints();
+      setComplaints(cmpList);
+    } catch (err: any) {
+      console.error('Failed to load complaints:', err);
+    } finally {
+      setComplaintsLoading(false);
+    }
+    await loadSupportRequests();
   };
 
   const loadReviews = async () => {
@@ -268,9 +293,17 @@ export const HelpCenterModule: React.FC = () => {
     const init = async () => {
       setSessionLoading(true);
       try {
-        const s = await ensureHelpCenterSession();
+        if (authSession?.isAuthenticated) {
+          setSession(authSession);
+          if (!contactEmail && authSession.email) {
+            setContactEmail(authSession.email);
+          }
+        }
+        const s = await ensureHelpCenterSession().catch(() => null);
         if (!mounted) return;
-        setSession(s);
+        if (!authSession?.isAuthenticated && s) {
+          setSession(s);
+        }
         await Promise.all([loadPrivateRecords(), loadReviews()]);
       } catch (err: any) {
         if (mounted) {
@@ -298,7 +331,7 @@ export const HelpCenterModule: React.FC = () => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [authSession?.userId, authSession?.isAuthenticated]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -345,6 +378,10 @@ export const HelpCenterModule: React.FC = () => {
   };
 
   const handleLogout = async () => {
+    if (onLogout) {
+      await onLogout();
+      return;
+    }
     try {
       const guestSession = await logoutHelpCenterAccount();
       setSession(guestSession);
@@ -598,7 +635,7 @@ export const HelpCenterModule: React.FC = () => {
 
     const subject = supportSubject.trim();
     const description = supportDescription.trim();
-    const email = contactEmail.trim();
+    const email = contactEmail.trim() || authSession?.email || session?.email || '';
 
     if (subject.length < 5) {
       setSupportError(
@@ -620,12 +657,12 @@ export const HelpCenterModule: React.FC = () => {
       );
       return;
     }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setSupportError(
         L(
-          'Please enter a valid contact email or leave it blank.',
-          'ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ ಸಂಪರ್ಕ ಇಮೇಲ್ ನಮೂದಿಸಿ ಅಥವಾ ಖಾಲಿ ಬಿಡಿ.',
-          'कृपया मान्य संपर्क ईमेल दर्ज करें या इसे खाली छोड़ें।'
+          'Please enter a valid contact email.',
+          'ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ ಸಂಪರ್ಕ ಇಮೇಲ್ ನಮೂದಿಸಿ.',
+          'कृपया मान्य संपर्क ईमेल दर्ज करें।'
         )
       );
       return;
@@ -633,17 +670,17 @@ export const HelpCenterModule: React.FC = () => {
 
     setSupportSubmitting(true);
     try {
-      const saved = await submitSupportRequest({
+      const saved = await createSupportRequestInSupabase({
         category: supportCategory,
         subject,
         description,
-        contactEmail: email || undefined,
+        contactEmail: email,
       });
 
-      setSupportRequests((prev) => [saved, ...prev]);
+      setSupportRequests((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)]);
       setSupportSubject('');
       setSupportDescription('');
-      setContactEmail('');
+      setContactEmail(authSession?.email || email);
       setSupportSuccess({
         ticketId: saved.ticketId,
         status: saved.status,
@@ -652,9 +689,9 @@ export const HelpCenterModule: React.FC = () => {
         type: 'success',
         title: L('Support Ticket Created', 'ಬೆಂಬಲ ಟಿಕೆಟ್ ರಚಿಸಲಾಗಿದೆ', 'सहायता टिकट बनाया गया'),
         message: L(
-          `Ticket ${saved.ticketId} saved with status "${saved.status}".`,
-          `ಟಿಕೆಟ್ ${saved.ticketId} ಅನ್ನು "${localizeCaseStatus(saved.status)}" ಸ್ಥಿತಿಯೊಂದಿಗೆ ಉಳಿಸಲಾಗಿದೆ.`,
-          `टिकट ${saved.ticketId} "${localizeCaseStatus(saved.status)}" स्थिति के साथ सहेजा गया।`
+          `Ticket ${saved.ticketId} saved to Supabase with status "${saved.status}".`,
+          `ಟಿಕೆಟ್ ${saved.ticketId} ಅನ್ನು "${localizeCaseStatus(saved.status)}" ಸ್ಥಿತಿಯೊಂದಿಗೆ Supabase ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.`,
+          `टिकट ${saved.ticketId} "${localizeCaseStatus(saved.status)}" स्थिति के साथ Supabase में सहेजा गया।`
         ),
       });
     } catch (err: any) {
@@ -693,21 +730,25 @@ export const HelpCenterModule: React.FC = () => {
         {/* User Privacy & Session Status */}
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <div className="flex items-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-950/40 px-3.5 py-2 text-xs sm:text-sm text-cyan-100 max-w-full min-w-0">
-            {session?.isAuthenticated ? (
+            {(authSession?.isAuthenticated || session?.isAuthenticated) ? (
               <UserCheck className="h-4 w-4 text-emerald-400 shrink-0" />
             ) : (
               <Lock className="h-4 w-4 text-cyan-400 shrink-0" />
             )}
             <span className="font-medium break-all">
-              {sessionLoading
+              {sessionLoading && !authSession?.isAuthenticated
                 ? L('Initializing private session...', 'ಖಾಸಗಿ ಸೆಷನ್ ಪ್ರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ...', 'निजी सत्र प्रारंभ हो रहा है...')
-                : session?.isAuthenticated
-                  ? L(`Signed in: ${session.email}`, `ಸೈನ್ ಇನ್: ${session.email}`, `साइन इन: ${session.email}`)
+                : (authSession?.isAuthenticated || session?.isAuthenticated)
+                  ? L(
+                      `Signed in: ${authSession?.email || session?.email}`,
+                      `ಸೈನ್ ಇನ್: ${authSession?.email || session?.email}`,
+                      `साइन इन: ${authSession?.email || session?.email}`
+                    )
                   : L('Private Isolated Session', 'ಖಾಸಗಿ ಪ್ರತ್ಯೇಕ ಸೆಷನ್', 'निजी पृथक सत्र')}
             </span>
           </div>
 
-          {session?.isAuthenticated ? (
+          {(authSession?.isAuthenticated || session?.isAuthenticated) ? (
             <button
               type="button"
               onClick={() => void handleLogout()}
@@ -1595,12 +1636,23 @@ export const HelpCenterModule: React.FC = () => {
             <HolographicPanel
               title={L('My Previous Support Requests', 'ನನ್ನ ಹಿಂದಿನ ಬೆಂಬಲ ವಿನಂತಿಗಳು', 'मेरे पिछले सहायता अनुरोध')}
               subtitle={L(
-                'Private tickets visible only to your session/account',
-                'ನಿಮ್ಮ ಸೆಷನ್/ಖಾತೆಗೆ ಮಾತ್ರ ಗೋಚರಿಸುವ ಖಾಸಗಿ ಟಿಕೆಟ್‌ಗಳು',
-                'केवल आपके सत्र/खाते को दिखाई देने वाले निजी टिकट'
+                'Private tickets visible only to your authenticated account',
+                'ನಿಮ್ಮ ದೃಢೀಕೃತ ಖಾತೆಗೆ ಮಾತ್ರ ಗೋಚರಿಸುವ ಖಾಸಗಿ ಟಿಕೆಟ್‌ಗಳು',
+                'केवल आपके सत्यापित खाते को दिखाई देने वाले निजी टिकट'
               )}
               icon={<Clock className="h-5 w-5 text-cyan-400" />}
               glow="purple"
+              headerAction={
+                <ThreeDButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<RefreshCw className={`h-3.5 w-3.5 ${supportLoading ? 'animate-spin' : ''}`} />}
+                  onClick={() => void loadSupportRequests()}
+                  disabled={supportLoading}
+                >
+                  {L('Refresh', 'ರಿಫ್ರೆಶ್', 'रीफ़्रेश')}
+                </ThreeDButton>
+              }
             >
               {supportLoading ? (
                 <div className="py-10 text-center text-sm text-slate-400 flex items-center justify-center gap-2">

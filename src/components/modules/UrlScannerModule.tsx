@@ -60,22 +60,31 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
     }, 450);
   };
 
-  const handleSaveIncident = () => {
+  const handleSaveIncident = async () => {
     if (!result) return;
-    onSaveAsIncident({
-      title: result.brandImpersonation
-        ? `Phishing Domain Impersonating ${result.brandImpersonation}`
-        : `Deceptive URL: ${result.domain}`,
-      source: 'URL Scanner',
-      riskLevel: result.riskCategory,
-      riskScore: result.riskScore,
-      status: 'New',
-      summary: `Target URL "${result.url}" scored ${result.riskScore}/100. Evaluated domain "${result.domain}" with ${result.indicators.filter((i) => i.level !== 'safe').length} active security warnings.`,
-      rawDataSnippet: `URL: ${result.url}\nDomain: ${result.domain}\nHTTPS: ${result.isHttps ? 'Yes' : 'No'}\nIndicators:\n${result.indicators.map((i) => `${i.name} [${i.level}]: ${i.detail}`).join('\n')}`,
-      detectedIndicators: result.indicators.map((i) => `${i.name} (${i.level})`),
-      recommendedActions: result.recommendedActions,
-    });
-    setSavedSuccess(true);
+    try {
+      await onSaveAsIncident({
+        title: result.brandImpersonation
+          ? `Phishing Domain Impersonating ${result.brandImpersonation}`
+          : `Deceptive URL: ${result.domain}`,
+        source: 'URL Scanner',
+        riskLevel: result.riskCategory,
+        riskScore: result.riskScore,
+        status: 'New',
+        senderName: result.brandImpersonation || result.domain,
+        senderContact: result.url,
+        summary: `Target URL "${result.url}" scored ${result.riskScore}/100. Evaluated domain "${result.domain}" with ${result.indicators.filter((i) => i.level !== 'safe').length} active security warnings.`,
+        rawDataSnippet: `URL: ${result.url}\nDomain: ${result.domain}\nHTTPS: ${result.isHttps ? 'Yes' : 'No'}\nIndicators:\n${result.indicators.map((i) => `${i.name} [${i.level}]: ${i.detail}`).join('\n')}`,
+        detectedIndicators: result.indicators.map((i) => `${i.name} (${i.level})`),
+        recommendedActions: result.recommendedActions,
+      });
+      setSavedSuccess(true);
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message ||
+          L('Unable to save spam report.', 'ಸ್ಪ್ಯಾಮ್ ವರದಿಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'स्पैम रिपोर्ट सहेजने में असमर्थ।')
+      );
+    }
   };
 
   return (

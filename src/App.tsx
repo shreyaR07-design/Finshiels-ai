@@ -19,19 +19,22 @@ import { QuickScanModal } from './components/common/QuickScanModal';
 import { ToastProvider } from './components/common/Toast';
 import {
   addNotification,
-  getStoredIncidents,
-  saveIncident,
-  replaceStoredIncidents,
   getStoredNotifications,
   markAllNotificationsRead,
 } from './services/storage';
 import {
   checkServerHealth,
-  createServerIncident,
   ensureHelpCenterSession,
-  fetchServerIncidents,
   logoutHelpCenterAccount,
 } from './services/api';
+import { isSupabaseConfigured } from './lib/supabaseClient';
+import {
+  createSpamReportInSupabase,
+  fetchMySpamReports,
+  getCurrentSupabaseSession,
+  signOutSupabase,
+  subscribeSupabaseAuthChanges,
+} from './services/supabaseService';
 import { disconnectGmail } from './services/gmailOAuth';
 import {
   IncidentRecord,
@@ -71,6 +74,9 @@ export default function App() {
   const [focusedIncidentId, setFocusedIncidentId] = useState<string | null>(null);
   const [authSession, setAuthSession] = useState<HelpCenterSessionInfo | null>(null);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState<boolean>(false);
+  const [spamReportsLoading, setSpamReportsLoading] = useState<boolean>(false);
+  const [spamReportsError, setSpamReportsError] = useState<string | null>(null);
 
   // Lock background scroll, listen for Escape, and auto-close drawer above 768px
   useEffect(() => {
@@ -107,10 +113,20 @@ export default function App() {
     };
   }, [mobileMenuOpen]);
 
-  // Verify active authenticated session before displaying the workspace
+  // Verify active Supabase authenticated session and subscribe to auth changes
   useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setAuthSession({ userId: '', isAuthenticated: false });
+      setAuthChecking(false);
+      return;
+    }
+
     let active = true;
-    ensureHelpCenterSession()
+
+    // Keep Express transport cookie initialized for non-Supabase backend modules (payments, videos, etc.)
+    ensureHelpCenterSession().catch(() => undefined);
+
+    getCurrentSupabaseSession()
       .then((session) => {
         if (!active) return;
         setAuthSession(session);
@@ -122,39 +138,57 @@ export default function App() {
       .finally(() => {
         if (active) setAuthChecking(false);
       });
+
+    const unsubscribe = subscribeSupabaseAuthChanges((event, nextSession) => {
+      if (!active) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecoveryMode(true);
+        return;
+      }
+      if (event === 'SIGNED_OUT') {
+        setPasswordRecoveryMode(false);
+        setIncidents([]);
+        setSpamReportsError(null);
+      }
+      setAuthSession(nextSession);
+    });
+
     return () => {
       active = false;
+      unsubscribe();
     };
   }, []);
 
-  // Ingest storage, server incidents, and live AI health status once authenticated
+  const loadUserSpamReports = React.useCallback(async () => {
+    if (!authSession?.isAuthenticated || !authSession.userId) {
+      setIncidents([]);
+      return;
+    }
+    setSpamReportsLoading(true);
+    setSpamReportsError(null);
+    try {
+      const rows = await fetchMySpamReports();
+      setIncidents(rows);
+    } catch (err: any) {
+      setSpamReportsError(
+        err?.message ||
+          L(
+            'Unable to load your submitted spam reports from Supabase.',
+            'Supabase ನಿಂದ ನಿಮ್ಮ ಸಲ್ಲಿಸಿದ ಸ್ಪ್ಯಾಮ್ ವರದಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+            'Supabase से आपकी दर्ज की गई स्पैम रिपोर्ट लोड करने में असमर्थ।'
+          )
+      );
+    } finally {
+      setSpamReportsLoading(false);
+    }
+  }, [authSession?.isAuthenticated, authSession?.userId, language]);
+
+  // Load user-scoped spam reports and live AI health status once authenticated
   useEffect(() => {
-    if (!authSession?.isAuthenticated) return;
+    if (!authSession?.isAuthenticated || !authSession.userId) return;
 
-    const localIncidents = getStoredIncidents();
-    setIncidents(localIncidents);
     setNotifications(getStoredNotifications());
-
-    fetchServerIncidents()
-      .then((serverList) => {
-        if (Array.isArray(serverList) && serverList.length > 0) {
-          const mergedMap = new Map<string, IncidentRecord>();
-          for (const item of serverList) {
-            mergedMap.set(item.id, item);
-          }
-          for (const item of localIncidents) {
-            if (!mergedMap.has(item.id)) {
-              mergedMap.set(item.id, item);
-            }
-          }
-          const merged = Array.from(mergedMap.values()).sort(
-            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          );
-          replaceStoredIncidents(merged);
-          setIncidents(merged);
-        }
-      })
-      .catch(() => undefined);
+    void loadUserSpamReports();
 
     checkServerHealth().then((status) => {
       setAiStatus(status);
@@ -166,9 +200,10 @@ export default function App() {
         setCurrentModule('upi');
       }
     }
-  }, [authSession?.isAuthenticated]);
+  }, [authSession?.isAuthenticated, authSession?.userId, loadUserSpamReports]);
 
   const handleAuthenticated = (session: HelpCenterSessionInfo) => {
+    setPasswordRecoveryMode(false);
     setAuthSession(session);
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -187,11 +222,19 @@ export default function App() {
       // Ignore Gmail cleanup errors
     }
     try {
-      const guestSession = await logoutHelpCenterAccount();
-      setAuthSession(guestSession);
+      await signOutSupabase();
     } catch {
-      setAuthSession({ userId: '', isAuthenticated: false });
+      // Ignore Supabase cleanup errors if unconfigured
     }
+    try {
+      await logoutHelpCenterAccount();
+    } catch {
+      // Ignore Express session cleanup errors
+    }
+    setAuthSession({ userId: '', isAuthenticated: false });
+    setIncidents([]);
+    setSpamReportsError(null);
+    setPasswordRecoveryMode(false);
     setMobileMenuOpen(false);
     setQuickScanOpen(false);
   };
@@ -199,48 +242,36 @@ export default function App() {
   const handleSaveIncident = async (
     data: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
   ): Promise<IncidentRecord> => {
-    try {
-      const created = await createServerIncident(data);
-      const current = getStoredIncidents().filter((inc) => inc.id !== created.id);
-      const next = [created, ...current];
-      replaceStoredIncidents(next);
-      if (data.riskLevel === 'High' || data.riskLevel === 'Critical') {
-        addNotification({
-          title: L(
-            `New ${data.riskLevel} Incident Flagged`,
-            `ಹೊಸ ${data.riskLevel === 'Critical' ? 'ಗಂಭೀರ' : 'ಹೆಚ್ಚಿನ'} ಅಪಾಯದ ಪ್ರಕರಣ ಗುರುತಿಸಲಾಗಿದೆ`,
-            `नई ${data.riskLevel === 'Critical' ? 'गंभीर' : 'उच्च'} जोखिम वाली घटना चिह्नित`
-          ),
-          message: L(
-            `${data.title} (${created.caseNumber}) recorded in case repository.`,
-            `${data.title} (${created.caseNumber}) ಪ್ರಕರಣ ದಾಖಲೆಯಲ್ಲಿ ಸೇರ್ಪಡೆಯಾಗಿದೆ.`,
-            `${data.title} (${created.caseNumber}) केस रिपॉज़िटरी में दर्ज किया गया।`
-          ),
-          level: data.riskLevel,
-          linkModule: 'incidents',
-        });
-      }
-      setIncidents(next);
-      setNotifications(getStoredNotifications());
-      return created;
-    } catch {
-      const createdLocal = saveIncident(data);
-      setIncidents(getStoredIncidents());
-      setNotifications(getStoredNotifications());
-      return createdLocal;
+    const created = await createSpamReportInSupabase(data);
+    setIncidents((prev) => [created, ...prev.filter((inc) => inc.id !== created.id)]);
+
+    if (data.riskLevel === 'High' || data.riskLevel === 'Critical') {
+      addNotification({
+        title: L(
+          `New ${data.riskLevel} Incident Flagged`,
+          `ಹೊಸ ${data.riskLevel === 'Critical' ? 'ಗಂಭೀರ' : 'ಹೆಚ್ಚಿನ'} ಅಪಾಯದ ಪ್ರಕರಣ ಗುರುತಿಸಲಾಗಿದೆ`,
+          `नई ${data.riskLevel === 'Critical' ? 'गंभीर' : 'उच्च'} जोखिम वाली घटना चिह्नित`
+        ),
+        message: L(
+          `${data.title} (${created.caseNumber}) saved to your spam reports.`,
+          `${data.title} (${created.caseNumber}) ನಿಮ್ಮ ಸ್ಪ್ಯಾಮ್ ವರದಿಗಳಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.`,
+          `${data.title} (${created.caseNumber}) आपकी स्पैम रिपोर्ट में सहेजी गई।`
+        ),
+        level: data.riskLevel,
+        linkModule: 'incidents',
+      });
     }
+    setNotifications(getStoredNotifications());
+    return created;
   };
 
   const handleSyncIncident = (synced: IncidentRecord) => {
-    const current = getStoredIncidents().filter((inc) => inc.id !== synced.id);
-    const next = [synced, ...current];
-    replaceStoredIncidents(next);
-    setIncidents(next);
+    setIncidents((prev) => [synced, ...prev.filter((inc) => inc.id !== synced.id)]);
     setNotifications(getStoredNotifications());
   };
 
   const handleRefreshIncidents = () => {
-    setIncidents(getStoredIncidents());
+    void loadUserSpamReports();
     setNotifications(getStoredNotifications());
   };
 
@@ -271,8 +302,14 @@ export default function App() {
     );
   }
 
-  if (!authSession?.isAuthenticated) {
-    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+  if (!authSession?.isAuthenticated || passwordRecoveryMode) {
+    return (
+      <AuthScreen
+        onAuthenticated={handleAuthenticated}
+        recoveryMode={passwordRecoveryMode}
+        onRecoveryComplete={() => setPasswordRecoveryMode(false)}
+      />
+    );
   }
 
   return (
@@ -367,6 +404,8 @@ export default function App() {
                   focusedIncidentId={focusedIncidentId}
                   onFocusedIncidentHandled={() => setFocusedIncidentId(null)}
                   authSession={authSession}
+                  reportsLoading={spamReportsLoading}
+                  reportsError={spamReportsError}
                 />
               )}
 
@@ -380,7 +419,12 @@ export default function App() {
                 />
               )}
 
-              {currentModule === 'help' && <HelpCenterModule />}
+              {currentModule === 'help' && (
+                <HelpCenterModule
+                  authSession={authSession}
+                  onLogout={() => void handleLogout()}
+                />
+              )}
 
               {currentModule === 'videos' && <VideoLibraryModule />}
 
