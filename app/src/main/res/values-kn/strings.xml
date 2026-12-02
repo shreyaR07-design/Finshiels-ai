@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ಫಿನ್‌ಶೀಲ್ಡ್ AI</string>
+    <string name="tagline">ನಿಮ್ಮ ಡಿಜಿಟಲ್ ಸುರಕ್ಷತಾ ಸಂಗಾತಿ</string>
+    <string name="dashboard_title">🛡 ನಿಮ್ಮ ಸುರಕ್ಷತಾ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್</string>
+    <string name="dashboard_subtitle">ಜಾಗರೂಕರಾಗಿರಿ. ಸುರಕ್ಷಿತವಾಗಿರಿ.</string>
+    <string name="dashboard_desc">ಸಂದೇಹಾಸ್ಪದ ಲಿಂಕ್‌ಗಳು, ಸಂದೇಶಗಳು ಮತ್ತು ವಹಿವಾಟುಗಳನ್ನು ಪರಿಶೀಲಿಸಲು ಫಿನ್‌ಶೀಲ್ಡ್ ಉಪಕರಣಗಳನ್ನು ಬಳಸಿ.</string>
+    <string name="security_tools">ಸುರಕ್ಷತಾ ಉಪಕರಣಗಳು</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_home">ಮುಖಪುಟ</string>
+    <string name="tab_alerts">ಡ್ಯಾಶ್‌ಬೋರ್ಡ್</string>
+    <string name="tab_learn">ಕಲಿಯಿರಿ</string>
+    <string name="tab_profile">ಪ್ರೊಫೈಲ್</string>
+
+    <!-- Tool Names -->
+    <string name="tool_scam_detection">ಸ್ಕ್ಯಾಮ್ ಪತ್ತೆ</string>
+    <string name="tool_url_scanner">URL ಸ್ಕ್ಯಾನರ್</string>
+    <string name="tool_upi_safety">UPI ಸುರಕ್ಷತೆ</string>
+    <string name="tool_transaction_analysis">ವಹಿವಾಟು ವಿಶ್ಲೇಷಣೆ</string>
+    <string name="tool_screenshot_scanner">ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಸ್ಕ್ಯಾನರ್</string>
+    <string name="tool_safety_copilot">ಸುರಕ್ಷತಾ ಕೋಪೈಲಟ್</string>
+
+    <!-- Tool Descriptions -->
+    <string name="prompt_scam_detection">ಸಂದೇಹಾಸ್ಪದ SMS, ಇಮೇಲ್ ಅಥವಾ ಸಂದೇಶವನ್ನು ನಮೂದಿಸಿ.</string>
+    <string name="prompt_url_scanner">ಪರಿಶೀಲಿಸಲು ವೆಬ್‌ಸೈಟ್ ಲಿಂಕ್ ನಮೂದಿಸಿ.</string>
+    <string name="prompt_upi_safety">UPI ID ಅಥವಾ ಪಾವತಿ ವಿವರಗಳನ್ನು ನಮೂದಿಸಿ.</string>
+    <string name="prompt_transaction_analysis">ಪರಿಶೀಲಿಸಲು ವಹಿವಾಟಿನ ವಿವರಗಳನ್ನು ನಮೂದಿಸಿ.</string>
+    <string name="prompt_screenshot_scanner">ಸ್ಕ್ರೀನ್‌ಶಾಟ್‌ನಿಂದ ಹೊರತೆಗೆದ ಪಠ್ಯವನ್ನು ಅಂಟಿಸಿ.</string>
+    <string name="prompt_safety_copilot">ಫಿನ್‌ಶೀಲ್ಡ್‌ಗೆ ಡಿಜಿಟಲ್ ಸುರಕ್ಷತೆಯ ಪ್ರಶ್ನೆಯನ್ನು ಕೇಳಿ.</string>
+
+    <!-- UI Controls -->
+    <string name="enter_details">ವಿವರಗಳನ್ನು ನಮೂದಿಸಿ</string>
+    <string name="analyze_now">ಈಗಲೇ ವಿಶ್ಲೇಷಿಸಿ</string>
+    <string name="back">‹ ಹಿಂತಿರುಗಿ</string>
+    <string name="analysis_result">ವಿಶ್ಲೇಷಣೆಯ ಫಲಿತಾಂಶ</string>
+
+    <!-- Tab Screens -->
+    <string name="title_security_alerts">ನೈಜ ಸಮಯದ ಸುರಕ್ಷತಾ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್</string>
+    <string name="desc_security_alerts">WhatsApp, ಇಮೇಲ್ ಮತ್ತು SMS ಗಳಲ್ಲಿ ಪತ್ತೆಯಾದ ಸಂದೇಹಾಸ್ಪದ ಸಂದೇಶಗಳು ಇಲ್ಲಿ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಗೋಚರಿಸುತ್ತವೆ.</string>
+    <string name="title_scam_awareness">ಸ್ಕ್ಯಾಮ್ ಜಾಗೃತಿ</string>
+    <string name="desc_scam_awareness">ಫಿಶಿಂಗ್, UPI ವಂಚನೆ, OTP ಸ್ಕ್ಯಾಮ್‌ಗಳು ಮತ್ತು ನಕಲಿ ಉದ್ಯೋಗ ಕೊಡುಗೆಗಳನ್ನು ಹೇಗೆ ಗುರುತಿಸುವುದು ಎಂದು ತಿಳಿಯಿರಿ.</string>
+    <string name="title_profile">ಪ್ರೊಫೈಲ್</string>
+    <string name="desc_profile">ನಿಮ್ಮ ಫಿನ್‌ಶೀಲ್ಡ್ ಖಾತೆ ಮತ್ತು ಸುರಕ್ಷತಾ ಸಂಯೋಜನೆಗಳು.</string>
+
+    <!-- Real-Time Dashboard & Monitoring -->
+    <string name="stats_analyzed">ವಿಶ್ಲೇಷಿಸಲಾಗಿದೆ</string>
+    <string name="stats_suspicious">ಸಂದೇಹಾಸ್ಪದ</string>
+    <string name="stats_safe">ಸುರಕ್ಷಿತ</string>
+    <string name="filter_all">ಎಲ್ಲವೂ</string>
+    <string name="filter_whatsapp">WhatsApp</string>
+    <string name="filter_email">ಇಮೇಲ್</string>
+    <string name="filter_sms">SMS</string>
+    <string name="filter_upi">UPI</string>
+    <string name="no_alerts_title">ಯಾವುದೇ ಸಂದೇಹಾಸ್ಪದ ಸಂದೇಶಗಳು ಪತ್ತೆಯಾಗಿಲ್ಲ</string>
+    <string name="no_alerts_desc">ಫಿನ್‌ಶೀಲ್ಡ್ ಬರುವ WhatsApp, ಇಮೇಲ್ ಮತ್ತು SMS ಸಂದೇಶಗಳನ್ನು ನೈಜ ಸಮಯದಲ್ಲಿ ಸಕ್ರಿಯವಾಗಿ ಪರಿಶೀಲಿಸುತ್ತಿದೆ.</string>
+    <string name="clear_history">ಎಚ್ಚರಿಕೆ ಇತಿಹಾಸವನ್ನು ಅಳಿಸಿ</string>
+    <string name="risk_high">ಹೆಚ್ಚಿನ ಅಪಾಯ</string>
+    <string name="risk_medium">ಮಧ್ಯಮ ಅಪಾಯ</string>
+    <string name="risk_low">ಕಡಿಮೆ ಅಪಾಯ</string>
+    <string name="threat_phishing">ಫಿಶಿಂಗ್ ಲಿಂಕ್</string>
+    <string name="threat_otp">OTP ಸ್ಕ್ಯಾಮ್</string>
+    <string name="threat_financial">ಹಣಕಾಸು ವಂಚನೆ</string>
+    <string name="threat_fake_payment">ನಕಲಿ ಪಾವತಿ</string>
+    <string name="threat_suspicious_link">ಸಂದೇಹಾಸ್ಪದ ಲಿಂಕ್</string>
+
+    <!-- Language Settings -->
+    <string name="select_language">ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ</string>
+    <string name="lang_english">English</string>
+    <string name="lang_kannada">ಕನ್ನಡ (Kannada)</string>
+    <string name="lang_hindi">हिंदी (Hindi)</string>
+    <string name="app_language">ಅಪ್ಲಿಕೇಶನ್ ಭಾಷೆ</string>
+
+    <!-- Analysis Messages -->
+    <string name="result_please_enter">ದಯವಿಟ್ಟು ಮೊದಲು ವಿವರಗಳನ್ನು ನಮೂದಿಸಿ.</string>
+    <string name="result_warning">⚠️ ಶಂಕಿತ ಎಚ್ಚರಿಕೆಯ ಸೂಚನೆಗಳು ಪತ್ತೆಯಾಗಿವೆ.\n\nಸಂದೇಹಾಸ್ಪದ ಪದಗಳು: %1$s\n\nOTP, ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ PIN ಹಂಚಿಕೊಳ್ಳಬೇಡಿ. ಅಧಿಕೃತ ಚಾನಲ್‌ಗಳ ಮೂಲಕ ಪರಿಶೀಲಿಸಿ.</string>
+    <string name="result_url_warning">⚠️ ಈ ಲಿಂಕ್‌ಗೆ ಹೆಚ್ಚಿನ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ. ವೆಬ್‌ಸೈಟ್ ನಿಜವೆಂದು ಖಚಿತಪಡಿಸುವವರೆಗೆ ವೈಯಕ್ತಿಕ ಅಥವಾ ಪಾವತಿ ವಿವರಗಳನ್ನು ನಮೂದಿಸಬೇಡಿ.</string>
+    <string name="result_safe_demo">ಈ ಮೂಲಭೂತ ತಪಾಸಣೆಯಲ್ಲಿ ಯಾವುದೇ ಎಚ್ಚರಿಕೆಯ ಪದಗಳು ಪತ್ತೆಯಾಗಿಲ್ಲ. ಇದು ಸಂದೇಶ ಅಥವಾ ಲಿಂಕ್ ಸುರಕ್ಷಿತವಾಗಿದೆ ಎಂದು ಖಾತರಿಪಡಿಸುವುದಿಲ್ಲ.</string>
+
+    <!-- Permissions & Notifications -->
+    <string name="notif_scam_title">⚠️ ಫಿನ್‌ಶೀಲ್ಡ್: ವಂಚನೆ ಪತ್ತೆಯಾಗಿದೆ</string>
+    <string name="notif_scam_text">%1$s ನಿಂದ ಸಂದೇಹಾಸ್ಪದ ಸಂದೇಶ ಪತ್ತೆಯಾಗಿದೆ. ಎಚ್ಚರಿಕೆ ಸೂಚನೆಗಳು: %2$s</string>
+    <string name="notif_perm_title">ಅಧಿಸೂಚನೆ ಮೇಲ್ವಿಚಾರಣೆ ನಿಷ್ಕ್ರಿಯಗೊಂಡಿದೆ</string>
+    <string name="notif_perm_desc">WhatsApp, ಸಂದೇಶಗಳು ಮತ್ತು UPI ಅಪ್ಲಿಕೇಶನ್‌ಗಳಿಂದ ವಂಚನೆ ಸಂದೇಶಗಳನ್ನು ನೈಜ ಸಮಯದಲ್ಲಿ ಪತ್ತೆಹಚ್ಚಲು ಫಿನ್‌ಶೀಲ್ಡ್‌ಗೆ ಅಧಿಸೂಚನೆ ಪ್ರವೇಶ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ.</string>
+    <string name="notif_perm_btn">ಅಧಿಸೂಚನೆ ಪ್ರವೇಶವನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ</string>
+    <string name="notif_post_perm_title">ಅಧಿಸೂಚನೆ ಎಚ್ಚರಿಕೆಗಳು ನಿಷ್ಕ್ರಿಯಗೊಂಡಿವೆ</string>
+    <string name="notif_post_perm_desc">ವಂಚನೆ ಪತ್ತೆಯಾದಾಗ ತಕ್ಷಣ ಎಚ್ಚರಿಸಲು ಫಿನ್‌ಶೀಲ್ಡ್‌ಗೆ ಅಧಿಸೂಚನೆ ಅನುಮತಿಯನ್ನು ನೀಡಿ.</string>
+    <string name="notif_post_perm_btn">ಅಧಿಸೂಚನೆಗಳನ್ನು ಅನುಮತಿಸಿ</string>
+    <string name="sms_perm_title">SMS ವಂಚನೆ ಮೇಲ್ವಿಚಾರಣೆ ನಿಷ್ಕ್ರಿಯಗೊಂಡಿದೆ</string>
+    <string name="sms_perm_desc">ನೈಜ ಸಮಯದಲ್ಲಿ ವಂಚನೆಯ SMS ಮತ್ತು OTP ಸ್ಕ್ಯಾಮ್‌ಗಳನ್ನು ಪತ್ತೆಹಚ್ಚಲು ಫಿನ್‌ಶೀಲ್ಡ್‌ಗೆ SMS ಅನುಮತಿಯನ್ನು ನೀಡಿ.</string>
+    <string name="sms_perm_btn">SMS ಮೇಲ್ವಿಚಾರಣೆಯನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ</string>
+</resources>

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">फिनशील्ड AI</string>
+    <string name="tagline">आपका डिजिटल सुरक्षा साथी</string>
+    <string name="dashboard_title">🛡 आपका सुरक्षा डैशबोर्ड</string>
+    <string name="dashboard_subtitle">सतर्क रहें। सुरक्षित रहें।</string>
+    <string name="dashboard_desc">संदिग्ध लिंक, संदेशों और लेनदेन की जांच के लिए फिनशील्ड टूल्स का उपयोग करें।</string>
+    <string name="security_tools">सुरक्षा टूल्स</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_home">होम</string>
+    <string name="tab_alerts">डैशबोर्ड</string>
+    <string name="tab_learn">सीखें</string>
+    <string name="tab_profile">प्रोफ़ाइल</string>
+
+    <!-- Tool Names -->
+    <string name="tool_scam_detection">स्कैम पहचान</string>
+    <string name="tool_url_scanner">URL स्कैनर</string>
+    <string name="tool_upi_safety">UPI सुरक्षा</string>
+    <string name="tool_transaction_analysis">लेनदेन विश्लेषण</string>
+    <string name="tool_screenshot_scanner">स्क्रीनशॉट स्कैनर</string>
+    <string name="tool_safety_copilot">सुरक्षा कोपायलट</string>
+
+    <!-- Tool Descriptions -->
+    <string name="prompt_scam_detection">कोई संदिग्ध SMS, ईमेल या संदेश दर्ज करें।</string>
+    <string name="prompt_url_scanner">जांच के लिए वेबसाइट लिंक दर्ज करें।</string>
+    <string name="prompt_upi_safety">निरीक्षण के लिए UPI ID या भुगतान विवरण दर्ज करें।</string>
+    <string name="prompt_transaction_analysis">निरीक्षण के लिए लेनदेन विवरण दर्ज करें।</string>
+    <string name="prompt_screenshot_scanner">स्क्रीनशॉट से निकाला गया टेक्स्ट पेस्ट करें।</string>
+    <string name="prompt_safety_copilot">फिनशील्ड से डिजिटल सुरक्षा प्रश्न पूछें।</string>
+
+    <!-- UI Controls -->
+    <string name="enter_details">विवरण दर्ज करें</string>
+    <string name="analyze_now">अभी विश्लेषण करें</string>
+    <string name="back">‹ वापस</string>
+    <string name="analysis_result">विश्लेषण परिणाम</string>
+
+    <!-- Tab Screens -->
+    <string name="title_security_alerts">रीयल-टाइम सुरक्षा डैशबोर्ड</string>
+    <string name="desc_security_alerts">WhatsApp, ईमेल और SMS से पहचाने गए संदिग्ध संदेश यहां स्वचालित रूप से दिखाई देते हैं।</string>
+    <string name="title_scam_awareness">स्कैम जागरूकता</string>
+    <string name="desc_scam_awareness">फ़िशिंग, UPI धोखाधड़ी, OTP स्कैम और नकली नौकरी के प्रस्तावों को पहचानना सीखें।</string>
+    <string name="title_profile">प्रोफ़ाइल</string>
+    <string name="desc_profile">आपका फिनशील्ड खाता और सुरक्षा सेटिंग्स।</string>
+
+    <!-- Real-Time Dashboard & Monitoring -->
+    <string name="stats_analyzed">विश्लेषित</string>
+    <string name="stats_suspicious">संदिग्ध</string>
+    <string name="stats_safe">सुरक्षित</string>
+    <string name="filter_all">सभी</string>
+    <string name="filter_whatsapp">WhatsApp</string>
+    <string name="filter_email">ईमेल</string>
+    <string name="filter_sms">SMS</string>
+    <string name="filter_upi">UPI</string>
+    <string name="no_alerts_title">कोई संदिग्ध संदेश नहीं मिला</string>
+    <string name="no_alerts_desc">फिनशील्ड रीयल-टाइम में नए WhatsApp, ईमेल और SMS संदेशों की सक्रिय रूप से जांच कर रहा है।</string>
+    <string name="clear_history">अलर्ट इतिहास मिटाएं</string>
+    <string name="risk_high">उच्च जोखिम</string>
+    <string name="risk_medium">मध्यम जोखिम</string>
+    <string name="risk_low">कम जोखिम</string>
+    <string name="threat_phishing">फ़िशिंग लिंक</string>
+    <string name="threat_otp">OTP स्कैम</string>
+    <string name="threat_financial">वित्तीय धोखाधड़ी</string>
+    <string name="threat_fake_payment">नकली भुगतान</string>
+    <string name="threat_suspicious_link">संदिग्ध लिंक</string>
+
+    <!-- Language Settings -->
+    <string name="select_language">भाषा चुनें</string>
+    <string name="lang_english">English</string>
+    <string name="lang_kannada">ಕನ್ನಡ (Kannada)</string>
+    <string name="lang_hindi">हिंदी (Hindi)</string>
+    <string name="app_language">ऐप भाषा</string>
+
+    <!-- Analysis Messages -->
+    <string name="result_please_enter">कृपया पहले कुछ जानकारी दर्ज करें।</string>
+    <string name="result_warning">⚠️ संभावित चेतावनी के संकेत मिले हैं।\n\nसंदिग्ध शब्द: %1$s\n\nOTP, पासवर्ड या PIN शेयर न करें। आधिकारिक स्रोतों से पुष्टि करें।</string>
+    <string name="result_url_warning">⚠️ इस लिंक को और सत्यापन की आवश्यकता है। जब तक आप वेबसाइट के प्रामाणिक होने की पुष्टि न कर लें, व्यक्तिगत या भुगतान विवरण दर्ज न करें।</string>
+    <string name="result_safe_demo">इस बुनियादी जांच में कोई स्पष्ट चेतावनी शब्द नहीं मिले। यह गारंटी नहीं देता कि संदेश या लिंक पूरी तरह सुरक्षित है।</string>
+
+    <!-- Permissions & Notifications -->
+    <string name="notif_scam_title">⚠️ फिनशील्ड: संभावित स्कैम मिला</string>
+    <string name="notif_scam_text">%1$s से संदिग्ध संदेश मिला। चेतावनी के संकेत: %2$s</string>
+    <string name="notif_perm_title">नोटिफिकेशन निगरानी बंद है</string>
+    <string name="notif_perm_desc">WhatsApp, मैसेज और UPI ऐप से स्कैम संदेशों को रीयल-टाइम में पहचानने के लिए फिनशील्ड को नोटिफिकेशन एक्सेस अनुमति चाहिए।</string>
+    <string name="notif_perm_btn">नोटिफिकेशन एक्सेस सक्षम करें</string>
+    <string name="notif_post_perm_title">अलर्ट नोटिफिकेशन बंद हैं</string>
+    <string name="notif_post_perm_desc">फिनशील्ड को नोटिफिकेशन अनुमति दें ताकि स्कैम मिलने पर आपको तुरंत अलर्ट किया जा सके।</string>
+    <string name="notif_post_perm_btn">नोटिफिकेशन की अनुमति दें</string>
+    <string name="sms_perm_title">SMS धोखाधड़ी निगरानी बंद है</string>
+    <string name="sms_perm_desc">रीयल-टाइम में फर्जी SMS और OTP स्कैम को स्वचालित रूप से पहचानने के लिए फिनशील्ड को SMS अनुमति दें।</string>
+    <string name="sms_perm_btn">SMS निगरानी सक्षम करें</string>
+</resources>

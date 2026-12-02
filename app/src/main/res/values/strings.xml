@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FinShield AI</string>
+    <string name="tagline">Your Digital Safety Companion</string>
+    <string name="dashboard_title">🛡 YOUR SAFETY DASHBOARD</string>
+    <string name="dashboard_subtitle">Stay alert. Stay protected.</string>
+    <string name="dashboard_desc">Use FinShield tools to check suspicious links, messages and transactions.</string>
+    <string name="security_tools">Security Tools</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_home">Home</string>
+    <string name="tab_alerts">Dashboard</string>
+    <string name="tab_learn">Learn</string>
+    <string name="tab_profile">Profile</string>
+
+    <!-- Tool Names -->
+    <string name="tool_scam_detection">Scam Detection</string>
+    <string name="tool_url_scanner">URL Scanner</string>
+    <string name="tool_upi_safety">UPI Safety</string>
+    <string name="tool_transaction_analysis">Transaction Analysis</string>
+    <string name="tool_screenshot_scanner">Screenshot Scanner</string>
+    <string name="tool_safety_copilot">Safety Copilot</string>
+
+    <!-- Tool Descriptions -->
+    <string name="prompt_scam_detection">Enter a suspicious SMS, email or message.</string>
+    <string name="prompt_url_scanner">Enter a website link to check.</string>
+    <string name="prompt_upi_safety">Enter a UPI ID or payment details to inspect.</string>
+    <string name="prompt_transaction_analysis">Enter transaction details to inspect.</string>
+    <string name="prompt_screenshot_scanner">Paste text extracted from a screenshot.</string>
+    <string name="prompt_safety_copilot">Ask FinShield a digital safety question.</string>
+
+    <!-- UI Controls -->
+    <string name="enter_details">Enter details</string>
+    <string name="analyze_now">Analyze Now</string>
+    <string name="back">‹ Back</string>
+    <string name="analysis_result">Analysis Result</string>
+
+    <!-- Tab Screens -->
+    <string name="title_security_alerts">Real-Time Security Dashboard</string>
+    <string name="desc_security_alerts">Your detected suspicious messages across WhatsApp, Email, and SMS appear here automatically.</string>
+    <string name="title_scam_awareness">Scam Awareness</string>
+    <string name="desc_scam_awareness">Learn how to identify phishing, UPI fraud, OTP scams and fake job offers.</string>
+    <string name="title_profile">Profile</string>
+    <string name="desc_profile">Your FinShield account and security settings.</string>
+
+    <!-- Real-Time Dashboard & Monitoring -->
+    <string name="stats_analyzed">Analyzed</string>
+    <string name="stats_suspicious">Suspicious</string>
+    <string name="stats_safe">Safe</string>
+    <string name="filter_all">All</string>
+    <string name="filter_whatsapp">WhatsApp</string>
+    <string name="filter_email">Email</string>
+    <string name="filter_sms">SMS</string>
+    <string name="filter_upi">UPI</string>
+    <string name="no_alerts_title">No Suspicious Messages Detected</string>
+    <string name="no_alerts_desc">FinShield is actively scanning incoming WhatsApp, Email, and SMS messages in real time.</string>
+    <string name="clear_history">Clear Alert History</string>
+    <string name="risk_high">HIGH RISK</string>
+    <string name="risk_medium">MEDIUM RISK</string>
+    <string name="risk_low">LOW RISK</string>
+    <string name="threat_phishing">Phishing Link</string>
+    <string name="threat_otp">OTP Scam</string>
+    <string name="threat_financial">Financial Fraud</string>
+    <string name="threat_fake_payment">Fake Payment</string>
+    <string name="threat_suspicious_link">Suspicious Link</string>
+
+    <!-- Language Settings -->
+    <string name="select_language">Language / ಭಾಷೆ / भाषा</string>
+    <string name="lang_english">English</string>
+    <string name="lang_kannada">ಕನ್ನಡ (Kannada)</string>
+    <string name="lang_hindi">हिंदी (Hindi)</string>
+    <string name="app_language">App Language</string>
+
+    <!-- Analysis Messages -->
+    <string name="result_please_enter">Please enter some information first.</string>
+    <string name="result_warning">⚠️ Potential warning signs detected.\n\nSuspicious terms: %1$s\n\nDo not share OTPs, passwords or PINs. Verify through official channels.</string>
+    <string name="result_url_warning">⚠️ This link needs further verification. Do not enter personal or payment information unless you have confirmed the website is genuine.</string>
+    <string name="result_safe_demo">No obvious warning words were detected by this basic check. This does NOT prove the message, link or transaction is safe. Verify independently before taking action.</string>
+
+    <!-- Permissions & Notifications -->
+    <string name="notif_scam_title">⚠️ FinShield: Potential Scam Detected</string>
+    <string name="notif_scam_text">Suspicious message detected from %1$s. Warning signs: %2$s</string>
+    <string name="notif_perm_title">Notification Monitoring Disabled</string>
+    <string name="notif_perm_desc">FinShield needs Notification Access permission to detect scam messages from WhatsApp, Messages, UPI apps in real time.</string>
+    <string name="notif_perm_btn">Enable Notification Access</string>
+    <string name="notif_post_perm_title">Alert Notifications Disabled</string>
+    <string name="notif_post_perm_desc">Allow notification permission so FinShield can alert you instantly when a scam is detected.</string>
+    <string name="notif_post_perm_btn">Allow Notifications</string>
+    <string name="sms_perm_title">SMS Fraud Monitoring Disabled</string>
+    <string name="sms_perm_desc">Grant SMS permission so FinShield can automatically detect fraudulent SMS messages and OTP scams in real time.</string>
+    <string name="sms_perm_btn">Enable SMS Monitoring</string>
+</resources>
