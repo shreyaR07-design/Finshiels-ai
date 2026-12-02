@@ -18,8 +18,11 @@ import {
   Shield,
   Sliders,
   X,
+  Lock,
 } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
+
+const PROTECTED_MODULE_IDS = new Set(['incidents', 'admin', 'protection']);
 
 interface SidebarProps {
   currentModule: string;
@@ -29,6 +32,7 @@ interface SidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
   incidentCount: number;
+  isAuthenticated?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -39,6 +43,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mobileOpen,
   onCloseMobile,
   incidentCount,
+  isAuthenticated = false,
 }) => {
   const { language, t, setSettingsOpen } = useLanguage();
   const L = (enText: string, knText: string, hiText: string) =>
@@ -156,6 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {navigationItems.map((item) => {
         const isActive = currentModule === item.id;
         const Icon = item.icon;
+        const requiresSignIn = !isAuthenticated && PROTECTED_MODULE_IDS.has(item.id);
 
         return (
           <button
@@ -183,19 +189,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {!isCollapsed && (
               <div className="flex flex-1 items-center justify-between overflow-hidden">
                 <span className="truncate text-left font-semibold">{item.label}</span>
-                {item.badge && (
-                  <span
-                    className={`ml-2 shrink-0 rounded-md px-2 py-0.5 text-xs font-mono font-bold ${
-                      item.badgeKind === 'ai'
-                        ? 'bg-purple-900/60 text-purple-200 border border-purple-500/50'
-                        : item.badgeKind === 'live'
-                        ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-800/50'
-                        : 'bg-rose-950/70 text-rose-300 border border-rose-800/50'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
+                <div className="ml-2 flex items-center gap-1.5 shrink-0">
+                  {requiresSignIn && (
+                    <Lock
+                      className="h-3.5 w-3.5 text-amber-400/80"
+                      aria-label={L('Sign in required', 'ಸೈನ್ ಇನ್ ಅಗತ್ಯವಿದೆ', 'साइन इन आवश्यक')}
+                    />
+                  )}
+                  {item.badge && (
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-xs font-mono font-bold ${
+                        item.badgeKind === 'ai'
+                          ? 'bg-purple-900/60 text-purple-200 border border-purple-500/50'
+                          : item.badgeKind === 'live'
+                          ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-800/50'
+                          : 'bg-rose-950/70 text-rose-300 border border-rose-800/50'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
           </button>

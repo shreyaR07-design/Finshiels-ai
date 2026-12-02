@@ -47,6 +47,8 @@ import {
 interface AdminIntelligenceModuleProps {
   incidents: IncidentRecord[];
   authSession?: HelpCenterSessionInfo | null;
+  backendSynced?: boolean;
+  onRequireAuth?: (featureLabel?: string) => void;
   onSessionUpdated?: (session: HelpCenterSessionInfo) => void;
 }
 
@@ -64,6 +66,9 @@ function formatShortDay(date: Date, locale: string): string {
 
 export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = ({
   incidents,
+  authSession,
+  backendSynced = false,
+  onRequireAuth,
   onSessionUpdated,
 }) => {
   const { language, t, localizeIncidentStatus, localizeSource, formatDateTime } = useLanguage();
@@ -243,7 +248,12 @@ export const AdminIntelligenceModule: React.FC<AdminIntelligenceModuleProps> = (
       </div>
 
       {/* Cybersecurity Admin Case Management Queue */}
-      <CybersecurityAdminCasesPanel onSessionUpdated={onSessionUpdated} />
+      <CybersecurityAdminCasesPanel
+        authSession={authSession}
+        backendSynced={backendSynced}
+        onRequireAuth={onRequireAuth}
+        onSessionUpdated={onSessionUpdated}
+      />
 
       {/* Aggregate KPI Row with DepthCards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -871,6 +871,9 @@ function writeStoredSessionToken(token: string | null): void {
 
 let helpCenterMemoryToken: string | null = readStoredSessionToken();
 let inflightSessionPromise: Promise<HelpCenterSessionInfo> | null = null;
+let lastSyncedSupabaseToken: string | null = null;
+let lastSyncedBackendSession: HelpCenterSessionInfo | null = null;
+let inflightSupabaseSyncPromise: Promise<HelpCenterSessionInfo> | null = null;
 
 function buildHelpCenterHeaders(includeJson = true): Record<string, string> {
   const headers: Record<string, string> = {
@@ -909,6 +912,52 @@ export async function ensureHelpCenterSession(): Promise<HelpCenterSessionInfo> 
 }
 
 export const ensureFinShieldSession = ensureHelpCenterSession;
+
+export async function syncSupabaseSessionWithBackend(
+  accessToken: string,
+  force = false
+): Promise<HelpCenterSessionInfo> {
+  const cleanToken = accessToken.trim();
+  if (!cleanToken) {
+    throw new Error('Missing Supabase access token.');
+  }
+
+  if (
+    !force &&
+    lastSyncedSupabaseToken === cleanToken &&
+    lastSyncedBackendSession?.isAuthenticated &&
+    helpCenterMemoryToken
+  ) {
+    return lastSyncedBackendSession;
+  }
+
+  if (inflightSupabaseSyncPromise && !force) {
+    return inflightSupabaseSyncPromise;
+  }
+
+  inflightSupabaseSyncPromise = (async () => {
+    const res = await fetch('/api/help-center/auth/supabase-exchange', {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildHelpCenterHeaders(true),
+      body: JSON.stringify({ accessToken: cleanToken }),
+    });
+    const data = await parseJsonApiResponse(res, 'FinShield backend session sync');
+    if (typeof data?.sessionToken === 'string' && data.sessionToken) {
+      writeStoredSessionToken(data.sessionToken);
+    }
+    const session = data.session as HelpCenterSessionInfo;
+    if (session?.isAuthenticated) {
+      lastSyncedSupabaseToken = cleanToken;
+      lastSyncedBackendSession = session;
+    }
+    return session;
+  })().finally(() => {
+    inflightSupabaseSyncPromise = null;
+  });
+
+  return inflightSupabaseSyncPromise;
+}
 
 export async function registerHelpCenterAccount(payload: {
   email: string;
@@ -975,6 +1024,8 @@ export async function loginHelpCenterAccount(payload: {
 }
 
 export async function logoutHelpCenterAccount(): Promise<HelpCenterSessionInfo> {
+  lastSyncedSupabaseToken = null;
+  lastSyncedBackendSession = null;
   const res = await fetch('/api/help-center/auth/logout', {
     method: 'POST',
     credentials: 'include',

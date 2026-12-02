@@ -117,6 +117,66 @@ const globalForSupabase = globalThis as typeof globalThis & {
   __finshieldSupabaseConfigKey?: string;
 };
 
+function createSafeAuthStorage() {
+  const memoryFallback = new Map<string, string>();
+  return {
+    getItem(key: string): string | null {
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          const val = window.localStorage.getItem(key);
+          if (val !== null) return val;
+        }
+      } catch {
+        // Ignore restricted storage error and try fallback
+      }
+      try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          const val = window.sessionStorage.getItem(key);
+          if (val !== null) return val;
+        }
+      } catch {
+        // Ignore restricted storage error
+      }
+      return memoryFallback.get(key) ?? null;
+    },
+    setItem(key: string, value: string): void {
+      memoryFallback.set(key, value);
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          window.localStorage.setItem(key, value);
+          return;
+        }
+      } catch {
+        // Fall through to sessionStorage if localStorage is blocked
+      }
+      try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          window.sessionStorage.setItem(key, value);
+        }
+      } catch {
+        // Memory fallback already saved
+      }
+    },
+    removeItem(key: string): void {
+      memoryFallback.delete(key);
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          window.localStorage.removeItem(key);
+        }
+      } catch {
+        // Ignore
+      }
+      try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          window.sessionStorage.removeItem(key);
+        }
+      } catch {
+        // Ignore
+      }
+    },
+  };
+}
+
 function getOrCreateSupabaseClient(): SupabaseClient | null {
   if (!urlCheck.url || !keyCheck.key) {
     globalForSupabase.__finshieldSupabaseClient = null;
@@ -134,6 +194,7 @@ function getOrCreateSupabaseClient(): SupabaseClient | null {
 
   const client = createClient(urlCheck.url, keyCheck.key, {
     auth: {
+      storage: createSafeAuthStorage(),
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,

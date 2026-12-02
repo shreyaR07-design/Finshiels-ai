@@ -538,6 +538,170 @@ helpCenterRouter.post('/auth/logout', (req: Request, res: Response) => {
   });
 });
 
+function getSupabaseServerConfig(): { url: string; anonKey: string } | null {
+  const rawUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+  const rawKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+
+  if (!rawUrl || !rawKey || rawKey.startsWith('sb_secret_')) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    const baseUrl =
+      hostname.endsWith('.supabase.co') ||
+      hostname.endsWith('.supabase.in') ||
+      hostname.endsWith('.supabase.net')
+        ? parsed.origin
+        : rawUrl.replace(/\/(?:rest|auth|storage|realtime|functions|graphql)\/v\d+(?:\/.*)?$/i, '').replace(/\/+$/, '');
+    return { url: baseUrl, anonKey: rawKey };
+  } catch {
+    return null;
+  }
+}
+
+// Verify a real Supabase JWT with Supabase Auth and mint a matching FinShield Express session
+helpCenterRouter.post('/auth/supabase-exchange', async (req: Request, res: Response) => {
+  if (!verifyCsrfIfCookieAuth(req)) {
+    return res.status(403).json({ error: 'Invalid request origin.', code: 'CSRF_BLOCKED' });
+  }
+
+  const supabaseCfg = getSupabaseServerConfig();
+  if (!supabaseCfg) {
+    return res.status(503).json({
+      error: 'Supabase backend authentication configuration is missing.',
+      code: 'SUPABASE_NOT_CONFIGURED',
+    });
+  }
+
+  const authHeader = String(req.headers.authorization || '').trim();
+  const bodyToken = typeof req.body?.accessToken === 'string' ? req.body.accessToken.trim() : '';
+  const accessToken = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : bodyToken;
+
+  if (!accessToken) {
+    return res.status(401).json({
+      error: 'Missing Supabase access token.',
+      code: 'MISSING_SUPABASE_TOKEN',
+    });
+  }
+
+  let verifiedUser: {
+    id?: string;
+    email?: string;
+    user_metadata?: { display_name?: string; full_name?: string };
+  } | null = null;
+
+  try {
+    const verifyRes = await fetch(`${supabaseCfg.url}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseCfg.anonKey,
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+      },
+    });
+    if (!verifyRes.ok) {
+      return res.status(401).json({
+        error: 'Supabase session token is invalid or expired. Please sign in again.',
+        code: 'INVALID_SUPABASE_TOKEN',
+      });
+    }
+    verifiedUser = (await verifyRes.json()) as {
+      id?: string;
+      email?: string;
+      user_metadata?: { display_name?: string; full_name?: string };
+    };
+  } catch {
+    return res.status(502).json({
+      error: 'Unable to verify Supabase session with authentication server.',
+      code: 'SUPABASE_VERIFY_UNREACHABLE',
+    });
+  }
+
+  const userId = typeof verifiedUser?.id === 'string' ? verifiedUser.id.trim() : '';
+  const email = typeof verifiedUser?.email === 'string' ? verifiedUser.email.trim().toLowerCase() : '';
+  if (!userId || !email) {
+    return res.status(401).json({
+      error: 'Supabase user verification returned an incomplete profile.',
+      code: 'INVALID_SUPABASE_USER',
+    });
+  }
+
+  const metaName =
+    typeof verifiedUser?.user_metadata?.display_name === 'string'
+      ? verifiedUser.user_metadata.display_name.trim()
+      : typeof verifiedUser?.user_metadata?.full_name === 'string'
+        ? verifiedUser.user_metadata.full_name.trim()
+        : '';
+  const displayName = (metaName || email.split('@')[0] || 'FinShield User').slice(0, 60);
+  const nowIso = new Date().toISOString();
+
+  let resolvedRole: 'user' | 'admin' = 'user';
+  const byId = db
+    .prepare('SELECT id, role FROM help_users WHERE id = ?')
+    .get(userId) as { id: string; role?: string } | undefined;
+
+  if (byId) {
+    resolvedRole = byId.role === 'admin' ? 'admin' : 'user';
+    db.prepare('UPDATE help_users SET email = ?, display_name = ? WHERE id = ?').run(
+      email,
+      displayName,
+      userId
+    );
+  } else {
+    const byEmail = db
+      .prepare('SELECT id, role FROM help_users WHERE email = ?')
+      .get(email) as { id: string; role?: string } | undefined;
+
+    if (byEmail) {
+      resolvedRole = byEmail.role === 'admin' ? 'admin' : 'user';
+      db.prepare('UPDATE help_users SET id = ?, display_name = ? WHERE id = ?').run(
+        userId,
+        displayName,
+        byEmail.id
+      );
+    } else {
+      db.prepare(
+        "INSERT INTO help_users (id, email, display_name, password_hash, recovery_hash, role, created_at) VALUES (?, ?, ?, '!supabase-auth!', NULL, 'user', ?)"
+      ).run(userId, email, displayName, nowIso);
+    }
+  }
+
+  const payload: SessionPayload = {
+    userId,
+    isAuthenticated: true,
+    email,
+    displayName,
+    role: resolvedRole,
+    exp: Date.now() + SESSION_TTL_MS,
+  };
+  const token = signSessionToken(payload);
+  setSessionCookie(req, res, token);
+
+  return res.json({
+    session: {
+      userId,
+      isAuthenticated: true,
+      email,
+      displayName,
+      role: resolvedRole,
+    },
+    sessionToken: token,
+  });
+});
+
 // =============================================================================
 // A. Complaints API (Private per-user access)
 // =============================================================================

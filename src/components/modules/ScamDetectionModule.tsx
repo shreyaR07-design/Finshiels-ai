@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import {
   AiStatusInfo,
+  HelpCenterSessionInfo,
   ScamAnalysisResult,
   ScamClassification,
   ScamIndicatorCategory,
@@ -73,6 +74,8 @@ interface ScamDetectionModuleProps {
   onSyncIncident?: (incident: IncidentRecord) => void;
   onNavigateToCopilot: (contextText: string) => void;
   aiStatus?: AiStatusInfo;
+  authSession?: HelpCenterSessionInfo | null;
+  onRequireAuth?: (featureLabel?: string) => void;
 }
 
 const CHANNEL_OPTIONS = [
@@ -240,6 +243,8 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   onSyncIncident,
   onNavigateToCopilot,
   aiStatus,
+  authSession,
+  onRequireAuth,
 }) => {
   const [inputText, setInputText] = useState('');
   const [senderName, setSenderName] = useState('');
@@ -354,6 +359,12 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   };
 
   const loadSubmittedReports = useCallback(async () => {
+    if (!authSession?.isAuthenticated) {
+      setSubmittedReports([]);
+      setReportsError(null);
+      setReportsLoading(false);
+      return;
+    }
     setReportsLoading(true);
     setReportsError(null);
     try {
@@ -367,7 +378,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
     } finally {
       setReportsLoading(false);
     }
-  }, []);
+  }, [authSession?.isAuthenticated, authSession?.userId]);
 
   useEffect(() => {
     void loadSubmittedReports();
@@ -598,7 +609,7 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
       const trimmedSenderName = senderName.trim();
       const trimmedSenderContact = senderContact.trim();
 
-      if (messageContent) {
+      if (messageContent && authSession?.isAuthenticated) {
         const scanPayload: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'> = {
           title: data.scamTypeDetected || `${channel} Scan`,
           source: channel as IncidentRecord['source'],
@@ -657,6 +668,9 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
           });
         }
       } else {
+        setScannedRecord(null);
+        setScanSaveSuccess(false);
+        setScanSaveError(null);
         addToast({
           type:
             data.classification === 'High Risk'
@@ -786,6 +800,17 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   };
 
   const handleSaveIncident = async () => {
+    if (!authSession?.isAuthenticated) {
+      onRequireAuth?.(
+        L(
+          'Report Scam to Your Account',
+          'ನಿಮ್ಮ ಖಾತೆಗೆ ವಂಚನೆ ವರದಿ ಮಾಡಿ',
+          'अपने खाते में घोटाला रिपोर्ट करें'
+        )
+      );
+      return;
+    }
+
     const messageContent = (result?.extractedText || result?.sourceText || inputText).trim();
     if (!messageContent) {
       const msg = L(
@@ -918,6 +943,16 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
   };
 
   const handleReportExistingRecord = async (report: IncidentRecord) => {
+    if (!authSession?.isAuthenticated) {
+      onRequireAuth?.(
+        L(
+          'Report Scam to Your Account',
+          'ನಿಮ್ಮ ಖಾತೆಗೆ ವಂಚನೆ ವರದಿ ಮಾಡಿ',
+          'अपने खाते में घोटाला रिपोर्ट करें'
+        )
+      );
+      return;
+    }
     if (report.status === 'Reported' || reportingId === report.id) return;
     setReportingId(report.id);
     setReportError(null);
@@ -2172,18 +2207,61 @@ export const ScamDetectionModule: React.FC<ScamDetectionModuleProps> = ({
         icon={<Flag className="h-5 w-5 text-cyan-400" />}
         glow="cyan"
         headerAction={
-          <button
-            type="button"
-            onClick={() => void loadSubmittedReports()}
-            disabled={reportsLoading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${reportsLoading ? 'animate-spin' : ''}`} />
-            <span>{L('Refresh', 'ರಿಫ್ರೆಶ್', 'रीफ़्रेश')}</span>
-          </button>
+          authSession?.isAuthenticated ? (
+            <button
+              type="button"
+              onClick={() => void loadSubmittedReports()}
+              disabled={reportsLoading}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${reportsLoading ? 'animate-spin' : ''}`} />
+              <span>{L('Refresh', 'ರಿಫ್ರೆಶ್', 'रीफ़्रेश')}</span>
+            </button>
+          ) : undefined
         }
       >
-        {reportsLoading && submittedReports.length === 0 ? (
+        {!authSession?.isAuthenticated ? (
+          <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3 text-xs sm:text-sm text-slate-300">
+              <Flag className="h-5 w-5 text-cyan-400 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-bold text-white">
+                  {L(
+                    'Sign in to save & view your personal scam reports',
+                    'ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ವಂಚನೆ ವರದಿಗಳನ್ನು ಉಳಿಸಲು ಮತ್ತು ವೀಕ್ಷಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ',
+                    'अपनी व्यक्तिगत घोटाला रिपोर्ट सहेजने और देखने के लिए साइन इन करें'
+                  )}
+                </div>
+                <p className="mt-1 text-slate-400">
+                  {L(
+                    'You can test any sample or custom message publicly above without logging in. Sign in to store reports in Supabase and track history.',
+                    'ಲಾಗಿನ್ ಆಗದೆ ಮೇಲೆ ಯಾವುದೇ ಮಾದರಿ ಅಥವಾ ಕಸ್ಟಮ್ ಸಂದೇಶವನ್ನು ನೀವು ಸಾರ್ವಜನಿಕವಾಗಿ ಪರೀಕ್ಷಿಸಬಹುದು. Supabase ನಲ್ಲಿ ವರದಿಗಳನ್ನು ಉಳಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+                    'आप लॉग इन किए बिना ऊपर किसी भी नमूने या कस्टम संदेश का परीक्षण कर सकते हैं। Supabase में रिपोर्ट सहेजने के लिए साइन इन करें।'
+                  )}
+                </p>
+              </div>
+            </div>
+            {onRequireAuth && (
+              <ThreeDButton
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() =>
+                  onRequireAuth(
+                    L(
+                      'My Submitted Scam Reports',
+                      'ನನ್ನ ಸಲ್ಲಿಸಿದ ವಂಚನೆ ವರದಿಗಳು',
+                      'मेरी सबमिट की गई घोटाला रिपोर्ट'
+                    )
+                  )
+                }
+                className="shrink-0"
+              >
+                {L('Sign In to View Reports', 'ವರದಿಗಳನ್ನು ವೀಕ್ಷಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ', 'रिपोर्ट देखने के लिए साइन इन करें')}
+              </ThreeDButton>
+            )}
+          </div>
+        ) : reportsLoading && submittedReports.length === 0 ? (
           <div className="rounded-xl border border-slate-800 bg-[#060c1d] p-5 flex items-center gap-3 text-xs sm:text-sm text-cyan-200">
             <RefreshCw className="h-4 w-4 animate-spin text-cyan-400 shrink-0" />
             <span>

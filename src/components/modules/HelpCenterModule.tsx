@@ -105,11 +105,13 @@ function formatBytes(bytes?: number): string {
 interface HelpCenterModuleProps {
   authSession?: HelpCenterSessionInfo | null;
   onLogout?: () => Promise<void> | void;
+  onRequireAuth?: (featureLabel?: string) => void;
 }
 
 export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
   authSession,
   onLogout,
+  onRequireAuth,
 }) => {
   const { addToast } = useToast();
   const { language, t, localizeCaseStatus } = useLanguage();
@@ -172,7 +174,9 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
     return map[cat]?.[language] || cat;
   };
 
-  const [activeSection, setActiveSection] = useState<HelpSection>('complaints');
+  const [activeSection, setActiveSection] = useState<HelpSection>(() =>
+    authSession?.isAuthenticated ? 'complaints' : 'reviews'
+  );
 
   // Session & optional account auth state
   const [session, setSession] = useState<HelpCenterSessionInfo | null>(null);
@@ -253,6 +257,12 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
   };
 
   const loadPrivateRecords = async () => {
+    if (!authSession?.isAuthenticated) {
+      setSupportRequests([]);
+      setSupportError(null);
+      setSupportLoading(false);
+      return;
+    }
     await loadSupportRequests();
   };
 
@@ -456,6 +466,10 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
 
   const handleComplaintSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!authSession?.isAuthenticated) {
+      onRequireAuth?.(L('Help Center Complaints', 'ಸಹಾಯ ಕೇಂದ್ರ ದೂರುಗಳು', 'सहायता केंद्र शिकायतें'));
+      return;
+    }
     setComplaintError(null);
     setComplaintSuccess(null);
 
@@ -605,6 +619,10 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
 
   const handleSupportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!authSession?.isAuthenticated) {
+      onRequireAuth?.(L('Support Requests', 'ಬೆಂಬಲ ವಿನಂತಿಗಳು', 'सहायता अनुरोध'));
+      return;
+    }
     setSupportError(null);
     setSupportSuccess(null);
 
@@ -724,7 +742,7 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
             </span>
           </div>
 
-          {(authSession?.isAuthenticated || session?.isAuthenticated) ? (
+          {authSession?.isAuthenticated ? (
             <button
               type="button"
               onClick={() => void handleLogout()}
@@ -737,16 +755,24 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
             <button
               type="button"
               onClick={() => {
-                setShowAuthPanel((prev) => !prev);
-                setAuthError(null);
+                if (onRequireAuth) {
+                  onRequireAuth(
+                    L(
+                      'Help Center Complaints & Support Requests',
+                      'ಸಹಾಯ ಕೇಂದ್ರ ದೂರುಗಳು ಮತ್ತು ಬೆಂಬಲ ವಿನಂತಿಗಳು',
+                      'सहायता केंद्र शिकायतें और सहायता अनुरोध'
+                    )
+                  );
+                } else {
+                  setShowAuthPanel((prev) => !prev);
+                  setAuthError(null);
+                }
               }}
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-950/40 px-3.5 py-2 text-xs sm:text-sm font-semibold text-purple-200 hover:bg-purple-900/50 hover:text-white transition-colors cursor-pointer"
             >
               <LogIn className="h-4 w-4 text-purple-300" />
               <span>
-                {showAuthPanel
-                  ? L('Close Sign In', 'ಸೈನ್ ಇನ್ ಮುಚ್ಚಿ', 'साइन इन बंद करें')
-                  : L('Sign In / Save Account', 'ಸೈನ್ ಇನ್ / ಖಾತೆ ಉಳಿಸಿ', 'साइन इन / खाता सहेजें')}
+                {L('Sign In for Private Requests', 'ಖಾಸಗಿ ವಿನಂತಿಗಳಿಗಾಗಿ ಸೈನ್ ಇನ್ ಮಾಡಿ', 'निजी अनुरोधों के लिए साइन इन करें')}
               </span>
             </button>
           )}
@@ -1000,7 +1026,62 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
       </div>
 
       {/* SECTION A: SUBMIT A COMPLAINT */}
-      {activeSection === 'complaints' && (
+      {activeSection === 'complaints' && !authSession?.isAuthenticated && (
+        <HolographicPanel
+          title={L('A. Submit a Complaint', 'A. ದೂರು ಸಲ್ಲಿಸಿ', 'A. शिकायत दर्ज करें')}
+          subtitle={L(
+            'Sign in required to submit complaints and view personal request status in Supabase.',
+            'Supabase ನಲ್ಲಿ ದೂರುಗಳನ್ನು ಸಲ್ಲಿಸಲು ಮತ್ತು ವೈಯಕ್ತಿಕ ವಿನಂತಿಯ ಸ್ಥಿತಿಯನ್ನು ವೀಕ್ಷಿಸಲು ಸೈನ್ ಇನ್ ಅಗತ್ಯವಿದೆ.',
+            'Supabase में शिकायत दर्ज करने और व्यक्तिगत अनुरोध स्थिति देखने के लिए साइन इन आवश्यक है।'
+          )}
+          icon={<Lock className="h-5 w-5 text-rose-400" />}
+          glow="rose"
+        >
+          <div className="py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 text-sm text-slate-300">
+              <p className="font-semibold text-white">
+                {L(
+                  'Account sign-in keeps your complaints & support requests private.',
+                  'ಖಾತೆ ಸೈನ್-ಇನ್ ನಿಮ್ಮ ದೂರುಗಳು ಮತ್ತು ಬೆಂಬಲ ವಿನಂತಿಗಳನ್ನು ಖಾಸಗಿಯಾಗಿರಿಸುತ್ತದೆ.',
+                  'खाता साइन-इन आपकी शिकायतों और सहायता अनुरोधों को निजी रखता है।'
+                )}
+              </p>
+              <p className="text-xs text-slate-400">
+                {L(
+                  'Community Reviews & Feedback remain publicly accessible without signing in.',
+                  'ಸಮುದಾಯ ವಿಮರ್ಶೆಗಳು ಮತ್ತು ಪ್ರತಿಕ್ರಿಯೆ ಸೈನ್ ಇನ್ ಇಲ್ಲದೆ ಸಾರ್ವಜನಿಕವಾಗಿ ಲಭ್ಯವಿದೆ.',
+                  'समुदाय समीक्षाएँ और प्रतिक्रिया साइन इन किए बिना सार्वजनिक रूप से उपलब्ध हैं।'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              {onRequireAuth && (
+                <ThreeDButton
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  icon={<LogIn className="h-4 w-4" />}
+                  onClick={() =>
+                    onRequireAuth(L('Help Center Complaints', 'ಸಹಾಯ ಕೇಂದ್ರ ದೂರುಗಳು', 'सहायता केंद्र शिकायतें'))
+                  }
+                >
+                  {L('Sign In to Submit Complaint', 'ದೂರು ಸಲ್ಲಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ', 'शिकायत दर्ज करने के लिए साइन इन करें')}
+                </ThreeDButton>
+              )}
+              <ThreeDButton
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => setActiveSection('reviews')}
+              >
+                {L('View Public Reviews', 'ಸಾರ್ವಜನಿಕ ವಿಮರ್ಶೆಗಳನ್ನು ವೀಕ್ಷಿಸಿ', 'सार्वजनिक समीक्षाएँ देखें')}
+              </ThreeDButton>
+            </div>
+          </div>
+        </HolographicPanel>
+      )}
+
+      {activeSection === 'complaints' && authSession?.isAuthenticated && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 min-w-0">
             <HolographicPanel
@@ -1483,7 +1564,62 @@ export const HelpCenterModule: React.FC<HelpCenterModuleProps> = ({
       )}
 
       {/* SECTION C: REQUEST HELP */}
-      {activeSection === 'support' && (
+      {activeSection === 'support' && !authSession?.isAuthenticated && (
+        <HolographicPanel
+          title={L('C. Request Help', 'C. ಸಹಾಯ ಕೋರಿ', 'C. सहायता का अनुरोध करें')}
+          subtitle={L(
+            'Sign in required to create private support requests and view My Submitted Requests.',
+            'ಖಾಸಗಿ ಬೆಂಬಲ ವಿನಂತಿಗಳನ್ನು ರಚಿಸಲು ಮತ್ತು ನನ್ನ ಸಲ್ಲಿಸಿದ ವಿನಂತಿಗಳನ್ನು ವೀಕ್ಷಿಸಲು ಸೈನ್ ಇನ್ ಅಗತ್ಯವಿದೆ.',
+            'निजी सहायता अनुरोध बनाने और मेरे दर्ज अनुरोध देखने के लिए साइन इन आवश्यक है।'
+          )}
+          icon={<Lock className="h-5 w-5 text-cyan-400" />}
+          glow="cyan"
+        >
+          <div className="py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 text-sm text-slate-300">
+              <p className="font-semibold text-white">
+                {L(
+                  'Sign in to submit help requests and track responses.',
+                  'ಸಹಾಯ ವಿನಂತಿಗಳನ್ನು ಸಲ್ಲಿಸಲು ಮತ್ತು ಪ್ರತಿಕ್ರಿಯೆಗಳನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+                  'सहायता अनुरोध सबमिट करने और उत्तर ट्रैक करने के लिए साइन इन करें।'
+                )}
+              </p>
+              <p className="text-xs text-slate-400">
+                {L(
+                  'After signing in, you will be returned straight back to the Help Center.',
+                  'ಸೈನ್ ಇನ್ ಮಾಡಿದ ನಂತರ, ನೀವು ನೇರವಾಗಿ ಸಹಾಯ ಕೇಂದ್ರಕ್ಕೆ ಹಿಂತಿರುಗುತ್ತೀರಿ.',
+                  'साइन इन करने के बाद, आप सीधे सहायता केंद्र पर लौट आएंगे।'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              {onRequireAuth && (
+                <ThreeDButton
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  icon={<LogIn className="h-4 w-4" />}
+                  onClick={() =>
+                    onRequireAuth(L('Help Center Support Requests', 'ಸಹಾಯ ಕೇಂದ್ರ ಬೆಂಬಲ ವಿನಂತಿಗಳು', 'सहायता केंद्र अनुरोध'))
+                  }
+                >
+                  {L('Sign In to Request Help', 'ಸಹಾಯ ಕೋರಲು ಸೈನ್ ಇನ್ ಮಾಡಿ', 'सहायता का अनुरोध करने के लिए साइन इन करें')}
+                </ThreeDButton>
+              )}
+              <ThreeDButton
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => setActiveSection('reviews')}
+              >
+                {L('View Public Reviews', 'ಸಾರ್ವಜನಿಕ ವಿಮರ್ಶೆಗಳನ್ನು ವೀಕ್ಷಿಸಿ', 'सार्वजनिक समीक्षाएँ देखें')}
+              </ThreeDButton>
+            </div>
+          </div>
+        </HolographicPanel>
+      )}
+
+      {activeSection === 'support' && authSession?.isAuthenticated && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 min-w-0">
             <HolographicPanel

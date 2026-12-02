@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { DashboardOverview } from './components/modules/DashboardOverview';
@@ -26,12 +26,13 @@ import {
   checkServerHealth,
   ensureHelpCenterSession,
   logoutHelpCenterAccount,
+  syncSupabaseSessionWithBackend,
 } from './services/api';
 import { isSupabaseConfigured } from './lib/supabaseClient';
 import {
   createSpamReportInSupabase,
   fetchMySpamReports,
-  getCurrentSupabaseSession,
+  getCurrentSupabaseSessionWithToken,
   signOutSupabase,
   subscribeSupabaseAuthChanges,
 } from './services/supabaseService';
@@ -46,19 +47,54 @@ import { Shield } from 'lucide-react';
 import { ImmersiveScene } from './components/3d/ImmersiveScene';
 import { useLanguage } from './i18n/LanguageContext';
 
+const ACTIVE_MODULE_STORAGE_KEY = 'finshield_active_module';
+const PROTECTED_MODULES = new Set(['incidents', 'admin', 'protection']);
+const VALID_MODULES = new Set([
+  'dashboard',
+  'scam',
+  'fraud',
+  'url',
+  'upi',
+  'screenshot',
+  'copilot',
+  'incidents',
+  'simulator',
+  'admin',
+  'help',
+  'videos',
+  'protection',
+]);
+
+interface AuthPromptState {
+  returnModule: string;
+  featureLabel?: string;
+}
+
 export default function App() {
   const { language, t } = useLanguage();
   const L = (enText: string, knText: string, hiText: string) =>
     language === 'kn' ? knText : language === 'hi' ? hiText : enText;
+
   const [currentModule, setCurrentModule] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('cf_order_id') || params.get('pay_handoff')) {
         return 'upi';
       }
+      try {
+        const saved = window.sessionStorage.getItem(ACTIVE_MODULE_STORAGE_KEY);
+        if (saved && VALID_MODULES.has(saved)) {
+          return saved;
+        }
+      } catch {
+        // Ignore storage errors
+      }
     }
     return 'dashboard';
   });
+  const currentModuleRef = useRef(currentModule);
+  currentModuleRef.current = currentModule;
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
@@ -74,9 +110,47 @@ export default function App() {
   const [focusedIncidentId, setFocusedIncidentId] = useState<string | null>(null);
   const [authSession, setAuthSession] = useState<HelpCenterSessionInfo | null>(null);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [backendSynced, setBackendSynced] = useState<boolean>(false);
   const [passwordRecoveryMode, setPasswordRecoveryMode] = useState<boolean>(false);
+  const [authPrompt, setAuthPrompt] = useState<AuthPromptState | null>(null);
   const [spamReportsLoading, setSpamReportsLoading] = useState<boolean>(false);
   const [spamReportsError, setSpamReportsError] = useState<string | null>(null);
+
+  const getModuleDisplayName = (mod: string): string => {
+    switch (mod) {
+      case 'incidents':
+        return t('nav.mod.incidentCenter');
+      case 'admin':
+        return t('nav.mod.adminIntelligence');
+      case 'protection':
+        return t('nav.mod.realtimeProtection');
+      case 'help':
+        return t('nav.mod.helpCenter');
+      case 'scam':
+        return t('nav.mod.scamDetection');
+      case 'fraud':
+        return t('nav.mod.financialFraud');
+      case 'url':
+        return t('nav.mod.urlScanner');
+      case 'upi':
+        return t('nav.mod.upiSafety');
+      case 'screenshot':
+        return t('nav.mod.screenshotAnalysis');
+      default:
+        return t('nav.mod.dashboard');
+    }
+  };
+
+  // Persist active module in sessionStorage so refreshes preserve view
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && VALID_MODULES.has(currentModule)) {
+        window.sessionStorage.setItem(ACTIVE_MODULE_STORAGE_KEY, currentModule);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [currentModule]);
 
   // Lock background scroll, listen for Escape, and auto-close drawer above 768px
   useEffect(() => {
@@ -113,33 +187,72 @@ export default function App() {
     };
   }, [mobileMenuOpen]);
 
-  // Verify active Supabase authenticated session and subscribe to auth changes
+  // Restore Supabase session across reloads, keep Express session synced, and load public health status
   useEffect(() => {
+    setNotifications(getStoredNotifications());
+    checkServerHealth()
+      .then((status) => {
+        setAiStatus(status);
+      })
+      .catch(() => undefined);
+
     if (!isSupabaseConfigured) {
+      ensureHelpCenterSession().catch(() => undefined);
       setAuthSession({ userId: '', isAuthenticated: false });
+      if (PROTECTED_MODULES.has(currentModuleRef.current)) {
+        setCurrentModule('dashboard');
+      }
+      setBackendSynced(false);
       setAuthChecking(false);
       return;
     }
 
     let active = true;
 
-    // Keep Express transport cookie initialized for non-Supabase backend modules (payments, videos, etc.)
-    ensureHelpCenterSession().catch(() => undefined);
-
-    getCurrentSupabaseSession()
-      .then((session) => {
+    const initAuth = async () => {
+      try {
+        const { sessionInfo, accessToken } = await getCurrentSupabaseSessionWithToken();
         if (!active) return;
-        setAuthSession(session);
-      })
-      .catch(() => {
+
+        if (sessionInfo.isAuthenticated && accessToken) {
+          try {
+            const backendSession = await syncSupabaseSessionWithBackend(accessToken);
+            if (!active) return;
+            setAuthSession({
+              ...sessionInfo,
+              role: backendSession?.role || sessionInfo.role || 'user',
+            });
+            setBackendSynced(true);
+          } catch {
+            if (!active) return;
+            setAuthSession(sessionInfo);
+            setBackendSynced(false);
+          }
+        } else {
+          await ensureHelpCenterSession().catch(() => undefined);
+          if (!active) return;
+          setAuthSession({ userId: '', isAuthenticated: false });
+          setBackendSynced(false);
+          if (PROTECTED_MODULES.has(currentModuleRef.current)) {
+            setCurrentModule('dashboard');
+          }
+        }
+      } catch {
+        await ensureHelpCenterSession().catch(() => undefined);
         if (!active) return;
         setAuthSession({ userId: '', isAuthenticated: false });
-      })
-      .finally(() => {
+        setBackendSynced(false);
+        if (PROTECTED_MODULES.has(currentModuleRef.current)) {
+          setCurrentModule('dashboard');
+        }
+      } finally {
         if (active) setAuthChecking(false);
-      });
+      }
+    };
 
-    const unsubscribe = subscribeSupabaseAuthChanges((event, nextSession) => {
+    void initAuth();
+
+    const unsubscribe = subscribeSupabaseAuthChanges(async (event, nextSession, rawSession) => {
       if (!active) return;
       if (event === 'PASSWORD_RECOVERY') {
         setPasswordRecoveryMode(true);
@@ -149,6 +262,28 @@ export default function App() {
         setPasswordRecoveryMode(false);
         setIncidents([]);
         setSpamReportsError(null);
+        setBackendSynced(false);
+        setAuthSession(nextSession);
+        if (PROTECTED_MODULES.has(currentModuleRef.current)) {
+          setCurrentModule('dashboard');
+        }
+        return;
+      }
+
+      if (nextSession.isAuthenticated && rawSession?.access_token) {
+        try {
+          const backendSession = await syncSupabaseSessionWithBackend(rawSession.access_token);
+          if (!active) return;
+          setBackendSynced(true);
+          setAuthSession({
+            ...nextSession,
+            role: backendSession?.role || nextSession.role || 'user',
+          });
+          return;
+        } catch {
+          if (!active) return;
+          setBackendSynced(false);
+        }
       }
       setAuthSession(nextSession);
     });
@@ -162,6 +297,7 @@ export default function App() {
   const loadUserSpamReports = React.useCallback(async () => {
     if (!authSession?.isAuthenticated || !authSession.userId) {
       setIncidents([]);
+      setSpamReportsError(null);
       return;
     }
     setSpamReportsLoading(true);
@@ -183,16 +319,16 @@ export default function App() {
     }
   }, [authSession?.isAuthenticated, authSession?.userId, language]);
 
-  // Load user-scoped spam reports and live AI health status once authenticated
+  // Load user-scoped spam reports whenever authenticated
   useEffect(() => {
-    if (!authSession?.isAuthenticated || !authSession.userId) return;
+    if (!authSession?.isAuthenticated || !authSession.userId) {
+      setIncidents([]);
+      setSpamReportsError(null);
+      return;
+    }
 
     setNotifications(getStoredNotifications());
     void loadUserSpamReports();
-
-    checkServerHealth().then((status) => {
-      setAiStatus(status);
-    });
 
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -202,9 +338,51 @@ export default function App() {
     }
   }, [authSession?.isAuthenticated, authSession?.userId, loadUserSpamReports]);
 
-  const handleAuthenticated = (session: HelpCenterSessionInfo) => {
+  const navigateToModule = (targetModule: string) => {
+    setMobileMenuOpen(false);
+    if (PROTECTED_MODULES.has(targetModule) && !authSession?.isAuthenticated) {
+      setAuthPrompt({
+        returnModule: targetModule,
+        featureLabel: getModuleDisplayName(targetModule),
+      });
+      return;
+    }
+    setCurrentModule(targetModule);
+  };
+
+  const handleRequireAuth = (returnModule?: string, featureLabel?: string) => {
+    setMobileMenuOpen(false);
+    setQuickScanOpen(false);
+    const target = returnModule || currentModuleRef.current || 'dashboard';
+    setAuthPrompt({
+      returnModule: target,
+      featureLabel: featureLabel || getModuleDisplayName(target),
+    });
+  };
+
+  const handleAuthenticated = async (session: HelpCenterSessionInfo) => {
     setPasswordRecoveryMode(false);
-    setAuthSession(session);
+    let mergedSession = session;
+
+    try {
+      const { accessToken } = await getCurrentSupabaseSessionWithToken();
+      if (accessToken) {
+        const backendSession = await syncSupabaseSessionWithBackend(accessToken, true);
+        setBackendSynced(true);
+        mergedSession = {
+          ...session,
+          role: backendSession?.role || session.role || 'user',
+        };
+      }
+    } catch {
+      setBackendSynced(false);
+    }
+
+    setAuthSession(mergedSession);
+
+    const requestedModule = authPrompt?.returnModule;
+    setAuthPrompt(null);
+
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('cf_order_id') || params.get('pay_handoff')) {
@@ -212,7 +390,12 @@ export default function App() {
         return;
       }
     }
-    setCurrentModule('dashboard');
+
+    if (requestedModule && VALID_MODULES.has(requestedModule)) {
+      setCurrentModule(requestedModule);
+      return;
+    }
+    setCurrentModule(currentModuleRef.current || 'dashboard');
   };
 
   const handleLogout = async () => {
@@ -232,16 +415,35 @@ export default function App() {
       // Ignore Express session cleanup errors
     }
     setAuthSession({ userId: '', isAuthenticated: false });
+    setBackendSynced(false);
     setIncidents([]);
     setSpamReportsError(null);
     setPasswordRecoveryMode(false);
+    setAuthPrompt(null);
     setMobileMenuOpen(false);
     setQuickScanOpen(false);
+    if (PROTECTED_MODULES.has(currentModuleRef.current)) {
+      setCurrentModule('dashboard');
+    }
   };
 
   const handleSaveIncident = async (
     data: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
   ): Promise<IncidentRecord> => {
+    if (!authSession?.isAuthenticated) {
+      handleRequireAuth(
+        currentModuleRef.current,
+        L('Save & Submit Reports', 'ವರದಿಗಳನ್ನು ಉಳಿಸಿ ಮತ್ತು ಸಲ್ಲಿಸಿ', 'रिपोर्ट सहेजें और सबमिट करें')
+      );
+      throw new Error(
+        L(
+          'Please sign in to save or report incidents to your account.',
+          'ನಿಮ್ಮ ಖಾತೆಗೆ ಘಟನೆಗಳನ್ನು ಉಳಿಸಲು ಅಥವಾ ವರದಿ ಮಾಡಲು ದಯವಿಟ್ಟು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+          'अपने खाते में घटनाओं को सहेजने या रिपोर्ट करने के लिए कृपया साइन इन करें।'
+        )
+      );
+    }
+
     const created = await createSpamReportInSupabase(data);
     setIncidents((prev) => [created, ...prev.filter((inc) => inc.id !== created.id)]);
 
@@ -302,12 +504,23 @@ export default function App() {
     );
   }
 
-  if (!authSession?.isAuthenticated || passwordRecoveryMode) {
+  if (passwordRecoveryMode || (authPrompt && !authSession?.isAuthenticated)) {
     return (
       <AuthScreen
-        onAuthenticated={handleAuthenticated}
+        onAuthenticated={(session) => void handleAuthenticated(session)}
         recoveryMode={passwordRecoveryMode}
         onRecoveryComplete={() => setPasswordRecoveryMode(false)}
+        redirectFeatureName={authPrompt?.featureLabel}
+        onCancel={
+          passwordRecoveryMode
+            ? undefined
+            : () => {
+                setAuthPrompt(null);
+                if (PROTECTED_MODULES.has(currentModuleRef.current)) {
+                  setCurrentModule('dashboard');
+                }
+              }
+        }
       />
     );
   }
@@ -322,12 +535,13 @@ export default function App() {
           {/* Collapsible Desktop Sidebar + Mobile Slide-out Drawer */}
           <Sidebar
             currentModule={currentModule}
-            onSelectModule={(mod) => setCurrentModule(mod)}
+            onSelectModule={navigateToModule}
             collapsed={sidebarCollapsed}
             onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
             incidentCount={incidents.filter((i) => i.status === 'New').length}
+            isAuthenticated={Boolean(authSession?.isAuthenticated)}
           />
 
           {/* Main Content Area */}
@@ -335,7 +549,7 @@ export default function App() {
             {/* Top Navbar */}
             <Navbar
               currentModule={currentModule}
-              onNavigate={(mod) => setCurrentModule(mod)}
+              onNavigate={navigateToModule}
               onToggleSidebar={() => setMobileMenuOpen((prev) => !prev)}
               mobileMenuOpen={mobileMenuOpen}
               notifications={notifications}
@@ -345,17 +559,20 @@ export default function App() {
               incidents={incidents}
               onSelectIncident={(incident) => {
                 setFocusedIncidentId(incident.id);
-                setCurrentModule('incidents');
+                navigateToModule('incidents');
               }}
               authSession={authSession}
               onLogout={() => void handleLogout()}
+              onRequestSignIn={() =>
+                handleRequireAuth(currentModule, getModuleDisplayName(currentModule))
+              }
             />
 
             {/* Module View Container */}
             <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto min-w-0">
               {currentModule === 'dashboard' && (
                 <DashboardOverview
-                  onNavigate={(mod) => setCurrentModule(mod)}
+                  onNavigate={navigateToModule}
                   incidents={incidents}
                   notifications={notifications}
                   onOpenQuickScan={() => setQuickScanOpen(true)}
@@ -369,6 +586,10 @@ export default function App() {
                   onSyncIncident={handleSyncIncident}
                   onNavigateToCopilot={handleNavigateToCopilotWithContext}
                   aiStatus={aiStatus}
+                  authSession={authSession}
+                  onRequireAuth={(label) =>
+                    handleRequireAuth('scam', label || getModuleDisplayName('scam'))
+                  }
                 />
               )}
 
@@ -378,19 +599,42 @@ export default function App() {
                   onSaveAsIncident={handleSaveIncident}
                   onSyncIncident={handleSyncIncident}
                   authSession={authSession}
+                  onRequireAuth={(label) =>
+                    handleRequireAuth('fraud', label || getModuleDisplayName('fraud'))
+                  }
                 />
               )}
 
               {currentModule === 'url' && (
-                <UrlScannerModule onSaveAsIncident={handleSaveIncident} />
+                <UrlScannerModule
+                  onSaveAsIncident={handleSaveIncident}
+                  isAuthenticated={Boolean(authSession?.isAuthenticated)}
+                  onRequireAuth={(label) =>
+                    handleRequireAuth('url', label || getModuleDisplayName('url'))
+                  }
+                />
               )}
 
               {currentModule === 'upi' && (
-                <UpiSafetyModule onSaveAsIncident={handleSaveIncident} aiStatus={aiStatus} />
+                <UpiSafetyModule
+                  onSaveAsIncident={handleSaveIncident}
+                  aiStatus={aiStatus}
+                  isAuthenticated={Boolean(authSession?.isAuthenticated)}
+                  onRequireAuth={(label) =>
+                    handleRequireAuth('upi', label || getModuleDisplayName('upi'))
+                  }
+                />
               )}
 
               {currentModule === 'screenshot' && (
-                <ScreenshotAnalysisModule onSaveAsIncident={handleSaveIncident} aiStatus={aiStatus} />
+                <ScreenshotAnalysisModule
+                  onSaveAsIncident={handleSaveIncident}
+                  aiStatus={aiStatus}
+                  isAuthenticated={Boolean(authSession?.isAuthenticated)}
+                  onRequireAuth={(label) =>
+                    handleRequireAuth('screenshot', label || getModuleDisplayName('screenshot'))
+                  }
+                />
               )}
 
               {currentModule === 'copilot' && (
@@ -405,6 +649,10 @@ export default function App() {
                   focusedIncidentId={focusedIncidentId}
                   onFocusedIncidentHandled={() => setFocusedIncidentId(null)}
                   authSession={authSession}
+                  backendSynced={backendSynced}
+                  onRequireAuth={(label) =>
+                    handleRequireAuth('incidents', label || getModuleDisplayName('incidents'))
+                  }
                   reportsLoading={spamReportsLoading}
                   reportsError={spamReportsError}
                 />
@@ -416,6 +664,10 @@ export default function App() {
                 <AdminIntelligenceModule
                   incidents={incidents}
                   authSession={authSession}
+                  backendSynced={backendSynced}
+                  onRequireAuth={(label) =>
+                    handleRequireAuth('admin', label || getModuleDisplayName('admin'))
+                  }
                   onSessionUpdated={(updatedSession) => setAuthSession(updatedSession)}
                 />
               )}
@@ -424,6 +676,9 @@ export default function App() {
                 <HelpCenterModule
                   authSession={authSession}
                   onLogout={() => void handleLogout()}
+                  onRequireAuth={(label) =>
+                    handleRequireAuth('help', label || getModuleDisplayName('help'))
+                  }
                 />
               )}
 
@@ -468,6 +723,13 @@ export default function App() {
           isOpen={quickScanOpen}
           onClose={() => setQuickScanOpen(false)}
           onSaveIncident={handleSaveIncident}
+          isAuthenticated={Boolean(authSession?.isAuthenticated)}
+          onRequireAuth={(label) =>
+            handleRequireAuth(
+              currentModule,
+              label || L('Quick Scan Incident Save', 'ತ್ವರಿತ ಸ್ಕ್ಯಾನ್ ಪ್ರಕರಣ ಉಳಿಕೆ', 'त्वरित स्कैन मामला सहेजना')
+            )
+          }
         />
       </div>
     </ToastProvider>

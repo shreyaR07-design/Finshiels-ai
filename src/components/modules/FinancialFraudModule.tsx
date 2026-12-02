@@ -54,6 +54,7 @@ interface FinancialFraudModuleProps {
   ) => Promise<IncidentRecord | void> | void;
   onSyncIncident?: (incident: IncidentRecord) => void;
   authSession?: HelpCenterSessionInfo | null;
+  onRequireAuth?: (featureLabel?: string) => void;
 }
 
 const MAX_CSV_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -69,6 +70,7 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
   incidents = [],
   onSaveAsIncident,
   authSession,
+  onRequireAuth,
 }) => {
   const { language, localizeCaseStatus, formatDateTime } = useLanguage();
   const dateLocale = getLanguageMeta(language).dateLocale;
@@ -343,6 +345,16 @@ export const FinancialFraudModule: React.FC<FinancialFraudModuleProps> = ({
 
   // Direct internal submission into CybersecurityCases DB (no external portal API key required)
   const handleSubmitCybercrimeComplaint = async () => {
+    if (!authSession?.isAuthenticated) {
+      onRequireAuth?.(
+        L(
+          'Submit Cybercrime Fraud Case',
+          'ಸೈಬರ್ ಅಪರಾಧ ವಂಚನೆ ಪ್ರಕರಣ ಸಲ್ಲಿಸಿ',
+          'साइबर अपराध धोखाधड़ी मामला दर्ज करें'
+        )
+      );
+      return;
+    }
     if (!complaintDraft || complaintDraft.suspiciousCount === 0 || submittingComplaint) {
       return;
     }

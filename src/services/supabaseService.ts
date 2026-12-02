@@ -151,13 +151,25 @@ export function mapSupabaseUserToSession(user: User | null): HelpCenterSessionIn
   };
 }
 
-export async function getCurrentSupabaseSession(): Promise<HelpCenterSessionInfo> {
+export async function getCurrentSupabaseSessionWithToken(): Promise<{
+  sessionInfo: HelpCenterSessionInfo;
+  accessToken: string | null;
+}> {
   const client = requireSupabaseClient();
   const { data, error } = await client.auth.getSession();
   if (error) {
     throw new Error(error.message);
   }
-  return mapSupabaseUserToSession(data.session?.user ?? null);
+  const activeSession = data.session;
+  return {
+    sessionInfo: mapSupabaseUserToSession(activeSession?.user ?? null),
+    accessToken: activeSession?.access_token ?? null,
+  };
+}
+
+export async function getCurrentSupabaseSession(): Promise<HelpCenterSessionInfo> {
+  const { sessionInfo } = await getCurrentSupabaseSessionWithToken();
+  return sessionInfo;
 }
 
 export function subscribeSupabaseAuthChanges(
@@ -273,13 +285,26 @@ export async function signOutSupabase(): Promise<void> {
 async function requireAuthenticatedUser(): Promise<User> {
   const client = requireSupabaseClient();
   const { data, error } = await client.auth.getUser();
-  if (error) {
+  if (!error && data.user) {
+    return data.user;
+  }
+
+  // Attempt one session refresh if a persisted session exists before treating as signed out
+  const { data: sessionData } = await client.auth.getSession();
+  if (sessionData.session) {
+    const { data: refreshed, error: refreshErr } = await client.auth.refreshSession();
+    if (!refreshErr && refreshed.user) {
+      return refreshed.user;
+    }
+    if (sessionData.session.user && !refreshErr) {
+      return sessionData.session.user;
+    }
+  }
+
+  if (error && !/auth session missing/i.test(error.message)) {
     throw new Error(error.message);
   }
-  if (!data.user) {
-    throw new Error('Please sign in to access or save your records.');
-  }
-  return data.user;
+  throw new Error('Please sign in to access or save your records.');
 }
 
 export function mapSpamReportRowToIncident(row: SupabaseSpamReportRow): IncidentRecord {

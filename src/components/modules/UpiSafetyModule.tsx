@@ -416,11 +416,15 @@ const UpiQrCodePanel: React.FC<UpiQrCodePanelProps> = ({
 interface UpiSafetyModuleProps {
   onSaveAsIncident: (incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>) => void;
   aiStatus?: AiStatusInfo;
+  isAuthenticated?: boolean;
+  onRequireAuth?: (featureLabel?: string) => void;
 }
 
 export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
   onSaveAsIncident,
   aiStatus,
+  isAuthenticated = false,
+  onRequireAuth,
 }) => {
   const { language } = useLanguage();
   const L = (en: string, kn: string, hi: string) =>
@@ -844,6 +848,10 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
 
   const handleSaveIncident = async () => {
     if (!safetyCheck) return;
+    if (!isAuthenticated) {
+      onRequireAuth?.(L('Save UPI Threat Report', 'UPI ಅಪಾಯ ವರದಿ ಉಳಿಸಿ', 'UPI खतरा रिपोर्ट सहेजें'));
+      return;
+    }
     try {
       await onSaveAsIncident({
         title: L(
@@ -1002,6 +1010,8 @@ export const UpiSafetyModule: React.FC<UpiSafetyModuleProps> = ({
           <FinShieldSecurePay
             onSaveAsIncident={onSaveAsIncident}
             aiStatus={aiStatus}
+            isAuthenticated={isAuthenticated}
+            onRequireAuth={onRequireAuth}
             onValidatedTargetChange={(target) => {
               if (!target) return;
               setQuickPa(target.upiId);

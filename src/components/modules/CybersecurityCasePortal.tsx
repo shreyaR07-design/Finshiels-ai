@@ -7,6 +7,7 @@ import {
   Eye,
   FileCheck2,
   FileWarning,
+  LogIn,
   Paperclip,
   RefreshCw,
   Send,
@@ -20,7 +21,9 @@ import {
   fetchMyCybersecurityCaseDetail,
   fetchMyCybersecurityCases,
   submitCybersecurityCase,
+  syncSupabaseSessionWithBackend,
 } from '../../services/api';
+import { getCurrentSupabaseSessionWithToken } from '../../services/supabaseService';
 import {
   CybersecurityCaseRecord,
   CybersecurityCaseStatus,
@@ -118,12 +121,16 @@ interface CybersecurityCasePortalProps {
   activeTab: 'report' | 'track';
   onTabChange: (tab: 'report' | 'track') => void;
   authSession?: HelpCenterSessionInfo | null;
+  backendSynced?: boolean;
+  onRequireAuth?: (featureLabel?: string) => void;
 }
 
 export const CybersecurityCasePortal: React.FC<CybersecurityCasePortalProps> = ({
   activeTab,
   onTabChange,
   authSession,
+  backendSynced = false,
+  onRequireAuth,
 }) => {
   const { addToast } = useToast();
   const {
@@ -185,13 +192,41 @@ export const CybersecurityCasePortal: React.FC<CybersecurityCasePortalProps> = (
   );
   const [detailLoading, setDetailLoading] = useState(false);
 
+  useEffect(() => {
+    if (authSession?.isAuthenticated) {
+      setReporterName((prev) => prev || authSession.displayName || '');
+      setReporterEmail((prev) => prev || authSession.email || '');
+    }
+  }, [authSession?.isAuthenticated, authSession?.displayName, authSession?.email]);
+
   const loadMyCases = useCallback(async () => {
+    if (!authSession?.isAuthenticated) {
+      setMyCases([]);
+      setCasesError(null);
+      setLoadingCases(false);
+      return;
+    }
+
     setLoadingCases(true);
     setCasesError(null);
     try {
       const list = await fetchMyCybersecurityCases();
       setMyCases(list);
     } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (/(please log in|please sign in|401|unauthori)/i.test(msg)) {
+        try {
+          const { accessToken } = await getCurrentSupabaseSessionWithToken();
+          if (accessToken) {
+            await syncSupabaseSessionWithBackend(accessToken, true);
+            const retried = await fetchMyCybersecurityCases();
+            setMyCases(retried);
+            return;
+          }
+        } catch {
+          // Fall through to error message or auth prompt
+        }
+      }
       setCasesError(
         err?.message ||
           L(
@@ -203,17 +238,17 @@ export const CybersecurityCasePortal: React.FC<CybersecurityCasePortalProps> = (
     } finally {
       setLoadingCases(false);
     }
-  }, [language]);
+  }, [authSession?.isAuthenticated, authSession?.userId, backendSynced, language]);
 
   useEffect(() => {
     void loadMyCases();
   }, [loadMyCases]);
 
   useEffect(() => {
-    if (activeTab === 'track') {
+    if (activeTab === 'track' && authSession?.isAuthenticated) {
       void loadMyCases();
     }
-  }, [activeTab, loadMyCases]);
+  }, [activeTab, authSession?.isAuthenticated, loadMyCases]);
 
   const handleEvidenceFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSubmitError(null);
@@ -282,6 +317,27 @@ export const CybersecurityCasePortal: React.FC<CybersecurityCasePortalProps> = (
     setSubmitError(null);
     setConfirmedCase(null);
 
+    if (!authSession?.isAuthenticated) {
+      if (onRequireAuth) {
+        onRequireAuth(
+          L(
+            'Cybersecurity Incident Reporting',
+            'ಸೈಬರ್ ಭದ್ರತಾ ಘಟನೆ ವರದಿ',
+            'साइबर सुरक्षा घटना रिपोर्टिंग'
+          )
+        );
+      } else {
+        setSubmitError(
+          L(
+            'Please sign in to submit a cybersecurity case.',
+            'ಸೈಬರ್ ಭದ್ರತಾ ಪ್ರಕರಣವನ್ನು ಸಲ್ಲಿಸಲು ದಯವಿಟ್ಟು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+            'साइबर सुरक्षा मामला दर्ज करने के लिए कृपया साइन इन करें।'
+          )
+        );
+      }
+      return;
+    }
+
     const trimmedName = reporterName.trim();
     const trimmedEmail = reporterEmail.trim();
     const trimmedTitle = caseTitle.trim();
@@ -333,7 +389,7 @@ export const CybersecurityCasePortal: React.FC<CybersecurityCasePortalProps> = (
     setSubmitting(true);
 
     try {
-      const { caseRecord } = await submitCybersecurityCase({
+      const requestPayload = {
         reporterName: trimmedName,
         reporterEmail: trimmedEmail,
         caseTitle: trimmedTitle,
@@ -349,7 +405,26 @@ export const CybersecurityCasePortal: React.FC<CybersecurityCasePortalProps> = (
             }
           : null,
         idempotencyKey,
-      });
+      };
+
+      let result: { caseRecord: CybersecurityCaseRecord; deduplicated?: boolean };
+      try {
+        result = await submitCybersecurityCase(requestPayload);
+      } catch (submitErr: any) {
+        const msg = String(submitErr?.message || '');
+        if (/(please log in|please sign in|401|unauthori)/i.test(msg)) {
+          const { accessToken } = await getCurrentSupabaseSessionWithToken();
+          if (accessToken) {
+            await syncSupabaseSessionWithBackend(accessToken, true);
+            result = await submitCybersecurityCase(requestPayload);
+          } else {
+            throw submitErr;
+          }
+        } else {
+          throw submitErr;
+        }
+      }
+      const { caseRecord } = result;
 
       setConfirmedCase(caseRecord);
       setMyCases((prev) => [caseRecord, ...prev.filter((c) => c.id !== caseRecord.id)]);
@@ -720,7 +795,35 @@ export const CybersecurityCasePortal: React.FC<CybersecurityCasePortalProps> = (
               icon={<ShieldCheck className="h-5 w-5 text-emerald-400" />}
               glow="emerald"
             >
-              {loadingCases ? (
+              {!authSession?.isAuthenticated ? (
+                <div className="py-6 text-center space-y-3">
+                  <p className="text-xs sm:text-sm text-slate-300">
+                    {L(
+                      'Sign in to view your submitted cybersecurity cases and track investigation updates.',
+                      'ನಿಮ್ಮ ಸಲ್ಲಿಸಿದ ಸೈಬರ್ ಭದ್ರತಾ ಪ್ರಕರಣಗಳನ್ನು ವೀಕ್ಷಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+                      'अपने दर्ज साइबर सुरक्षा मामले देखने के लिए साइन इन करें।'
+                    )}
+                  </p>
+                  {onRequireAuth && (
+                    <ThreeDButton
+                      variant="primary"
+                      size="sm"
+                      icon={<LogIn className="h-3.5 w-3.5" />}
+                      onClick={() =>
+                        onRequireAuth(
+                          L(
+                            'Cybersecurity Case Tracking',
+                            'ಸೈಬರ್ ಭದ್ರತಾ ಪ್ರಕರಣ ಟ್ರ್ಯಾಕಿಂಗ್',
+                            'साइबर सुरक्षा केस ट्रैकिंग'
+                          )
+                        )
+                      }
+                    >
+                      {L('Sign In', 'ಸೈನ್ ಇನ್', 'साइन इन करें')}
+                    </ThreeDButton>
+                  )}
+                </div>
+              ) : loadingCases ? (
                 <div className="py-8 text-center text-xs sm:text-sm text-slate-400 flex items-center justify-center gap-2">
                   <RefreshCw className="h-4 w-4 animate-spin text-cyan-400" />
                   <span>{L('Loading your reports...', 'ನಿಮ್ಮ ವರದಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...', 'आपकी रिपोर्ट लोड हो रही हैं...')}</span>
@@ -858,7 +961,43 @@ export const CybersecurityCasePortal: React.FC<CybersecurityCasePortalProps> = (
             </div>
           )}
 
-          {loadingCases ? (
+          {!authSession?.isAuthenticated ? (
+            <div className="py-12 text-center space-y-3">
+              <ShieldCheck className="h-10 w-10 text-cyan-400 mx-auto" />
+              <div className="text-base font-bold text-white">
+                {L(
+                  'Sign In Required to Track Your Cases',
+                  'ನಿಮ್ಮ ಪ್ರಕರಣಗಳನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಲು ಸೈನ್ ಇನ್ ಅಗತ್ಯವಿದೆ',
+                  'अपने मामले ट्रैक करने के लिए साइन इन आवश्यक है'
+                )}
+              </div>
+              <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
+                {L(
+                  'Your submitted cybersecurity reports are private to your account. Sign in to view case statuses and investigation updates.',
+                  'ನಿಮ್ಮ ಸಲ್ಲಿಸಿದ ಸೈಬರ್ ಭದ್ರತಾ ವರದಿಗಳು ನಿಮ್ಮ ಖಾತೆಗೆ ಖಾಸಗಿಯಾಗಿವೆ. ಸ್ಥಿತಿಗಳನ್ನು ನೋಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+                  'आपकी दर्ज साइबर सुरक्षा रिपोर्ट आपके खाते तक निजी हैं। स्थिति देखने के लिए साइन इन करें।'
+                )}
+              </p>
+              {onRequireAuth && (
+                <ThreeDButton
+                  variant="primary"
+                  size="sm"
+                  icon={<LogIn className="h-3.5 w-3.5" />}
+                  onClick={() =>
+                    onRequireAuth(
+                      L(
+                        'Cybersecurity Case Tracking',
+                        'ಸೈಬರ್ ಭದ್ರತಾ ಪ್ರಕರಣ ಟ್ರ್ಯಾಕಿಂಗ್',
+                        'साइबर सुरक्षा केस ट्रैकिंग'
+                      )
+                    )
+                  }
+                >
+                  {L('Sign In / Sign Up', 'ಸೈನ್ ಇನ್ / ಸೈನ್ ಅಪ್', 'साइन इन / साइन अप करें')}
+                </ThreeDButton>
+              )}
+            </div>
+          ) : loadingCases ? (
             <div className="py-12 text-center text-sm text-slate-400 flex items-center justify-center gap-2">
               <RefreshCw className="h-4 w-4 animate-spin text-cyan-400" />
               <span>

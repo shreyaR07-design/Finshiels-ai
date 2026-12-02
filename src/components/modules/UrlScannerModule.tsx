@@ -23,10 +23,14 @@ import { useLanguage } from '../../i18n/LanguageContext';
 
 interface UrlScannerModuleProps {
   onSaveAsIncident: (incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>) => void;
+  isAuthenticated?: boolean;
+  onRequireAuth?: (featureLabel?: string) => void;
 }
 
 export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
   onSaveAsIncident,
+  isAuthenticated = false,
+  onRequireAuth,
 }) => {
   const { language, t, localizeRisk } = useLanguage();
   const L = (enText: string, knText: string, hiText: string) =>
@@ -62,6 +66,10 @@ export const UrlScannerModule: React.FC<UrlScannerModuleProps> = ({
 
   const handleSaveIncident = async () => {
     if (!result) return;
+    if (!isAuthenticated) {
+      onRequireAuth?.(L('Save URL Threat Report', 'URL ಅಪಾಯ ವರದಿ ಉಳಿಸಿ', 'URL खतरा रिपोर्ट सहेजें'));
+      return;
+    }
     try {
       await onSaveAsIncident({
         title: result.brandImpersonation

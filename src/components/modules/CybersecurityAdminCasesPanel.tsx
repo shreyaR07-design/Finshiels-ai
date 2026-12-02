@@ -7,6 +7,7 @@ import {
   Eye,
   KeyRound,
   Lock,
+  LogIn,
   Paperclip,
   RefreshCw,
   Search,
@@ -19,9 +20,11 @@ import {
   fetchAllCybersecurityCasesAdmin,
   fetchCybersecurityAdminAuthStatus,
   fetchCybersecurityCaseAdminDetail,
+  syncSupabaseSessionWithBackend,
   unlockCybersecurityAdminAccess,
   updateCybersecurityCaseAdmin,
 } from '../../services/api';
+import { getCurrentSupabaseSessionWithToken } from '../../services/supabaseService';
 import {
   CybersecurityAdminAuthStatus,
   CybersecurityCaseRecord,
@@ -56,10 +59,16 @@ function formatBytes(bytes?: number): string {
 }
 
 interface CybersecurityAdminCasesPanelProps {
+  authSession?: HelpCenterSessionInfo | null;
+  backendSynced?: boolean;
+  onRequireAuth?: (featureLabel?: string) => void;
   onSessionUpdated?: (session: HelpCenterSessionInfo) => void;
 }
 
 export const CybersecurityAdminCasesPanel: React.FC<CybersecurityAdminCasesPanelProps> = ({
+  authSession,
+  backendSynced = false,
+  onRequireAuth,
   onSessionUpdated,
 }) => {
   const { addToast } = useToast();
@@ -140,12 +149,33 @@ export const CybersecurityAdminCasesPanel: React.FC<CybersecurityAdminCasesPanel
   }, [statusFilter, severityFilter, searchQuery, language]);
 
   const checkAdminAuth = useCallback(async () => {
+    if (!authSession?.isAuthenticated) {
+      setAuthStatus(null);
+      setAuthError(null);
+      setAuthLoading(false);
+      return;
+    }
+
     setAuthLoading(true);
     setAuthError(null);
     try {
       const status = await fetchCybersecurityAdminAuthStatus();
       setAuthStatus(status);
     } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (/(please log in|please sign in|401|unauthori)/i.test(msg)) {
+        try {
+          const { accessToken } = await getCurrentSupabaseSessionWithToken();
+          if (accessToken) {
+            await syncSupabaseSessionWithBackend(accessToken, true);
+            const retried = await fetchCybersecurityAdminAuthStatus();
+            setAuthStatus(retried);
+            return;
+          }
+        } catch {
+          // Fall through to error message
+        }
+      }
       setAuthError(
         err?.message ||
           L(
@@ -157,7 +187,7 @@ export const CybersecurityAdminCasesPanel: React.FC<CybersecurityAdminCasesPanel
     } finally {
       setAuthLoading(false);
     }
-  }, [language]);
+  }, [authSession?.isAuthenticated, authSession?.userId, backendSynced, language]);
 
   useEffect(() => {
     void checkAdminAuth();
@@ -351,7 +381,39 @@ export const CybersecurityAdminCasesPanel: React.FC<CybersecurityAdminCasesPanel
         ) : undefined
       }
     >
-      {authLoading ? (
+      {!authSession?.isAuthenticated ? (
+        <div className="rounded-2xl border border-cyan-500/30 bg-[#050a17] p-5 sm:p-6 max-w-xl mx-auto text-center space-y-3">
+          <Lock className="h-8 w-8 text-cyan-400 mx-auto" />
+          <h3 className="text-base sm:text-lg font-bold text-white">
+            {L(
+              'Sign In Required for Admin Intelligence',
+              'ನಿರ್ವಾಹಕ ಬುದ್ಧಿಮತ್ತೆಗೆ ಸೈನ್ ಇನ್ ಅಗತ್ಯವಿದೆ',
+              'व्यवस्थापक इंटेलिजेंस के लिए साइन इन आवश्यक है'
+            )}
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            {L(
+              'Please sign in with your FinShield AI account before unlocking Cybersecurity Department case management.',
+              'ಸೈಬರ್ ಭದ್ರತಾ ಇಲಾಖೆಯ ಪ್ರಕರಣ ನಿರ್ವಹಣೆಯನ್ನು ಅನ್‌ಲಾಕ್ ಮಾಡುವ ಮೊದಲು ದಯವಿಟ್ಟು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+              'साइबर सुरक्षा विभाग केस प्रबंधन अनलॉक करने से पहले कृपया अपने FinShield AI खाते से साइन इन करें।'
+            )}
+          </p>
+          {onRequireAuth && (
+            <ThreeDButton
+              variant="primary"
+              size="md"
+              icon={<LogIn className="h-4 w-4" />}
+              onClick={() =>
+                onRequireAuth(
+                  L('Admin Intelligence', 'ನಿರ್ವಾಹಕ ಬುದ್ಧಿಮತ್ತೆ', 'व्यवस्थापक इंटेलिजेंस')
+                )
+              }
+            >
+              {L('Sign In / Sign Up', 'ಸೈನ್ ಇನ್ / ಸೈನ್ ಅಪ್', 'साइन इन / साइन अप करें')}
+            </ThreeDButton>
+          )}
+        </div>
+      ) : authLoading ? (
         <div className="py-10 flex items-center justify-center gap-2 text-sm text-slate-400">
           <RefreshCw className="h-4 w-4 animate-spin text-cyan-400" />
           <span>

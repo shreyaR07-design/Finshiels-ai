@@ -43,6 +43,8 @@ interface IncidentCenterModuleProps {
   focusedIncidentId?: string | null;
   onFocusedIncidentHandled?: () => void;
   authSession?: HelpCenterSessionInfo | null;
+  backendSynced?: boolean;
+  onRequireAuth?: (featureLabel?: string) => void;
   reportsLoading?: boolean;
   reportsError?: string | null;
 }
@@ -64,6 +66,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
   focusedIncidentId,
   onFocusedIncidentHandled,
   authSession,
+  backendSynced = false,
+  onRequireAuth,
   reportsLoading = false,
   reportsError = null,
 }) => {
@@ -420,6 +424,8 @@ export const IncidentCenterModule: React.FC<IncidentCenterModuleProps> = ({
           activeTab={activeTab}
           onTabChange={(tab) => setActiveTab(tab)}
           authSession={authSession}
+          backendSynced={backendSynced}
+          onRequireAuth={onRequireAuth}
         />
       ) : (
         <>

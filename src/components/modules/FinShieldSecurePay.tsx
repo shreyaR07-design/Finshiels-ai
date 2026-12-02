@@ -113,6 +113,8 @@ interface FinShieldSecurePayProps {
     incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>
   ) => void;
   aiStatus?: AiStatusInfo;
+  isAuthenticated?: boolean;
+  onRequireAuth?: (featureLabel?: string) => void;
   onValidatedTargetChange?: (
     target: {
       upiId: string;
@@ -135,6 +137,8 @@ const pendingHandoffClaimRequests = new Map<
 export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
   onSaveAsIncident,
   aiStatus,
+  isAuthenticated = false,
+  onRequireAuth,
   onValidatedTargetChange,
 }) => {
   const { language, localizeRisk } = useLanguage();
@@ -2799,6 +2803,10 @@ export const FinShieldSecurePay: React.FC<FinShieldSecurePayProps> = ({
 
   const handleSaveRiskReportToIncidentCenter = () => {
     if (!analysis) return;
+    if (!isAuthenticated) {
+      onRequireAuth?.(L('Save UPI Risk Report', 'UPI ಅಪಾಯ ವರದಿ ಉಳಿಸಿ', 'UPI जोखिम रिपोर्ट सहेजें'));
+      return;
+    }
     onSaveAsIncident({
       title: L(
         `Secure Pay ${localizeVerdict(analysis.verdict)}: ${analysis.upiId} (₹${analysis.amount.toLocaleString('en-IN')})`,

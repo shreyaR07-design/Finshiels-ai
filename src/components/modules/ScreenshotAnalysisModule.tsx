@@ -26,6 +26,8 @@ import { useLanguage } from '../../i18n/LanguageContext';
 interface ScreenshotAnalysisModuleProps {
   onSaveAsIncident: (incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>) => void;
   aiStatus?: AiStatusInfo;
+  isAuthenticated?: boolean;
+  onRequireAuth?: (featureLabel?: string) => void;
 }
 
 const SAMPLE_SCREENSHOT_PRESETS = [
@@ -46,6 +48,8 @@ const SAMPLE_SCREENSHOT_PRESETS = [
 export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> = ({
   onSaveAsIncident,
   aiStatus,
+  isAuthenticated = false,
+  onRequireAuth,
 }) => {
   const { language, t, localizeRisk } = useLanguage();
   const L = (enText: string, knText: string, hiText: string) =>
@@ -215,6 +219,10 @@ export const ScreenshotAnalysisModule: React.FC<ScreenshotAnalysisModuleProps> =
 
   const handleSaveIncident = async () => {
     if (!result) return;
+    if (!isAuthenticated) {
+      onRequireAuth?.(L('Save Screenshot Threat Report', 'ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಅಪಾಯ ವರದಿ ಉಳಿಸಿ', 'स्क्रीनशॉट खतरा रिपोर्ट सहेजें'));
+      return;
+    }
     try {
       await onSaveAsIncident({
         title: `Screenshot Forensic: ${result.scamTypeDetected || 'Suspicious Screen OCR'}`,

@@ -11,12 +11,16 @@ interface QuickScanModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSaveIncident: (incident: Omit<IncidentRecord, 'id' | 'caseNumber' | 'createdAt' | 'updatedAt' | 'notes'>) => void;
+  isAuthenticated?: boolean;
+  onRequireAuth?: (featureLabel?: string) => void;
 }
 
 export const QuickScanModal: React.FC<QuickScanModalProps> = ({
   isOpen,
   onClose,
   onSaveIncident,
+  isAuthenticated = false,
+  onRequireAuth,
 }) => {
   const { language, t } = useLanguage();
   const L = (enText: string, knText: string, hiText: string) =>
@@ -97,6 +101,11 @@ export const QuickScanModal: React.FC<QuickScanModalProps> = ({
 
   const handleSaveAsIncident = async () => {
     if (!result) return;
+    if (!isAuthenticated) {
+      onClose();
+      onRequireAuth?.(L('Quick Scan Incident Case', 'ತ್ವರಿತ ಸ್ಕ್ಯಾನ್ ಪ್ರಕರಣ ಉಳಿಕೆ', 'त्वरित स्कैन मामला सहेजना'));
+      return;
+    }
     try {
       await onSaveIncident({
         title: result.scamTypeDetected || L('Quick Triage Case', 'ತ್ವರಿತ ಸ್ಕ್ಯಾನ್ ಪ್ರಕರಣ', 'त्वरित स्कैन मामला'),
